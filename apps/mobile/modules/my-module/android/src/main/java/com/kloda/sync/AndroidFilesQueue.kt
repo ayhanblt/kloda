@@ -68,9 +68,20 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
     val photos = manifests.status(currentRecord, filterByRecord = true)
     @Suppress("UNCHECKED_CAST")
     val jobs = (photos + (files["jobs"] as List<Map<String, Any>>)).take(100)
-    val total = (files["totalJobs"] as String).toLong() + manifests.count(currentRecord, filterByRecord = true)
+    val (manifestCount, manifestAck, manifestTotal) = manifests.totals(currentRecord, filterByRecord = true)
+    val total = (files["totalJobs"] as String).toLong() + manifestCount
+    val completedJobs = (files["completedJobs"] as String).toLong()
+    val acknowledgedBytes = (files["acknowledgedBytes"] as String).toLong() + manifestAck
+    val totalBytes = (files["totalBytes"] as String).toLong() + manifestTotal
     val run = currentRecord?.let { runs.latest(it)?.takeIf { r -> r.visibleFor(binding) }?.view(running) }
-    return files + (if (run == null) emptyMap() else mapOf("run" to run)) + mapOf("jobs" to jobs, "totalJobs" to total.toString(), "hasMore" to (total > jobs.size))
+    return files + (if (run == null) emptyMap() else mapOf("run" to run)) + mapOf(
+      "jobs" to jobs,
+      "totalJobs" to total.toString(),
+      "completedJobs" to completedJobs.toString(),
+      "acknowledgedBytes" to acknowledgedBytes.toString(),
+      "totalBytes" to totalBytes.toString(),
+      "hasMore" to (total > jobs.size)
+    )
   }
 
   fun requestPause(code: String = "paused") { pauseCode = code; stopped.set(true); scanCancellation?.cancel(); snapshots.cancelRead() }

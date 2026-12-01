@@ -51,20 +51,32 @@ final class IosFilesQueue {
     lock.lock()
     defer { lock.unlock() }
     if filterByRecord && recordId == nil {
-      var value: [String: Any] = ["running": running, "jobs": [[String: Any]](), "totalJobs": "0", "hasMore": false]
+      var value: [String: Any] = ["running": running, "jobs": [[String: Any]](), "totalJobs": "0", "completedJobs": "0", "acknowledgedBytes": "0", "totalBytes": "0", "hasMore": false]
       if running, let error = lastError { value["errorCode"] = error }
       return value
     }
     let journal = try IosSyncJournal()
     if !recovered && !running { try journal.recoverFilesJobs(); try journal.recoverFilesRuns(); recovered = true }
     let all = try filterByRecord ? journal.filesJobs(recordId: recordId!) : journal.filesJobs()
+    let completedJobs = all.filter { $0.state == "completed" }.count
+    let acknowledgedBytes = all.reduce(Int64(0)) { $0 + $1.acknowledged }
+    let pendingBytes = running ? (try journal.pendingSourceBytes(recordId: filterByRecord ? recordId : nil)) : 0
+    let totalBytes = all.reduce(Int64(0)) { $0 + $1.size } + pendingBytes
     let jobs: [[String: Any]] = all.prefix(100).map { job in
       var value: [String: Any] = ["id": job.id, "sourceId": job.sourceId, "name": job.name,
         "recordId": job.recordId, "state": job.state, "acknowledgedBytes": String(job.acknowledged), "totalBytes": String(job.size)]
       if let error = job.errorCode { value["errorCode"] = error }
       return value
     }
-    var value: [String: Any] = ["running": running, "jobs": jobs, "totalJobs": String(all.count), "hasMore": all.count > 100]
+    var value: [String: Any] = [
+      "running": running,
+      "jobs": jobs,
+      "totalJobs": String(all.count),
+      "completedJobs": String(completedJobs),
+      "acknowledgedBytes": String(acknowledgedBytes),
+      "totalBytes": String(totalBytes),
+      "hasMore": all.count > 100
+    ]
     if let run = try (filterByRecord ? journal.latestFilesRun(recordId: recordId!) : journal.latestFilesRun()) {
       var visible: [String: Any] = ["id": run.id, "recordId": run.recordId, "state": run.state, "attempts": run.attempts]
       if let error = run.errorCode { visible["errorCode"] = error }

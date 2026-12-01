@@ -29,6 +29,11 @@ enum IosLiveActivityStatus {
         let done = counts["completedOperations"].flatMap(Int64.init), let total = counts["operations"].flatMap(Int64.init) {
         return phase("syncing", (done, total), operations: true)
       }
+      if let done = (files["acknowledgedBytes"] as? String).flatMap(Int64.init),
+        let total = (files["totalBytes"] as? String).flatMap(Int64.init),
+        total > 0, done >= 0, done <= total {
+        return phase("syncing", (done, total))
+      }
       let sizes = jobs.map { (Int64($0["acknowledgedBytes"] as? String ?? ""), Int64($0["totalBytes"] as? String ?? "")) }
       let known = files["hasMore"] as? Bool != true && !jobs.isEmpty && sizes.allSatisfy { $0.0 != nil && $0.1 != nil }
       return phase("syncing", known ? (sizes.reduce(0) { $0 + $1.0! }, sizes.reduce(0) { $0 + $1.1! }) : nil)
@@ -37,8 +42,15 @@ enum IosLiveActivityStatus {
     if queue["automaticPaused"] as? Bool == true || filesRun?["state"] as? String == "paused"
       || automaticRun?["state"] as? String == "paused"
       || (remoteRun?["state"] as? String == "paused" && remoteRun?["automatic"] as? Bool != false) { return phase("paused") }
-    let pcDone = !pc || (filesRun?["state"] as? String == "finished" && files["hasMore"] as? Bool != true && !jobs.isEmpty
-      && jobs.allSatisfy { $0["state"] as? String == "completed" })
+    let pcAllCompleted: Bool
+    if let completedJobs = (files["completedJobs"] as? String).flatMap(Int64.init),
+      let totalJobs = (files["totalJobs"] as? String).flatMap(Int64.init) {
+      pcAllCompleted = totalJobs > 0 && completedJobs == totalJobs
+    } else {
+      pcAllCompleted = files["hasMore"] as? Bool != true && !jobs.isEmpty
+        && jobs.allSatisfy { $0["state"] as? String == "completed" }
+    }
+    let pcDone = !pc || (filesRun?["state"] as? String == "finished" && pcAllCompleted)
     let counts = remoteRun?["counts"] as? [String: String]
     let davDone = !dav || (remoteRun?["state"] as? String == "finished" && (counts?["operations"].flatMap(Int64.init) ?? 0) > 0
       && counts?["completedOperations"] == counts?["operations"])

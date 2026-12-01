@@ -54,6 +54,9 @@ function baseStatus(value: HomeObservation): { state: HomeState; progress?: Stat
   if (runAttention || webdav?.run?.state === 'needs_attention' || blockedJob) return { state: 'attention' };
   if (queue?.running || webdav?.running) {
     if (webdav?.running && webdav.run) return { state: 'syncing', progress: progress(BigInt(webdav.run.counts.completedOperations), BigInt(webdav.run.counts.operations), 'operations') };
+    if (queue?.acknowledgedBytes !== undefined && queue?.totalBytes !== undefined && BigInt(queue.totalBytes) > 0n) {
+      return { state: 'syncing', progress: progress(BigInt(queue.acknowledgedBytes), BigInt(queue.totalBytes), 'bytes') };
+    }
     const jobs = queue?.jobs ?? [];
     const known = !queue?.hasMore && jobs.length > 0 && jobs.every(j => j.totalBytes !== undefined);
     return { state: 'syncing', progress: known ? progress(jobs.reduce((n, j) => n + BigInt(j.acknowledgedBytes), 0n), jobs.reduce((n, j) => n + BigInt(j.totalBytes!), 0n), 'bytes') : undefined };
@@ -64,7 +67,10 @@ function baseStatus(value: HomeObservation): { state: HomeState; progress?: Stat
   if (folderPending && !dav) return { state: 'waiting' };
   if (value.queue?.automaticPaused || queue?.run?.state === 'paused' || queue?.automaticRun?.state === 'paused' || webdav?.run?.state === 'paused') return { state: 'waiting' };
   if (value.pcSelected === null || value.webdav === null) return { state: 'waiting' };
-  const pcDone = !pc || (!folderPending && !!queue && queue.run?.state === 'finished' && !queue.hasMore && queue.jobs.length > 0 && queue.jobs.every(j => j.state === 'completed'));
+  const pcAllCompleted = !!queue && (queue.completedJobs !== undefined
+    ? BigInt(queue.totalJobs) > 0n && queue.completedJobs === queue.totalJobs
+    : !queue.hasMore && queue.jobs.length > 0 && queue.jobs.every(j => j.state === 'completed'));
+  const pcDone = !pc || (!folderPending && queue?.run?.state === 'finished' && pcAllCompleted);
   const davDone = !dav || (webdav?.run?.state === 'finished' && BigInt(webdav.run.counts.operations) > 0n && webdav.run.counts.completedOperations === webdav.run.counts.operations);
   // "safe" describes only native-confirmed observed runs, never whole-library coverage.
   return { state: pcDone && davDone ? 'safe' : 'waiting' };

@@ -64,3 +64,33 @@ test('active queue running takes priority over stale errors so live progress sta
   expect(result.state).toBe('syncing');
   expect(result.progress?.percent).toBe(10);
 });
+
+test('uses native queue aggregates for byte progress and safe completion when hasMore is true', () => {
+  const paginatedSync = homeStatus({
+    ...input,
+    queue: {
+      ...queue,
+      running: true,
+      totalJobs: '1750',
+      hasMore: true,
+      completedJobs: '1740',
+      acknowledgedBytes: '3500000000',
+      totalBytes: '7000000000',
+    },
+  });
+  expect(paginatedSync.state).toBe('syncing');
+  expect(paginatedSync.progress).toEqual({
+    kind: 'bytes',
+    completed: '3500000000',
+    total: '7000000000',
+    percent: 50,
+  });
+  expect(homeStatus({
+    ...input,
+    queue: { ...queue, running: false, totalJobs: '1750', hasMore: true, completedJobs: '1750' },
+  }).state).toBe('safe');
+  expect(homeStatus({
+    ...input,
+    queue: { ...queue, running: false, totalJobs: '1750', hasMore: true, completedJobs: '1749' },
+  }).state).toBe('waiting');
+});

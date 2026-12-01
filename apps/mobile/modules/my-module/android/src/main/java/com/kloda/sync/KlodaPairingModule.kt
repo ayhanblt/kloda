@@ -74,8 +74,20 @@ class KlodaPairingModule : Module() {
         }
         AsyncFunction("resumeAutomatic") { guarded { synchronized(ownerLock) {
             checkUi()
-            AndroidBackupScheduler.resume(appContext.reactContext?.applicationContext ?: fail("native_unsupported"))
-            withAutomaticState(filesQueue().status())
+            val context = appContext.reactContext?.applicationContext ?: fail("native_unsupported")
+            AndroidBackupScheduler.resume(context)
+            val queue = filesQueue()
+            val record = if (!queue.running() && !AndroidPairingRuntime.hasScheduledLease()
+                && restore == null && photosRestore == null && !photosRequests.active
+                && AndroidBackupDestinations.currentPairedPcEnabled(context)
+                && FilesRunContext.capture(context).sources.isNotEmpty()) {
+                AndroidBackupDestinations.currentPairedRecordId(context)
+            } else null
+            if (record != null) {
+                runCatching { startFiles(record, transferOwner(record)) }.getOrElse { withAutomaticState(queue.status()) }
+            } else {
+                withAutomaticState(queue.status())
+            }
         } } }
         AsyncFunction("cancelRestore") { guarded { synchronized(ownerLock) { restore?.pause(); photosRestore?.pause(); photosRequests.cancel() }; true } }
         AsyncFunction("listBackups") { record: String, after: String? -> guarded {

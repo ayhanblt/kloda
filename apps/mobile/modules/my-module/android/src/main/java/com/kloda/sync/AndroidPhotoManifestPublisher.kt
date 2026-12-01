@@ -12,6 +12,7 @@ internal class AndroidPhotoManifestPublisher(context: Context, private val files
 
   fun status(recordId: String? = null, filterByRecord: Boolean = false) = journal.status(recordId, filterByRecord)
   fun count(recordId: String? = null, filterByRecord: Boolean = false) = journal.count(recordId, filterByRecord)
+  fun totals(recordId: String? = null, filterByRecord: Boolean = false) = journal.totals(recordId, filterByRecord)
 
   fun rebackup(record: String, id: String, transfer: AndroidFilesTransfer, recoverResource: (FilesJob) -> FilesJob) {
     check()

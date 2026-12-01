@@ -212,19 +212,57 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
         put("running", running)
         put("jobs", emptyList<Map<String, Any>>())
         put("totalJobs", "0")
+        put("completedJobs", "0")
+        put("acknowledgedBytes", "0")
+        put("totalBytes", "0")
         put("hasMore", false)
         if (running) errorCode?.let { put("errorCode", it) }
       }
     }
     val database = readableDatabase
     val countArgs = if (filterByRecord) arrayOf(recordId!!) else null
-    val countSql = if (filterByRecord) "SELECT COUNT(*) FROM files_job WHERE record_id=?" else "SELECT COUNT(*) FROM files_job"
+    val whereSql = if (filterByRecord) " WHERE record_id=?" else ""
+    val aggregateSql = """SELECT
+      COUNT(*),
+      COALESCE(SUM(CASE WHEN state='completed' AND NOT EXISTS (SELECT 1 FROM owner_deleted d WHERE d.job=files_job.id) THEN 1 ELSE 0 END), 0),
+      COALESCE(SUM(acknowledged_bytes), 0),
+      COALESCE(SUM(size_bytes), 0)
+      FROM files_job$whereSql"""
     val jobsSql = if (filterByRecord) {
       "SELECT * FROM files_job WHERE record_id=? ORDER BY (state='completed'), CASE WHEN state='completed' THEN -rowid ELSE rowid END LIMIT 100"
     } else {
       "SELECT * FROM files_job ORDER BY (state='completed'), CASE WHEN state='completed' THEN -rowid ELSE rowid END LIMIT 100"
     }
-    val count = database.rawQuery(countSql, countArgs).use { it.moveToFirst(); it.getLong(0) }
+    var count = 0L
+    var completedCount = 0L
+    var acknowledgedBytes = 0L
+    var totalBytes = 0L
+    database.rawQuery(aggregateSql, countArgs).use {
+      if (it.moveToFirst()) {
+        count = it.getLong(0)
+        completedCount = it.getLong(1)
+        acknowledgedBytes = it.getLong(2)
+        totalBytes = it.getLong(3)
+      }
+    }
+    val pendingSql = if (filterByRecord) {
+      """SELECT COALESCE(SUM(q.size_bytes), 0) FROM queued_source_file q
+        WHERE q.available=1 AND q.size_bytes>0 AND NOT EXISTS (
+          SELECT 1 FROM files_job f
+          WHERE f.record_id=? AND f.source_id=q.source_id AND f.reference=q.reference
+            AND f.tree_reference=q.tree_reference AND f.size_bytes=q.size_bytes
+        )"""
+    } else {
+      """SELECT COALESCE(SUM(q.size_bytes), 0) FROM queued_source_file q
+        WHERE q.available=1 AND q.size_bytes>0 AND NOT EXISTS (
+          SELECT 1 FROM files_job f
+          WHERE f.source_id=q.source_id AND f.reference=q.reference
+            AND f.tree_reference=q.tree_reference AND f.size_bytes=q.size_bytes
+        )"""
+    }
+    val pendingBytes = if (!running) 0L else database.rawQuery(pendingSql, countArgs).use {
+      if (it.moveToFirst()) it.getLong(0) else 0L
+    }
     val jobs = database.rawQuery(jobsSql, countArgs).use { cursor ->
       buildList { while (cursor.moveToNext()) {
         val job = decode(cursor)
@@ -237,7 +275,11 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
       } }
     }
     return buildMap {
-      put("running", running); put("jobs", jobs); put("totalJobs", count.toString()); put("hasMore", count > jobs.size)
+      put("running", running); put("jobs", jobs); put("totalJobs", count.toString())
+      put("completedJobs", completedCount.toString())
+      put("acknowledgedBytes", acknowledgedBytes.toString())
+      put("totalBytes", (totalBytes + pendingBytes).toString())
+      put("hasMore", count > jobs.size)
       errorCode?.let { put("errorCode", it) }
     }
   }

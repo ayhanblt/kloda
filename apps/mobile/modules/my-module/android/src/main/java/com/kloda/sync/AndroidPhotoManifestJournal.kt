@@ -153,15 +153,17 @@ internal class AndroidPhotoManifestJournal(context: Context) : SQLiteOpenHelper(
       }
     } }
   }
-  fun count(recordId: String? = null, filterByRecord: Boolean = false): Long {
-    if (filterByRecord && recordId.isNullOrEmpty()) return 0L
-    val sql = if (filterByRecord) {
-      "SELECT COUNT(*) FROM publication p JOIN owner_deleted d ON d.request=p.request WHERE p.record=?"
-    } else {
-      "SELECT COUNT(*) FROM owner_deleted"
-    }
+  fun count(recordId: String? = null, filterByRecord: Boolean = false): Long =
+    totals(recordId, filterByRecord).first
+
+  fun totals(recordId: String? = null, filterByRecord: Boolean = false): Triple<Long, Long, Long> {
+    if (filterByRecord && recordId.isNullOrEmpty()) return Triple(0L, 0L, 0L)
+    val whereSql = if (filterByRecord) " WHERE p.record=?" else ""
+    val sql = "SELECT COUNT(*), COALESCE(SUM(p.offset), 0), COALESCE(SUM(length(p.payload)), 0) FROM publication p JOIN owner_deleted d ON d.request=p.request$whereSql"
     val args = if (filterByRecord) arrayOf(recordId!!) else null
-    return readableDatabase.rawQuery(sql, args).use { it.moveToFirst(); it.getLong(0) }
+    return readableDatabase.rawQuery(sql, args).use {
+      if (!it.moveToFirst()) Triple(0L, 0L, 0L) else Triple(it.getLong(0), it.getLong(1), it.getLong(2))
+    }
   }
   private fun wireSource(record: String, asset: String): String {
     val bindings = readableDatabase.rawQuery("SELECT record,wire_source FROM publication WHERE asset=? ORDER BY (record=?) DESC,rowid",

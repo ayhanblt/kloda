@@ -19,11 +19,29 @@ jobs:
       - run: rustup toolchain install 1.99.0 --profile minimal
       - run: cargo +1.99.0 install cargo-audit --version 0.22.2 --locked --no-default-features --root "$RUNNER_TEMP/cargo-audit"
       - run: node tools/check-native-dependencies.mjs --self-test
-      # Fresh full-lock RustSec/yank scan: every vulnerability and warning blocks; no ignores or target filters.
+      # Fresh full-lock RustSec/yank scan across all 5 Rust crates: every vulnerability and warning blocks; no ignores or target filters.
       - run: |
-          sha256sum packages/pairing-native/Cargo.lock
+          set -euo pipefail
+          LOCKFILES=(
+            packages/pairing-native/Cargo.lock
+            packages/ftps-native/Cargo.lock
+            packages/s3-native/Cargo.lock
+            packages/sftp-native/Cargo.lock
+            packages/storage-native/Cargo.lock
+          )
+          sha256sum "${LOCKFILES[@]}"
           "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" --version
-          "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" audit --file packages/pairing-native/Cargo.lock --db "$RUNNER_TEMP/rustsec-db" --deny warnings --json
+          FIRST=1
+          for lockfile in "${LOCKFILES[@]}"; do
+            echo "::group::cargo-audit $lockfile"
+            if [ "$FIRST" -eq 1 ]; then
+              "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" audit --file "$lockfile" --db "$RUNNER_TEMP/rustsec-db" --deny warnings --json
+              FIRST=0
+            else
+              "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" audit --file "$lockfile" --db "$RUNNER_TEMP/rustsec-db" --no-fetch --deny warnings --json
+            fi
+            echo "::endgroup::"
+          done
 
   lint-test-and-build:
     name: Lint, test and build

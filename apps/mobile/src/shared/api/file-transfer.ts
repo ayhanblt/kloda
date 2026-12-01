@@ -37,6 +37,9 @@ export interface FileQueue {
   running: boolean;
   jobs: FileJob[];
   totalJobs: string;
+  completedJobs?: string;
+  acknowledgedBytes?: string;
+  totalBytes?: string;
   hasMore: boolean;
   errorCode?: string;
 }
@@ -110,9 +113,21 @@ export function fileQueueFromNative(value: unknown): FileQueue {
   const totalJobs = decimal(value.totalJobs);
   if (BigInt(totalJobs) < BigInt(jobs.length) || value.hasMore !== (BigInt(totalJobs) > BigInt(jobs.length))
     || new Set(jobs.map(({ id }) => id)).size !== jobs.length) throw new Error('outcome_unknown');
+  const completedJobs = 'completedJobs' in value && value.completedJobs != null ? decimal(value.completedJobs) : undefined;
+  const acknowledgedBytes = 'acknowledgedBytes' in value && value.acknowledgedBytes != null ? decimal(value.acknowledgedBytes) : undefined;
+  const totalBytes = 'totalBytes' in value && value.totalBytes != null ? decimal(value.totalBytes) : undefined;
+  if (completedJobs !== undefined && (BigInt(completedJobs) > BigInt(totalJobs)
+    || (!value.hasMore && BigInt(completedJobs) !== BigInt(jobs.filter(j => j.state === 'completed').length)))) {
+    throw new Error('outcome_unknown');
+  }
+  if ((acknowledgedBytes !== undefined && totalBytes === undefined)
+    || (acknowledgedBytes !== undefined && totalBytes !== undefined && BigInt(acknowledgedBytes) > BigInt(totalBytes))) {
+    throw new Error('outcome_unknown');
+  }
   const run = 'run' in value && value.run != null ? fileRunFromNative(value.run, value.running) : undefined;
   const automaticRun = 'automaticRun' in value && value.automaticRun != null ? automaticRunFromNative(value.automaticRun) : undefined;
-  return { automaticRun, running: value.running, jobs, totalJobs, hasMore: value.hasMore, run, automaticPaused, automaticError, notificationsEnabled,
+  return { automaticRun, running: value.running, jobs, totalJobs, completedJobs, acknowledgedBytes, totalBytes,
+    hasMore: value.hasMore, run, automaticPaused, automaticError, notificationsEnabled,
     errorCode: 'errorCode' in value && value.errorCode != null ? text(value.errorCode) : undefined };
 }
 function automaticRunFromNative(value: unknown): AutomaticRun {

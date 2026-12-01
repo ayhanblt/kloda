@@ -142,3 +142,26 @@ it('keeps iOS access retry independent from the fifth OS opportunity and rejects
     expect(() => fileQueueFromNative({ ...queue, automaticRun: row })).toThrow('outcome_unknown');
   }
 });
+
+it('accepts valid native queue aggregates for paginated queues and rejects contradictory totals', () => {
+  const paginated = {
+    ...queue,
+    totalJobs: '1750',
+    hasMore: true,
+    completedJobs: '1740',
+    acknowledgedBytes: '6964449487',
+    totalBytes: '7018418287',
+  };
+  const parsed = fileQueueFromNative(paginated);
+  expect(parsed.completedJobs).toBe('1740');
+  expect(parsed.acknowledgedBytes).toBe('6964449487');
+  expect(parsed.totalBytes).toBe('7018418287');
+  for (const bad of [
+    { ...paginated, completedJobs: '1751' },
+    { ...paginated, acknowledgedBytes: '7018418288' },
+    { ...paginated, totalBytes: undefined },
+    { ...queue, completedJobs: '1' },
+  ]) {
+    expect(() => fileQueueFromNative(bad)).toThrow('outcome_unknown');
+  }
+});

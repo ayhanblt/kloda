@@ -95,6 +95,31 @@ final class IosSyncJournal {
     try execute("DELETE FROM queued_source_file WHERE source_id = ?", values: [sourceId])
   }
 
+  func pendingSourceBytes(recordId: String?) throws -> Int64 {
+    let sql = if recordId != nil {
+      """
+      SELECT COALESCE(SUM(q.size_bytes), 0) FROM queued_source_file q
+      WHERE q.size_bytes > 0 AND NOT EXISTS (
+        SELECT 1 FROM files_job f
+        WHERE f.record_id = ? AND f.source_id = q.source_id AND f.reference = q.reference AND f.size_bytes = q.size_bytes
+      )
+      """
+    } else {
+      """
+      SELECT COALESCE(SUM(q.size_bytes), 0) FROM queued_source_file q
+      WHERE q.size_bytes > 0 AND NOT EXISTS (
+        SELECT 1 FROM files_job f
+        WHERE f.source_id = q.source_id AND f.reference = q.reference AND f.size_bytes = q.size_bytes
+      )
+      """
+    }
+    let values: [Any] = recordId.map { [$0] } ?? []
+    return try statement(sql, values: values) { statement in
+      guard sqlite3_step(statement) == SQLITE_ROW else { return 0 }
+      return sqlite3_column_int64(statement, 0)
+    }
+  }
+
   func execute(_ sql: String, values: [Any] = []) throws {
     try statement(sql, values: values) { statement in
       guard sqlite3_step(statement) == SQLITE_DONE else { throw journalError(sqliteMessage(database)) }

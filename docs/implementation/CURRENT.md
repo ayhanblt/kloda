@@ -32,15 +32,18 @@ Historical Faz3 manifests, evidence, and OpenCode files are archived under `.loc
     - iOS Simulator `1.0.0` (`Release`, `arm64`): `iPhone 17 Pro` simülatöründe derlendi ve açılış doğrulandı.
   - **Kalan Release Adımları:** Windows 11 Desktop `1.0.0` paketleme (`Kloda.exe`) ve Xcode iOS TestFlight Archive yüklemesi (`Apple Distribution` sertifikası hazır).
 - [ ] **Faz V1-6 — 18-Item Physical Device Acceptance (Android, Mac, Windows 11 + iOS Simulator / TestFlight Internal Testing)**
+  - **Doğrulanan Android (`SM-S921B`) ↔ macOS (`Kloda.app`) kabulü (01.12.2026):** 2.192+ fotoğraf / ~9 GB canlı aktarım, ekran kapalıyken `AfterFirstUnlock` + `AndroidFilesService` (`dataSync` FGS + `PARTIAL_WAKE_LOCK` + `WifiLock`), bekleyen `queued_source_file` baytları dahil gerçek toplam ilerleme çubuğu ve ön planda anında `resumeAutomatic` başlatması doğrulandı.
   - iOS işlevsel kabul testleri önce bu Mac üzerinde **Xcode iOS Simulator** ile doğrulanır.
   - Simulator'da doğrulanamayan 4 gerçek iPhone donanım maddesi (**Secure Enclave donanım anahtarı**, **kilitli ekran `AfterFirstUnlock` + `BGProcessingTask`**, **kamera QR tarama**, **Live Activity & FaceID Kurtarma Kodu**) yerel Android/Mac/Windows testlerinden sonra uzak test kullanıcısıyla **TestFlight Internal Testing** üzerinden çalıştırılır.
 
 ## Next Immediate Step
 
-**Kullanıcı fiziksel testleri + Windows 11 paketleme:** Mac (`Kloda.app`), Android (`app-release.apk`), iOS Simulator ve Windows 11 (`Kloda.exe`) kabul testleri tamamlandıktan sonra iOS TestFlight Archive yüklemesi ve gerekirse tasarım/UI iyileştirmeleri.
+**Kullanıcı fiziksel testleri + Windows 11 paketleme:** Windows 11 (`Kloda.exe`), iOS Simulator ve TestFlight kabul testleri tamamlandıktan sonra gerekirse tasarım/UI iyileştirmeleri.
 
-## Post-V1 Queued Roadmap (V2)
+## Post-V1 Queued Roadmap (V1.1 / V2)
 
+- **V1.1 — Fast Resume (skip unchanged re-hashing):** Skip re-reading/SHA-256 hashing (`currentDigest`) for already-completed photos whose `queued_source_file.revision` (`date_modified` + `size_bytes`) has not changed, so resuming multi-GB libraries jumps to new items in seconds instead of re-hashing existing GBs.
+- **V1.1 Providers & Packaging:** Google Drive (with OAuth brand verification), Amazon S3 / S3-Compatible, and Linux Desktop.
 1. **Faz V2-1:** Common Native Backup Engine (`kloda-native-sync`) — collapse ~300 duplicated Kotlin/Swift protocol files into one shared Scheduler/Job/Journal/Restore engine + thin `TransportAdapter`s.
 2. **Faz V2-2:** Unified Rust Cargo Workspace & single mobile native library (`libkloda_core`) + `tools/` script consolidation.
-3. **Faz V2-3:** Google Drive (with OAuth brand verification), Amazon S3 / S3-Compatible, WebDAV folder browser, Linux Desktop, LAN device discovery (`mDNS`/`Bonjour` + 6-digit PAKE verification code as an optional companion to QR pairing), and remote WebRTC/P2P sync.
+3. **Faz V2-3:** Remaining V2 providers (`box`, `mega`, `cloudme`, `google-cloud-storage`, `kolab-now`), WebDAV folder browser, LAN device discovery (`mDNS`/`Bonjour` + 6-digit PAKE verification code as an optional companion to QR pairing), and remote WebRTC/P2P sync.
