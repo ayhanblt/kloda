@@ -2,7 +2,8 @@ package com.kloda.sync
 
 import android.content.Context
 
-internal class AndroidWebDavFilesRunner(context: Context, private val publisher: AndroidWebDavPublisher) {
+internal class AndroidWebDavFilesRunner(context: Context, private val publisher: AndroidWebDavPublisher,
+  private val onItemDone: (Long) -> Unit = {}) {
   private val scanner = AndroidSafSourceScanner(context.contentResolver)
   private val snapshots = publisher.snapshots
   private val check = publisher.check
@@ -30,12 +31,13 @@ internal class AndroidWebDavFilesRunner(context: Context, private val publisher:
   private fun publish(file: QueuedSourceFile, source: String, tree: String) {
     val fingerprint = snapshots.currentDigest(tree, file.reference)
     if (fingerprint.size != file.size) throw FilesFailure("source_changed")
-    publisher.publish(source, file.reference, "$source/${file.relativePath}", file.revision, fingerprint,
+    publisher.publish(source, file.reference, "Files/${file.relativePath}", file.revision, fingerprint,
       "files:" + AndroidWebDavProfile.encode(java.security.MessageDigest.getInstance("SHA-256").digest(org.json.JSONArray().put(tree).put(file.reference).toString().toByteArray(Charsets.UTF_8))),
       { snapshots.stage(tree, file.reference) }, {
         check(); snapshots.checkAccess(tree, file.reference)
         if (snapshots.currentDigest(tree, file.reference) != fingerprint) throw FilesFailure("source_changed")
         check()
       })
+    onItemDone(file.size)
   }
 }

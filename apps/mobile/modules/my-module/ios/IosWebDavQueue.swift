@@ -18,6 +18,8 @@ final class IosWebDavQueue {
     let lease: IosBackgroundLease?
     let onFinish: ((IosWebDavRun) -> Void)?
     var run: IosWebDavRun
+    var completedBytes: Int64 = 0
+    var totalBytes: Int64 = 0
     init(journal: IosWebDavJournal, destination: IosCloudTarget, binding: String, run: IosWebDavRun,
       lease: IosBackgroundLease?, onFinish: ((IosWebDavRun) -> Void)?) {
       self.journal = journal; self.destination = destination; self.binding = binding; self.run = run
@@ -275,6 +277,11 @@ final class IosWebDavQueue {
     var view: [String: Any] = ["id": run.id, "targetId": run.target, "automatic": run.automatic, "state": state,
       "attempts": run.attempts, "osAttempts": run.osAttempts, "counts": try journal.runCounts(run.id)]
     if let code = run.error { view["errorCode"] = code }
+    if state == "running", let current = active, current.run.id == run.id, current.totalBytes > 0 {
+      let total = current.totalBytes
+      view["completedBytes"] = String(min(total, current.completedBytes))
+      view["totalBytes"] = String(total)
+    }
     if state == "waiting", let due = run.retryAt { view["retryAt"] = String(due) }
     return view
   }

@@ -34,13 +34,26 @@ test('Resume of a paused automatic run stays on the automatic path', async () =>
   expect(resumeAutomatic).toHaveBeenCalledTimes(1);
   expect(run).not.toHaveBeenCalled();
 });
-test('other destinations are listed and do not get the PC/WebDAV action', async () => {
-  jest.mocked(useHomeStatus).mockReturnValue({ state: 'safe', pcSelected: false,
-    others: [{ id: 'dbx', label: 'Dropbox', kind: 'cloud', enabled: true, run: { state: 'finished' } }],
+test('other destinations get Pause and Back up now actions through otherControls', async () => {
+  const otherRun = jest.fn(async () => undefined), otherPause = jest.fn(async () => undefined);
+  jest.mocked(useHomeStatus).mockReturnValue({ state: 'syncing', pcSelected: false,
+    others: [{ id: 'dbx', label: 'Dropbox', kind: 'cloud', driver: 'cloud', enabled: true, running: true, run: { state: 'running' } }],
+    otherControls: { working: false, run: otherRun, pause: otherPause },
     transfer: { queue: null, working: false, run, pause: jest.fn(), resumeAutomatic },
     webdav: { working: false, status: { configured: false, enabled: false, running: false } },
   } as unknown as ReturnType<typeof useHomeStatus>);
-  await render(<ThemeProvider><HomePage sourceCount={1} navigate={jest.fn()} /></ThemeProvider>);
+  const view = await render(<ThemeProvider><HomePage sourceCount={1} navigate={jest.fn()} /></ThemeProvider>);
   expect(screen.getByText('Dropbox')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Back up now' })).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Pause' }));
+  expect(otherPause).toHaveBeenCalledTimes(1);
+
+  jest.mocked(useHomeStatus).mockReturnValue({ state: 'safe', pcSelected: false,
+    others: [{ id: 'dbx', label: 'Dropbox', kind: 'cloud', driver: 'cloud', enabled: true, run: { state: 'finished' } }],
+    otherControls: { working: false, run: otherRun, pause: otherPause },
+    transfer: { queue: null, working: false, run, pause: jest.fn(), resumeAutomatic },
+    webdav: { working: false, status: { configured: false, enabled: false, running: false } },
+  } as unknown as ReturnType<typeof useHomeStatus>);
+  await view.rerender(<ThemeProvider><HomePage sourceCount={1} navigate={jest.fn()} /></ThemeProvider>);
+  await fireEvent.press(screen.getByRole('button', { name: 'Back up now' }));
+  expect(otherRun).toHaveBeenCalledTimes(1);
 });

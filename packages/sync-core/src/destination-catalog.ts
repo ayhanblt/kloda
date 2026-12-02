@@ -19,3 +19,18 @@ export const destinationProviders = [
 ] as const;
 
 export type DestinationProviderId = (typeof destinationProviders)[number]['id'];
+
+export const hiddenDestinationProviders = [
+  'google-drive',
+  'amazon-s3',
+  's3-compatible',
+  'box',
+  'mega',
+  'cloudme',
+  'google-cloud-storage',
+  'kolab-now',
+] as const;
+
+export const v1DestinationProviders = destinationProviders.filter(
+  (item) => !(hiddenDestinationProviders as readonly string[]).includes(item.id),
+);

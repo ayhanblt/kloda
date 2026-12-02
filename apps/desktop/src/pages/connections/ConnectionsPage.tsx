@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, Network, Plus, ShieldAlert } from 'lucide-react';
-import { destinationProviders, type DestinationProviderId } from '@kloda/sync-core';
+import { v1DestinationProviders, type DestinationProviderId } from '@kloda/sync-core';
 
 import type { BackupDraft } from '../../shared/api/desktop';
 import type { DesktopLocation } from '../../shared/navigation/desktop-route';
-import { DeviceGlyph, Notice, PageHeader, SectionTitle, StatusPill } from '../../shared/ui/Kit';
+import { Notice, PageHeader, SectionTitle, StatusPill } from '../../shared/ui/Kit';
+import { ProviderIcon } from '../../shared/ui/ProviderIcon';
 
 export function ConnectionsPage({ location, onNavigate }: { location: DesktopLocation; onNavigate(location: DesktopLocation): void }) {
   const { t } = useTranslation();
@@ -35,7 +36,7 @@ export function ConnectionsPage({ location, onNavigate }: { location: DesktopLoc
     };
   }, [getDraft]);
 
-  const provider = destinationProviders.find((item) => item.id === location.provider);
+  const provider = v1DestinationProviders.find((item) => item.id === location.provider);
   const isDetail = location.page === 'connection-detail';
   const isList = location.page === 'connections';
   const configuredCount = !loading && !failed && draft?.storage ? 1 : 0;
@@ -80,7 +81,7 @@ export function ConnectionsPage({ location, onNavigate }: { location: DesktopLoc
               <p className="mt-1 text-xs text-secondary-text">{t('ui.statsUnconfigured')}</p>
             </div>
             <div className="rounded-xl bg-surface-2/70 p-4">
-              <p className="text-2xl font-semibold tabular-nums text-primary-text">{destinationProviders.length}</p>
+              <p className="text-2xl font-semibold tabular-nums text-primary-text">{v1DestinationProviders.length}</p>
               <p className="mt-1 text-xs text-secondary-text">{t('ui.statsTotal')}</p>
             </div>
           </div>
@@ -106,7 +107,7 @@ export function ConnectionsPage({ location, onNavigate }: { location: DesktopLoc
             <section className="pairing-card grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
               <div className="min-w-0 space-y-2">
                 <div className="flex flex-wrap items-center gap-3">
-                  <DeviceGlyph kind="nas" />
+                  <ProviderIcon kind="protocol" provider="webdav" />
                   <div className="min-w-0">
                     <h2 className="text-base font-semibold text-primary-text">{t('ui.providers.webdav')}</h2>
                     <StatusPill tone="pending">{t('ui.savedDestination')}</StatusPill>
@@ -137,7 +138,7 @@ export function ConnectionsPage({ location, onNavigate }: { location: DesktopLoc
             <section key={kind}>
               <SectionTitle>{t(kind === 'protocol' ? 'ui.protocols' : 'ui.clouds')}</SectionTitle>
               <div className="connection-grid">
-                {destinationProviders
+                {v1DestinationProviders
                   .filter((item) => item.kind === kind)
                   .map((item) => (
                     <button
@@ -147,7 +148,7 @@ export function ConnectionsPage({ location, onNavigate }: { location: DesktopLoc
                       onClick={() => onNavigate({ page: 'connection-add', provider: item.id })}
                       type="button"
                     >
-                      <DeviceGlyph kind={kind === 'cloud' ? 'cloud' : 'nas'} />
+                      <ProviderIcon kind={kind} provider={item.id} />
                       <span>
                         <strong>{t(`ui.providers.${item.id}`)}</strong>
                         <span>{t(item.id === 'webdav' ? 'ui.existingWebdav' : 'ui.notImplemented')}</span>
@@ -193,7 +194,7 @@ function ProviderDetails({
   const { t } = useTranslation();
   const bucket = id === 's3-compatible' || id === 'amazon-s3' || id === 'google-cloud-storage';
   const webdav = id === 'webdav';
-  const kind = destinationProviders.find((p) => p.id === id)?.kind ?? 'protocol';
+  const kind = v1DestinationProviders.find((p) => p.id === id)?.kind ?? 'protocol';
   const fields = bucket
     ? ['endpoint', 'region', 'bucket', 'prefix', 'accessKey', 'secretKey']
     : id === 'smb'
@@ -207,7 +208,7 @@ function ProviderDetails({
   return (
     <section className="pairing-card connection-details">
       <div className="flex items-center gap-3">
-        <DeviceGlyph kind={kind === 'cloud' ? 'cloud' : 'nas'} />
+        <ProviderIcon kind={kind} provider={id} />
         <h2 className="text-xl font-semibold text-primary-text">{t(`ui.providers.${id}`)}</h2>
       </div>
       {webdav ? (

@@ -12,7 +12,7 @@ internal class AndroidWebDavPublicationPaths(private val database: SQLiteDatabas
     database.execSQL("CREATE TRIGGER IF NOT EXISTS retain_webdav_publication BEFORE DELETE ON webdav_publication BEGIN SELECT RAISE(ABORT,'retained'); END")
   }
   private fun validate(value: WebDavUpload, path: String) {
-    if (path.toByteArray().size > 8192 || !path.startsWith("${value.source}/") || path.any { it == '\\' || it.isISOControl() } ||
+    if (path.toByteArray().size > 8192 || (!path.startsWith("Files/") && !path.startsWith("Photos/") && !path.startsWith("${value.source}/")) || path.any { it == '\\' || it.isISOControl() } ||
       path.split('/').any { it.isEmpty() || it == "." || it == ".." || it.toByteArray().size > 255 } ||
       path.substringBeforeLast('/') != value.relativePath.substringBeforeLast('/')) throw FilesFailure("backup_path_rejected")
   }

@@ -66,7 +66,7 @@ enum IosSmbPhotoManifestCodec {
       Set(value.albums.map(\.id)).count == value.albums.count else { throw invalid }
     for row in value.resources {
       let parts = row.relativePath.components(separatedBy: "/")
-      guard row.relativePath.unicodeScalars.allSatisfy({ $0.value < 128 }), row.relativePath.utf16.count <= 1024, parts.count >= 2, UUID(uuidString: parts[0]) != nil,
+      guard row.relativePath.utf8.count <= 1024, parts.count >= 2, (parts[0] == "Photos" || UUID(uuidString: parts[0]) != nil),
         !row.relativePath.contains("\\"), !row.relativePath.unicodeScalars.contains(where: { $0.value < 32 || (127...159).contains($0.value) }),
         parts.allSatisfy(validPart),
         IosPhotoManifestCodec.matches(row.role, "[a-z][a-z0-9_-]{0,31}"), IosPhotoManifestCodec.name(row.name),
@@ -85,22 +85,22 @@ enum IosSmbPhotoManifestCodec {
       && !part.hasSuffix(".") && !part.hasSuffix(" ") && !reserved.contains(base)
       && !part.contains(where: { "<>:\"|?*".contains($0) })
   }
-  static func requireReceipts(_ value: IosSmbPhotoManifest, target: IosSmbTarget, journal: IosSmbJournal) throws {
+  static func requireReceipts(_ value: IosSmbPhotoManifest, target: IosSmbTarget, journal: IosSmbJournal, source: String? = nil) throws {
     try validate(value)
     guard try value.sourceDeviceId == journal.installation() else { throw invalid }
     for resource in value.resources {
-      guard try journal.catalogResource(resource, manifest: value, target: target) != nil else { throw invalid }
+      guard try journal.catalogResource(resource, manifest: value, target: target, source: source) != nil else { throw invalid }
     }
   }
 }
 
 extension IosSmbJournal {
-  func catalogResource(_ resource: IosSmbPhotoResource, manifest: IosSmbPhotoManifest, target: IosSmbTarget) throws -> IosSmbUpload? {
+  func catalogResource(_ resource: IosSmbPhotoResource, manifest: IosSmbPhotoManifest, target: IosSmbTarget, source: String? = nil) throws -> IosSmbUpload? {
     try IosSmbPhotoManifestCodec.validate(manifest)
     guard try manifest.sourceDeviceId == installation(), manifest.resources.contains(resource) else { throw IosSmbFailure(code: "manifest_invalid") }
     let id = UUID().uuidString.lowercased()
     let wanted = IosSmbUpload(id: id, installation: manifest.sourceDeviceId, target: target, context: try context(),
-      source: String(resource.relativePath.split(separator: "/")[0]), reference: manifest.assetId + ":" + resource.role,
+      source: source ?? String(resource.relativePath.split(separator: "/")[0]), reference: manifest.assetId + ":" + resource.role,
       revision: resource.sha256, relativePath: resource.relativePath, snapshot: id + ".snapshot", sha256: resource.sha256,
       size: resource.size, kind: "photo_resource", asset: manifest.assetId, name: resource.name,
       logicalPath: manifest.assetId + "/" + resource.role, mimeType: resource.mimeType)

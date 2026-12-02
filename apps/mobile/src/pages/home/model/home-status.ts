@@ -1,10 +1,11 @@
 import type { FileQueue } from '../../../shared/api/file-transfer';
 import type { WebDavBackupStatus } from '../../../shared/api/backup-destinations';
 import type { PcScopeState } from '../../../shared/api/pairing';
+import { formatBytes } from '../../../shared/lib/format-bytes';
 
 import type { HomeState, DestinationKind } from '../../../shared/model/home-status';
 export type { HomeState, DestinationKind } from '../../../shared/model/home-status';
-export interface StatusProgress { kind: 'bytes' | 'operations'; completed: string; total: string; percent: number }
+export interface StatusProgress { kind: 'bytes' | 'operations'; completed: string; total: string; percent: number; targetLabel?: string }
 export interface HomeObservation {
   sourceCount: number; pcSelected: boolean | null; queue: FileQueue | null;
   webdav: WebDavBackupStatus | null; pcError?: string | null; webdavError?: string | null;
@@ -16,9 +17,38 @@ function progress(completed: bigint, total: bigint, kind: StatusProgress['kind']
 }
 // A destination outside the PC queue and the original WebDAV profile: added cloud targets (18A/3), SMB, SFTP, FTPS, S3.
 // Each keeps its own run; the home summary only reads it.
+export interface OtherRun {
+  state: string;
+  errorCode?: string;
+  counts?: { operations: string; completedOperations: string };
+  completedBytes?: string;
+  totalBytes?: string;
+}
 export interface OtherTarget {
   id: string; label: string; kind: DestinationKind; enabled: boolean;
-  running?: boolean; run?: { state: string; errorCode?: string }; errorCode?: string; automaticError?: string;
+  driver?: 'cloud' | 'smb' | 'sftp' | 'ftps' | 's3';
+  running?: boolean; run?: OtherRun;
+  errorCode?: string; automaticError?: string;
+}
+export function opsProgressText(active?: boolean, counts?: { operations: string; completedOperations: string }): string | undefined {
+  return active && counts && BigInt(counts.operations) > 0n ? `${counts.completedOperations} / ${counts.operations}` : undefined;
+}
+export function targetProgressText(active: boolean | undefined, run: OtherRun | undefined, locale: string): string | undefined {
+  if (!active || !run) return undefined;
+  if (run.completedBytes !== undefined && run.totalBytes !== undefined && BigInt(run.totalBytes) > 0n) {
+    return `${formatBytes(run.completedBytes, locale)} / ${formatBytes(run.totalBytes, locale)}`;
+  }
+  return opsProgressText(active, run.counts);
+}
+export function runProgress(run?: Omit<OtherRun, 'state'>, targetLabel?: string): StatusProgress | undefined {
+  if (!run) return undefined;
+  let value: StatusProgress | undefined;
+  if (run.completedBytes !== undefined && run.totalBytes !== undefined && BigInt(run.totalBytes) > 0n) {
+    value = progress(BigInt(run.completedBytes), BigInt(run.totalBytes), 'bytes');
+  } else if (run.counts && BigInt(run.counts.operations) > 0n) {
+    value = progress(BigInt(run.counts.completedOperations), BigInt(run.counts.operations), 'operations');
+  }
+  return value && targetLabel ? { ...value, targetLabel } : value;
 }
 export function otherTargetState(target: OtherTarget): HomeState {
   const state = target.run?.state;
@@ -32,12 +62,20 @@ const rank: HomeState[] = ['attention', 'error', 'syncing', 'waiting', 'safe'];
 
 export function homeStatus(value: HomeObservation): { state: HomeState; progress?: StatusProgress } {
   const base = baseStatus(value);
-  const others = (value.others ?? []).filter(target => target.enabled).map(otherTargetState);
+  const enabledOthers = (value.others ?? []).filter(target => target.enabled);
+  const others = enabledOthers.map(otherTargetState);
   if (!others.length || value.sourceCount === 0) return base;
   // Without the PC or WebDAV enabled their "setup" says nothing about the other destinations.
   const states = base.state === 'setup' ? others : [base.state, ...others];
   const state = rank.find(item => states.includes(item)) ?? 'waiting';
-  return state === base.state ? base : { state };
+  if (state !== 'syncing') return state === base.state ? base : { state };
+  if (base.progress) return base;
+  for (const target of enabledOthers) {
+    if (otherTargetState(target) !== 'syncing') continue;
+    const otherProgress = runProgress(target.run, target.label);
+    if (otherProgress) return { state: 'syncing', progress: otherProgress };
+  }
+  return { state: 'syncing' };
 }
 function baseStatus(value: HomeObservation): { state: HomeState; progress?: StatusProgress } {
   const pc = value.pcSelected === true, dav = value.webdav?.enabled === true;
@@ -53,7 +91,7 @@ function baseStatus(value: HomeObservation): { state: HomeState; progress?: Stat
   const runFailed = queue?.run?.state === 'failed' && !(folderPending && folderOnly(queue.run.errorCode));
   if (runAttention || webdav?.run?.state === 'needs_attention' || blockedJob) return { state: 'attention' };
   if (queue?.running || webdav?.running) {
-    if (webdav?.running && webdav.run) return { state: 'syncing', progress: progress(BigInt(webdav.run.counts.completedOperations), BigInt(webdav.run.counts.operations), 'operations') };
+    if (webdav?.running && webdav.run) return { state: 'syncing', progress: runProgress(webdav.run) };
     if (queue?.acknowledgedBytes !== undefined && queue?.totalBytes !== undefined && BigInt(queue.totalBytes) > 0n) {
       return { state: 'syncing', progress: progress(BigInt(queue.acknowledgedBytes), BigInt(queue.totalBytes), 'bytes') };
     }

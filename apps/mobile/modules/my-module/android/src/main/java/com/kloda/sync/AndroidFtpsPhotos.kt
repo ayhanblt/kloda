@@ -5,7 +5,8 @@ import android.os.Looper
 import java.io.ByteArrayInputStream
 
 internal class AndroidFtpsPhotos(private val app: Context, private val journal: AndroidFtpsJournal,
-  private val profiles: AndroidFtpsProfiles, private val lan: AndroidFtpsLan, private val track: (FtpsUpload) -> Unit = {}) {
+  private val profiles: AndroidFtpsProfiles, private val lan: AndroidFtpsLan, private val track: (FtpsUpload) -> Unit = {},
+  private val onItemDone: (Long) -> Unit = {}) {
   fun run(cancelled: () -> Boolean) {
     if (Looper.myLooper() == Looper.getMainLooper()) throw FtpsFailure("worker_required")
     val sources = AndroidFtpsSources.capture(app, journal)
@@ -38,7 +39,7 @@ internal class AndroidFtpsPhotos(private val app: Context, private val journal: 
           if (snapshots.currentDigest(tree, file.reference) != staged.digest) throw FtpsFailure("source_changed")
           current()
         }
-        val path = "$source/media/${metadata.assetId}/original/${staged.digest.sha256}.bin"
+        val path = "Photos/${metadata.name}"
         val job = FtpsUpload(staged.id, device, captured.profile.target, captured.context, source, "${metadata.assetId}:original",
           staged.digest.sha256, path, staged.id + ".snapshot", staged.digest.sha256, staged.digest.size, "photo_resource",
           metadata.assetId, metadata.name, "${metadata.assetId}/original", metadata.mimeType)
@@ -53,23 +54,22 @@ internal class AndroidFtpsPhotos(private val app: Context, private val journal: 
         val signature = AndroidFilesSnapshots.digest(ByteArrayInputStream(FtpsPhotoManifestCodec.encode(draft))).sha256
         val revision = state.revision("${captured.profile.target.archiveId()}:${metadata.assetId}", signature)
         val manifest = draft.copy(revision = revision)
-        FtpsPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal)
+        FtpsPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal, source)
         val bytes = FtpsPhotoManifestCodec.encode(manifest)
         val snapshot = snapshots.stageMetadata(bytes)
         val manifestJob = FtpsUpload(snapshot.id, device, captured.profile.target, captured.context, source, "${metadata.assetId}:manifest",
-          revision.toString(), "$source/${manifest.filename}", snapshot.id + ".snapshot", snapshot.digest.sha256, snapshot.digest.size,
+          revision.toString(), "Photos/.manifests/${manifest.filename}", snapshot.id + ".snapshot", snapshot.digest.sha256, snapshot.digest.size,
           "photo_manifest", metadata.assetId)
         snapshots.open(snapshot.id, snapshot.digest.size).use { descriptor ->
           val manifestReceipt = publisher.publish(manifestJob, descriptor, completedSource = {
             validate()
-            FtpsPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal)
-            val receipt = FtpsPhotoManifestCodec.resourceReceipt(resource, manifest, captured.profile.target, journal) ?: throw FtpsFailure("manifest_invalid")
-            val download = AndroidFtpsDownload(app, journal, profiles, lan, snapshots) { current() }
-            snapshots.discard(download.stage(receipt.id))
+            FtpsPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal, source)
+            FtpsPhotoManifestCodec.resourceReceipt(resource, manifest, captured.profile.target, journal, source) ?: throw FtpsFailure("manifest_invalid")
             validate()
           }, currentSource = current)
           track(manifestReceipt)
         }
+        onItemDone(file.size)
         snapshots.discard(snapshot)
       }
     }

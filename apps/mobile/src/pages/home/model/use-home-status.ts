@@ -10,7 +10,7 @@ import { useOtherTargets } from './use-other-targets';
 export function useHomeStatus(sourceCount: number) {
   const transfer = useFileTransfer();
   const webdav = useWebDavBackup();
-  const others = useOtherTargets();
+  const { targets: others, working: otherWorking, runEnabled: runOthers, pauseRunning: pauseOthers } = useOtherTargets();
   const [pcSelected, setPcSelected] = useState<boolean | null>(null);
   const [pcScope, setPcScope] = useState<PcScopeStatus | null>(null);
   const [pcName, setPcName] = useState<string | null>(null);
@@ -55,5 +55,5 @@ export function useHomeStatus(sourceCount: number) {
   }, []);
   const status = homeStatus({ sourceCount, pcSelected, pcScopeState: pcScope?.state ?? null, queue: transfer.queue,
     webdav: webdav.status, pcError: transfer.error, webdavError: webdav.error ?? transfer.webdavActionError, others });
-  return { ...status, transfer, webdav, pcSelected, pcScope, pcName, others };
+  return { ...status, transfer, webdav, pcSelected, pcScope, pcName, others, otherControls: { working: otherWorking, run: runOthers, pause: pauseOthers } };
 }

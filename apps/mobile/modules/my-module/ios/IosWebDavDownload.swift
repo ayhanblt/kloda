@@ -63,7 +63,7 @@ final class IosWebDavDownload {
   }
   func requireResources(_ manifest: IosWebDavPhotoManifest, of receipt: IosWebDavUpload) throws {
     guard receipt.binding == IosWebDavJournal.importedBinding else {
-      return try IosWebDavPhotoManifestCodec.requireReceipts(manifest, target: receipt.target, journal: journal)
+      return try IosWebDavPhotoManifestCodec.requireReceipts(manifest, target: receipt.target, journal: journal, source: receipt.source)
     }
     try IosWebDavPhotoManifestCodec.validate(manifest)
     for item in manifest.resources where try resource(manifest, item, of: receipt) == nil { throw IosWebDavFailure.code("manifest_invalid") }

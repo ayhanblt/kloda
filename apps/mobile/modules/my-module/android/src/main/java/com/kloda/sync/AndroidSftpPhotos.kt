@@ -5,7 +5,8 @@ import android.os.Looper
 import java.io.ByteArrayInputStream
 
 internal class AndroidSftpPhotos(private val app: Context, private val journal: AndroidSftpJournal,
-  private val profiles: AndroidSftpProfiles, private val lan: AndroidSftpLan, private val track: (SftpUpload) -> Unit = {}) {
+  private val profiles: AndroidSftpProfiles, private val lan: AndroidSftpLan, private val track: (SftpUpload) -> Unit = {},
+  private val onItemDone: (Long) -> Unit = {}) {
   fun run(cancelled: () -> Boolean) {
     if (Looper.myLooper() == Looper.getMainLooper()) throw SftpFailure("worker_required")
     val sources = AndroidSftpSources.capture(app, journal)
@@ -38,7 +39,7 @@ internal class AndroidSftpPhotos(private val app: Context, private val journal: 
           if (snapshots.currentDigest(tree, file.reference) != staged.digest) throw SftpFailure("source_changed")
           current()
         }
-        val path = "$source/media/${metadata.assetId}/original/${staged.digest.sha256}.bin"
+        val path = "Photos/${metadata.name}"
         val job = SftpUpload(staged.id, device, captured.profile.target, captured.context, source, "${metadata.assetId}:original",
           staged.digest.sha256, path, staged.id + ".snapshot", staged.digest.sha256, staged.digest.size, "photo_resource",
           metadata.assetId, metadata.name, "${metadata.assetId}/original", metadata.mimeType)
@@ -53,23 +54,22 @@ internal class AndroidSftpPhotos(private val app: Context, private val journal: 
         val signature = AndroidFilesSnapshots.digest(ByteArrayInputStream(SftpPhotoManifestCodec.encode(draft))).sha256
         val revision = state.revision("${captured.profile.target.archiveId()}:${metadata.assetId}", signature)
         val manifest = draft.copy(revision = revision)
-        SftpPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal)
+        SftpPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal, source)
         val bytes = SftpPhotoManifestCodec.encode(manifest)
         val snapshot = snapshots.stageMetadata(bytes)
         val manifestJob = SftpUpload(snapshot.id, device, captured.profile.target, captured.context, source, "${metadata.assetId}:manifest",
-          revision.toString(), "$source/${manifest.filename}", snapshot.id + ".snapshot", snapshot.digest.sha256, snapshot.digest.size,
+          revision.toString(), "Photos/.manifests/${manifest.filename}", snapshot.id + ".snapshot", snapshot.digest.sha256, snapshot.digest.size,
           "photo_manifest", metadata.assetId)
         snapshots.open(snapshot.id, snapshot.digest.size).use { descriptor ->
           val manifestReceipt = publisher.publish(manifestJob, descriptor, completedSource = {
             validate()
-            SftpPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal)
-            val receipt = SftpPhotoManifestCodec.resourceReceipt(resource, manifest, captured.profile.target, journal) ?: throw SftpFailure("manifest_invalid")
-            val download = AndroidSftpDownload(app, journal, profiles, lan, snapshots) { current() }
-            snapshots.discard(download.stage(receipt.id))
+            SftpPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal, source)
+            SftpPhotoManifestCodec.resourceReceipt(resource, manifest, captured.profile.target, journal, source) ?: throw SftpFailure("manifest_invalid")
             validate()
           }, currentSource = current)
           track(manifestReceipt)
         }
+        onItemDone(file.size)
         snapshots.discard(snapshot)
       }
     }

@@ -32,7 +32,7 @@ final class IosWebDavPublisher {
     } else if let old = rows.first(where: { $0.relativePath == path && $0.sha256 == sha256 && $0.size == size }) {
       guard old.sourceIdentity == sourceIdentity else { throw IosWebDavFailure.code("source_identity_unknown") }
       guard old.phase == "completed", !old.skipped else { throw IosWebDavFailure.code("review_required") }
-      job = old
+      try track(old); try check(); return old
     } else {
       let snapshot = try prepare()
       do { try check() } catch { try? snapshots.discard(snapshot); throw error }

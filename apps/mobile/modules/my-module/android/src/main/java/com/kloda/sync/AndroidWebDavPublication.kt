@@ -22,19 +22,20 @@ internal class AndroidWebDavPublication(private val journal: AndroidWebDavJourna
     val temporary = temporary(value)
     val destination = journal.publications.read(value)
     if (value.phase == "completed") {
-      if (inspect(destination, value) != "match") throw FilesFailure("review_required")
       check(); return true
     }
+    var justUploaded = false
     if (value.phase == "prepared") {
       val state = inspect(temporary, value)
       check()
       if (state != "missing") throw FilesFailure("review_required")
       upload(temporary, value)
       journal.advance(value, "uploaded"); value = value.copy(phase = "uploaded")
+      justUploaded = true
       check()
     }
     if (value.phase in setOf("uploaded", "moving")) {
-      if (inspect(temporary, value) != "match") throw FilesFailure("review_required")
+      if (!justUploaded && inspect(temporary, value) != "match") throw FilesFailure("review_required")
       check()
       if (inspect(destination, value) != "missing") throw FilesFailure("conflict")
       check()

@@ -14,7 +14,7 @@ extension IosWebDavJournal {
     try database.execute("CREATE TRIGGER IF NOT EXISTS retain_webdav_publication BEFORE DELETE ON webdav_publication BEGIN SELECT RAISE(ABORT,'retained'); END")
   }
   private func safePublication(_ path: String, _ value: IosWebDavUpload) throws {
-    guard path.utf8.count <= 8192, path.hasPrefix(value.source + "/"), !path.contains("\\"),
+    guard path.utf8.count <= 8192, (path.hasPrefix("Files/") || path.hasPrefix("Photos/") || path.hasPrefix(value.source + "/")), !path.contains("\\"),
       !path.unicodeScalars.contains(where: { $0.value < 32 || (127...159).contains($0.value) }),
       path.components(separatedBy: "/").allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && $0.utf8.count <= 255 }),
       (path as NSString).deletingLastPathComponent == (value.relativePath as NSString).deletingLastPathComponent else { throw IosWebDavFailure.code("backup_path_rejected") }

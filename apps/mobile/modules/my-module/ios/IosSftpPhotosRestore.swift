@@ -28,12 +28,13 @@ final class IosSftpPhotosRestore {
           }
         }
         let download = try IosSftpDownload(profiles: profiles, snapshots: snapshots, check: check)
+        let manifestReceipt = try download.receipt(id)
         let manifest = try download.manifest(id)
         var stages: [String: URL] = [:], retained: [String] = []
         // Retain private downloads on uncertainty; an import intent is never blindly recreated.
         for resource in manifest.resources {
             try check()
-            guard let value = try journal.catalogResource(resource, manifest: manifest, target: captured.profile.target) else { throw IosSftpFailure(code: "manifest_invalid") }
+            guard let value = try journal.catalogResource(resource, manifest: manifest, target: captured.profile.target, source: manifestReceipt.source) else { throw IosSftpFailure(code: "manifest_invalid") }
             let stage = try download.stage(value.id); retained.append(stage)
             stages[resource.relativePath] = try snapshots.verifiedURL(stage, sha256: resource.sha256, size: resource.size, check: check)
           }
@@ -44,7 +45,7 @@ final class IosSftpPhotosRestore {
             }
           })
           // Every reference was downloaded through its own target-bound local Completed receipt.
-          try check(); try IosSftpPhotoManifestCodec.requireReceipts(manifest, target: captured.profile.target, journal: journal)
+          try check(); try IosSftpPhotoManifestCodec.requireReceipts(manifest, target: captured.profile.target, journal: journal, source: manifestReceipt.source)
           try IosSftpPhotosImport.importManifest(manifest: manifest, stages: stages, journal: state, check: check)
           try check()
           guard let saved = try state.photoImport(state.photoKey([manifest.sourceDeviceId, manifest.assetId])), saved.state == "completed" else { throw IosSftpFailure(code: "review_required") }

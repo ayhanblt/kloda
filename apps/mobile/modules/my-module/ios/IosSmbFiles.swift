@@ -41,7 +41,7 @@ final class IosSmbFiles {
         let prepared = try snapshots.prepare(sourceId: source.id, bookmark: source.bookmark, file: file,
           cancelled: { (try? check()) == nil })
         let id = String(prepared.snapshot.dropLast(9))
-        let base = source.id + "/files/" + prepared.sha256 + "/" + file.relativePath
+        let base = "Files/" + file.relativePath
         let path = try review == nil ? base : IosSmbCopyRequests.path(base, hash: prepared.sha256, id: id)
         let job = IosSmbUpload(id: id, installation: installation, target: captured.profile.target,
           context: captured.context, source: source.id, reference: file.reference, revision: file.revision + ":" + prepared.wireSourceId,

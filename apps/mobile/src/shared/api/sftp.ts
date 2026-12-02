@@ -1,5 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import { normalizeLanIp } from '@kloda/sync-core';
+import { parseRunBytes } from './cloud-destinations';
 
 export interface SftpForm { address: string; port: string; root: string; username: string; fingerprint: string; password: string }
 export const emptySftpForm: SftpForm = { address:'',port:'22',root:'',username:'',fingerprint:'',password:'' };
@@ -32,7 +33,7 @@ export function validateSftpForm(form: SftpForm): SftpForm {
 }
 const phases = ['running','waiting','paused','finished','needs_attention','exhausted'] as const;
 const countNames = ['operations','completedOperations','files','completedFiles','photos','completedPhotos'] as const;
-export interface SftpRun { id: string; state: typeof phases[number]; automatic: boolean; attempts: number; osAttempts: number; counts: Record<typeof countNames[number], string>; errorCode?: string; retryAt?: string }
+export interface SftpRun { id: string; state: typeof phases[number]; automatic: boolean; attempts: number; osAttempts: number; counts: Record<typeof countNames[number], string>; completedBytes?: string; totalBytes?: string; errorCode?: string; retryAt?: string }
 export interface SftpStatus { supported: boolean; configured: boolean; enabled: boolean; running: boolean; targetId?: string; config?: Omit<SftpForm, 'password'>; run?: SftpRun; errorCode?: string; automaticError?: string }
 function code(value: unknown) { return value === undefined ? undefined : text(value, /^[a-z][a-z0-9_]{0,127}$/); }
 export function sftpStatusFromNative(value: unknown): SftpStatus {
@@ -49,19 +50,20 @@ export function sftpStatusFromNative(value: unknown): SftpStatus {
   const form = validateSftpForm({ ...config, port: String(config.port), password: 'native-metadata' } as SftpForm);
   result.config = { address:form.address,port:form.port,root:form.root,username:form.username,fingerprint:form.fingerprint };
   if (row.run !== undefined) {
-    const run = object(row.run, ['id','targetId','automatic','state','attempts','osAttempts','counts','errorCode','retryAt']);
+    const run = object(row.run, ['id','targetId','automatic','state','attempts','osAttempts','counts','errorCode','retryAt','completedBytes','totalBytes']);
     if (run.targetId !== result.targetId || typeof run.automatic !== 'boolean' || !phases.includes(run.state as SftpRun['state']) || [run.attempts,run.osAttempts].some(v => typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 5)) return invalid();
     const countsRow = object(run.counts, [...countNames]); const counts = Object.fromEntries(countNames.map(k => [k, decimal(countsRow[k])])) as SftpRun['counts'];
     for (const [total,done] of [['operations','completedOperations'],['files','completedFiles'],['photos','completedPhotos']] as const) if (BigInt(counts[done]) > BigInt(counts[total])) return invalid();
     if (BigInt(counts.files) + BigInt(counts.photos) > BigInt(counts.operations) || (run.state === 'finished' && counts.operations !== counts.completedOperations)) return invalid();
     const retryAt = run.retryAt === undefined ? undefined : decimal(run.retryAt);
     if ((run.state === 'waiting') !== (retryAt !== undefined)) return invalid();
-    result.run = { id: text(run.id,uuid), state: run.state as SftpRun['state'], automatic: run.automatic, attempts: run.attempts as number, osAttempts: run.osAttempts as number, counts, errorCode: code(run.errorCode), retryAt };
+    result.run = { id: text(run.id,uuid), state: run.state as SftpRun['state'], automatic: run.automatic, attempts: run.attempts as number, osAttempts: run.osAttempts as number, counts, ...parseRunBytes(run), errorCode: code(run.errorCode), retryAt };
   }
   if (result.running !== (result.run?.state === 'running')) return invalid(); return result;
 }
 interface NativeSftp {
   sftpRequest?(): unknown;
+  probeSftpFingerprint?(address: string, port: number): Promise<unknown>;
   sftpStatus(): Promise<unknown>; configureSftp(address: string, port: number, fingerprint: string, root: string, username: string, password: string): Promise<unknown>;
   enableSftp(): Promise<unknown>; disableSftp(): Promise<unknown>; runSftp(): Promise<unknown>; pauseSftp(): Promise<unknown>;
   sftpBackups(after: string): Promise<unknown>; sftpIssues(after: string): Promise<unknown>;
@@ -72,6 +74,16 @@ export function sftpNative(): NativeSftp { const value = requireOptionalNativeMo
 export const sftp = {
   newRequest(): string { const native = requireOptionalNativeModule<NativeSftp>('KlodaSftp'); if (typeof native?.sftpRequest !== 'function') throw new Error('native_unsupported'); return text(native.sftpRequest(), uuid); },
   async status() { const native = requireOptionalNativeModule<NativeSftp>('KlodaSftp'); return typeof native?.sftpStatus === 'function' ? sftpStatusFromNative(await native.sftpStatus()) : { supported: false, configured: false, enabled: false, running: false }; },
+  async probeFingerprint(address: string, port: string): Promise<string> {
+    let normalized: string;
+    try {
+      normalized = normalizeLanIp(address);
+      if (!/^[1-9][0-9]{0,4}$/.test(port) || Number(port) > 65535) throw new Error();
+    } catch { throw new Error('sftp_fields'); }
+    const native = sftpNative();
+    if (typeof native.probeSftpFingerprint !== 'function') throw new Error('native_unsupported');
+    return text(await native.probeSftpFingerprint(normalized, Number(port)), /^SHA256:[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]$/);
+  },
   async configure(raw: SftpForm) { const f = validateSftpForm(raw); return sftpStatusFromNative({ ...object(await sftpNative().configureSftp(f.address,Number(f.port),f.fingerprint,f.root,f.username,f.password), ['supported','configured','enabled','running','targetId','config','run','errorCode','automaticError']), supported: true }); },
   async action(action: 'enable' | 'disable' | 'run' | 'pause') {
     const native = sftpNative(); const result = await ({ enable: () => native.enableSftp(), disable: () => native.disableSftp(), run: () => native.runSftp(), pause: () => native.pauseSftp() })[action]();

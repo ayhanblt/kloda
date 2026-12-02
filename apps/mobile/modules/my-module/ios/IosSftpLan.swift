@@ -55,4 +55,39 @@ extension IosSftpProfiles {
     guard result == 0 else { throw IosSftpFailure(code: "lan_unavailable") }
   }
 }
+
+private final class SftpProbeWorker {
+  let address: String
+  let port: Int
+  var fingerprint: String?
+  var error: Error?
+  init(address: String, port: Int) { self.address = address; self.port = port }
+  func run(socket: Int32, lease: UnsafeRawPointer) -> Int32 {
+    do {
+      guard lanCurrent(lease) == 0 else { throw IosSftpFailure(code: "lan_unavailable") }
+      let owned = Darwin.dup(socket)
+      guard owned >= 0 else { throw IosSftpFailure(code: "snapshot_io_failed") }
+      fingerprint = try IosSftpPublication.probeFingerprint(address: address, port: port, socket: owned)
+      return 0
+    } catch { self.error = error; return 1 }
+  }
+}
+
+enum IosSftpProbe {
+  static func fingerprint(address: String, port: Int) throws -> String {
+    guard !Thread.isMainThread else { throw IosSftpFailure(code: "worker_required") }
+    guard (1...65535).contains(port) else { throw IosSftpFailure(code: "invalid_request") }
+    let owner = SftpProbeWorker(address: address, port: port)
+    let bytes = Array(address.utf8)
+    let result = withExtendedLifetime(owner) { bytes.withUnsafeBufferPointer { buffer in
+      lanWithSocket(buffer.baseAddress!, bytes.count, UInt16(port), { context, socket, lease in
+        guard let context, let lease else { return 1 }
+        return Unmanaged<SftpProbeWorker>.fromOpaque(context).takeUnretainedValue().run(socket: socket, lease: lease)
+      }, Unmanaged.passUnretained(owner).toOpaque())
+    } }
+    if let error = owner.error { throw error }
+    guard result == 0, let fp = owner.fingerprint else { throw IosSftpFailure(code: "lan_unavailable") }
+    return fp
+  }
+}
 #endif

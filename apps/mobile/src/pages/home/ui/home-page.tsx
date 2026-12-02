@@ -11,7 +11,7 @@ import { gallery, type GalleryPage } from '../../../shared/api/gallery';
 import { formatBytes } from '../../../shared/lib/format-bytes';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
 import type { NavigateMobile } from '../../../shared/model/mobile-navigation';
-import { homeStatus, otherTargetState, type HomeState, type StatusProgress } from '../model/home-status';
+import { homeStatus, otherTargetState, targetProgressText, type HomeState, type StatusProgress } from '../model/home-status';
 import { useHomeStatus } from '../model/use-home-status';
 import { HeroMosaic, HeroMosaicSkeleton, type HeroPhoto } from './hero-mosaic';
 import { ConfiguredHomeSection, SetupHomeSection, type StatusTarget } from './status-sections';
@@ -43,7 +43,7 @@ const styles = StyleSheet.create({
 });
 
 export function HomePage({ sourceCount, navigate }: { sourceCount: number; navigate: NavigateMobile }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const model = useHomeStatus(sourceCount);
   const { transfer, webdav, pcSelected, others } = model;
   const [heroPhotos, setHeroPhotos] = useState<HeroPhoto[]>(() => (sourceCount > 0 ? cachedHeroPhotos : []));
@@ -86,36 +86,29 @@ export function HomePage({ sourceCount, navigate }: { sourceCount: number; navig
     return () => { alive = false; };
   }, [sourceCount]);
 
-  // Resume only restarts automatic runs; a paused manual WebDAV run is started again like "Back up now".
-  // Never both at once: the automatic run would then fail with backup_busy.
+  // Resume only restarts automatic runs; a paused manual WebDAV or other-target run starts again.
+  // Never both at once on PC/WebDAV: the automatic run would then fail with backup_busy.
   const manualPaused = transfer.queue?.automaticPaused !== true && webdav.status?.run?.state === 'paused' && !webdav.status.run.automatic;
-  const resume = () => manualPaused ? transfer.run() : transfer.resumeAutomatic();
+  const hasBaseTarget = pcSelected === true || webdav.status?.enabled === true;
+  const otherPaused = others.some(target => target.enabled && target.run?.state === 'paused');
+  const runAll = () => { if (hasBaseTarget) void transfer.run(); void model.otherControls?.run(); };
+  const pauseAll = () => { if (hasBaseTarget) void transfer.pause(); void model.otherControls?.pause(); };
+  const resumeAll = () => { if (hasBaseTarget) void (manualPaused ? transfer.run() : transfer.resumeAutomatic()); if (otherPaused) void model.otherControls?.run(); };
   const pcFolderPending = pcSelected && model.pcScope?.state === 'not_approved' ? { name: model.pcName ?? undefined } : null;
   const targets: StatusTarget[] = [];
   if (pcSelected) targets.push({ id: 'pc', label: model.pcName || t('computer.title'), kind: 'pc', page: 'computer',
-    state: pcFolderPending ? 'folderPending' : homeStatus({ sourceCount, pcSelected, pcScopeState: model.pcScope?.state ?? null, queue: transfer.queue, webdav: { configured: false, enabled: false, running: false }, pcError: transfer.error }).state });
+    state: pcFolderPending ? 'folderPending' : homeStatus({ sourceCount, pcSelected, pcScopeState: model.pcScope?.state ?? null, queue: transfer.queue, webdav: { configured: false, enabled: false, running: false }, pcError: transfer.error }).state,
+    progressText: transfer.queue?.running && transfer.queue.totalBytes !== undefined && BigInt(transfer.queue.totalBytes) > 0n
+      ? `${formatBytes(transfer.queue.acknowledgedBytes ?? '0', i18n.language)} / ${formatBytes(transfer.queue.totalBytes, i18n.language)}` : undefined });
   if (webdav.status?.configured) targets.push({ id: webdav.status.targetId ?? 'webdav', label: webdav.status.config ? new URL(webdav.status.config.endpoint).hostname : t('onboarding.webdavTitle'), kind: 'nas', page: 'storage',
-    state: webdav.status.enabled ? homeStatus({ sourceCount, pcSelected: false, queue: null, webdav: webdav.status, webdavError: webdav.error ?? transfer.webdavActionError }).state : 'disabled' });
-  for (const target of others) targets.push({ id: target.id, label: target.label, kind: target.kind, page: 'connections', state: target.enabled ? otherTargetState(target) : 'disabled' });
-  return (
-    <StatusView
-      state={model.state}
-      progress={model.progress}
-      targets={targets}
-      sourceCount={sourceCount}
-      paused={transfer.queue?.automaticPaused === true || webdav.status?.run?.state === 'paused'}
-      working={transfer.working || webdav.working}
-      action={pcSelected === true || webdav.status?.enabled === true || !others.some(target => target.enabled)}
-      navigate={navigate}
-      run={() => { void transfer.run(); }}
-      pause={() => { void transfer.pause(); }}
-      resume={() => { void resume(); }}
-      heroPhotos={heroPhotos}
-      heroPermission={heroPermission}
-      heroLoading={heroLoading}
-      pcFolderPending={pcFolderPending}
-    />
-  );
+    state: webdav.status.enabled ? homeStatus({ sourceCount, pcSelected: false, queue: null, webdav: webdav.status, webdavError: webdav.error ?? transfer.webdavActionError }).state : 'disabled',
+    progressText: targetProgressText(webdav.status.running, webdav.status.run, i18n.language) });
+  for (const target of others) targets.push({ id: target.id, label: target.label, kind: target.kind, page: 'connections', state: target.enabled ? otherTargetState(target) : 'disabled',
+    progressText: targetProgressText(target.running || target.run?.state === 'running', target.run, i18n.language) });
+  return <StatusView state={model.state} progress={model.progress} targets={targets} sourceCount={sourceCount}
+    paused={transfer.queue?.automaticPaused === true || webdav.status?.run?.state === 'paused' || otherPaused} working={transfer.working || webdav.working || model.otherControls?.working === true}
+    navigate={navigate} run={runAll} pause={pauseAll} resume={resumeAll}
+    heroPhotos={heroPhotos} heroPermission={heroPermission} heroLoading={heroLoading} pcFolderPending={pcFolderPending} />;
 }
 
 export function StatusView({
@@ -269,6 +262,7 @@ export function StatusView({
                 ))}
               </View>
               <Text className="font-sans text-xs text-tertiary-text">
+                {progress.targetLabel ? `${progress.targetLabel} · ` : ''}
                 {t(`statusUi.progress.${progress.kind}`, {
                   completed: progress.kind === 'bytes' ? formatBytes(progress.completed, i18n.language) : progress.completed,
                   total: progress.kind === 'bytes' ? formatBytes(progress.total, i18n.language) : progress.total,

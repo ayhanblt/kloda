@@ -18,7 +18,12 @@ internal class AndroidFtpsQueue(private val app: Context, val journal: AndroidFt
     set(value) { field = value; interruptible = value }
   private var retryWork: Runnable? = null
   private class Execution(val captured: FtpsProfileCapture, val sources: AndroidFtpsSources,
-    var run: FtpsRun, val finished: ((FtpsRun) -> Unit)?) { val token = UUID.randomUUID(); @Volatile var cancelled = false }
+    var run: FtpsRun, val finished: ((FtpsRun) -> Unit)?) {
+    val token = UUID.randomUUID()
+    @Volatile var cancelled = false
+    @Volatile var completedBytes = 0L
+    @Volatile var totalBytes = 0L
+  }
   init {
     // FTPS opt-in stays in its own pin/profile generation transaction; common destination schema is unchanged.
     journal.database.execSQL("CREATE TABLE IF NOT EXISTS ftps_enabled(id INTEGER PRIMARY KEY CHECK(id=1),profile TEXT NOT NULL,enabled INTEGER NOT NULL CHECK(enabled IN(0,1)))")
@@ -104,6 +109,7 @@ internal class AndroidFtpsQueue(private val app: Context, val journal: AndroidFt
       }
       prior
     }
+    if (ended != null && !ended.run.automatic) AndroidFilesService.release("ftps")
     ended?.finished?.invoke(ended.run)
     if (failed) throw FilesFailure("storage_failure")
   }
@@ -134,13 +140,20 @@ internal class AndroidFtpsQueue(private val app: Context, val journal: AndroidFt
     Thread({
       var error: String? = null
       try {
+        if (!value.run.automatic) runCatching { AndroidFilesService.acquire(app, "ftps") }
         check(value)
+        value.completedBytes = 0L
+        value.totalBytes = value.sources.sources.totalSourceBytes(app)
+        val addBytes = { size: Long ->
+          val next = value.completedBytes + maxOf(0L, size)
+          value.completedBytes = if (value.totalBytes > 0L) minOf(value.totalBytes, next) else next
+        }
         val track = { job: FtpsUpload -> locked { check(value); runs.track(value.run, job) } }
         run {
           val cancelled = { runCatching { check(value) }.isFailure }
-          AndroidFtpsFiles(app, journal, profiles, lan, track).run(cancelled)
+          AndroidFtpsFiles(app, journal, profiles, lan, track, addBytes).run(cancelled)
           check(value)
-          AndroidFtpsPhotos(app, journal, profiles, lan, track).run(cancelled)
+          AndroidFtpsPhotos(app, journal, profiles, lan, track, addBytes).run(cancelled)
         }
       } catch (failure: Exception) { error = code(failure) }
       finish(value, error)
@@ -167,6 +180,7 @@ internal class AndroidFtpsQueue(private val app: Context, val journal: AndroidFt
       value.run = value.run.copy(phase = "needs_attention", error = "storage_failure", retryAt = null, retryElapsed = null, boot = null)
       deliver = true
     }
+    if (deliver && !value.run.automatic) AndroidFilesService.release("ftps")
     if (deliver) value.finished?.invoke(value.run)
   }
   private fun arm(value: Execution) {
@@ -188,6 +202,7 @@ internal class AndroidFtpsQueue(private val app: Context, val journal: AndroidFt
           next.phase == "running"
         }
         if (ready) launch(value)
+        if (terminal && !value.run.automatic) AndroidFilesService.release("ftps")
         if (terminal) value.finished?.invoke(value.run)
       } catch (error: Exception) { pause(code(error), value.token) }
     }
@@ -205,7 +220,13 @@ internal class AndroidFtpsQueue(private val app: Context, val journal: AndroidFt
           put("run", buildMap<String, Any> {
             put("id", run.id); put("targetId", target); put("automatic", run.automatic); put("state", state)
             put("attempts", run.attempts); put("osAttempts", run.osAttempts); put("counts", runs.counts(run.id))
-            run.error?.let { put("errorCode", it) }; if (state == "waiting") run.retryAt?.let { put("retryAt", it.toString()) }
+            run.error?.let { put("errorCode", it) }
+            if (state == "running") active?.takeIf { it.run.id == run.id && it.totalBytes > 0L }?.let { current ->
+              val total = current.totalBytes
+              put("completedBytes", minOf(total, current.completedBytes).toString())
+              put("totalBytes", total.toString())
+            }
+            if (state == "waiting") run.retryAt?.let { put("retryAt", it.toString()) }
           })
         }
       }

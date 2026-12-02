@@ -58,10 +58,10 @@ internal class AndroidSftpDownload(private val app: Context, private val journal
       val result = snapshots.open(staged.id, value.size).use { descriptor ->
         ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { SftpPhotoManifestCodec.decode(it.readBytes()) }
       }
-      SftpPhotoManifestCodec.requireReceipts(result, value.target, journal)
+      SftpPhotoManifestCodec.requireReceipts(result, value.target, journal, value.source)
       if (result.filename != value.relativePath.substringAfterLast('/') || value.asset != result.assetId ||
         value.reference != "${result.assetId}:manifest" || value.revision != result.revision.toString() ||
-        result.resources.any { !it.relativePath.startsWith(value.source + "/") }) throw SftpFailure("manifest_invalid")
+        result.resources.any { !it.relativePath.startsWith("Photos/") && !it.relativePath.startsWith(value.source + "/") }) throw SftpFailure("manifest_invalid")
       check(); return result
     } finally { snapshots.discard(staged) }
   }

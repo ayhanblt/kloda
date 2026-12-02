@@ -123,3 +123,60 @@ pub unsafe extern "C" fn kloda_sftp_read_bound(
 ) -> i32 {
     unsafe { run(json, length, output, socket, callback, context, false) }
 }
+/// # Safety
+/// Consumes `socket` on every return; `address` points to `address_len` UTF-8 bytes and `out_buf` to `out_cap` writable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kloda_sftp_probe_fingerprint(
+    address: *const u8,
+    address_len: usize,
+    port: u16,
+    socket: i32,
+    out_buf: *mut u8,
+    out_cap: usize,
+    out_len: *mut usize,
+) -> i32 {
+    let stream = if socket >= 0 {
+        Some(unsafe { std::net::TcpStream::from_raw_fd(socket) })
+    } else {
+        None
+    };
+    let result = catch_unwind(AssertUnwindSafe(|| -> Result<()> {
+        let stream = stream.ok_or(Error::Invalid)?;
+        if address.is_null()
+            || address_len == 0
+            || address_len > 256
+            || port == 0
+            || out_buf.is_null()
+            || out_cap == 0
+            || out_len.is_null()
+        {
+            return Err(Error::Invalid);
+        }
+        let raw_addr = std::str::from_utf8(unsafe { std::slice::from_raw_parts(address, address_len) })
+            .map_err(|_| Error::Invalid)?;
+        let ip: std::net::IpAddr = raw_addr.parse().map_err(|_| Error::Invalid)?;
+        stream.set_nonblocking(true).map_err(|_| Error::Transport)?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|_| Error::Local)?;
+        let fingerprint = runtime.block_on(async {
+            let stream = tokio::net::TcpStream::from_std(stream).map_err(|_| Error::Transport)?;
+            Session::probe_fingerprint(stream, std::net::SocketAddr::new(ip, port), 5000).await
+        })?;
+        let bytes = fingerprint.as_bytes();
+        if bytes.len() > out_cap {
+            return Err(Error::Invalid);
+        }
+        unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), out_buf, bytes.len());
+            *out_len = bytes.len();
+        }
+        Ok(())
+    }));
+    match result {
+        Ok(Ok(())) => 0,
+        Ok(Err(code)) => code as i32,
+        Err(_) => Error::Transport as i32,
+    }
+}

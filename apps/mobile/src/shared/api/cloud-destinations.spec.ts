@@ -21,6 +21,8 @@ it('accepts display metadata only and rejects a password or unknown field', () =
   expect(cloudDestinationFromNative({ ...row, provider: 'dropbox', enabled: true })).toEqual({ ...row, provider: 'dropbox', enabled: true });
   expect(cloudDestinationFromNative({ ...row, provider: 'onedrive', enabled: true })).toEqual({ ...row, provider: 'onedrive', enabled: true });
   expect(cloudDestinationFromNative({ ...row, provider: 'yandex', enabled: true })).toEqual({ ...row, provider: 'yandex', enabled: true });
+  expect(cloudDestinationFromNative({ ...row, provider: 'webdav', targetPath: '', enabled: false })).toEqual({ ...row, provider: 'webdav', targetPath: '', enabled: false });
+  expect(() => cloudDestinationFromNative({ ...row, provider: 'dropbox', targetPath: '' })).toThrow('outcome_unknown');
 });
 
 it('accepts a display label for an OAuth destination only', () => {
@@ -129,4 +131,15 @@ it('runs and pauses one destination by targetId and accepts only a known run sta
   await expect(cloudDestinations.list()).resolves.toEqual([{ ...row, provider: 'onedrive', endpoint: 'https://graph.microsoft.com', run: { state: 'running' } }]);
   native.destinations.mockResolvedValueOnce({ destinations: [{ ...row, provider: 'yandex', endpoint: 'https://cloud-api.yandex.net', run }] });
   await expect(cloudDestinations.list()).resolves.toEqual([{ ...row, provider: 'yandex', endpoint: 'https://cloud-api.yandex.net', run: { state: 'running' } }]);
+  const counts = { operations: '10', completedOperations: '4', files: '1', completedFiles: '1', photos: '2', completedPhotos: '0' };
+  const richRun = { ...run, counts, completedBytes: '1048576', totalBytes: '10485760' };
+  native.destinations.mockResolvedValueOnce({ destinations: [{ ...row, provider: 'dropbox', endpoint: 'https://api.dropboxapi.com', enabled: true, run: richRun }] });
+  await expect(cloudDestinations.list()).resolves.toEqual([{
+    ...row, provider: 'dropbox', endpoint: 'https://api.dropboxapi.com', enabled: true,
+    run: { state: 'running', counts, completedBytes: '1048576', totalBytes: '10485760' },
+  }]);
+  native.destinations.mockResolvedValueOnce({ destinations: [{ ...row, provider: 'dropbox', endpoint: 'https://api.dropboxapi.com', run: { ...run, completedBytes: '20', totalBytes: '10' } }] });
+  await expect(cloudDestinations.list()).rejects.toThrow('outcome_unknown');
+  native.destinations.mockResolvedValueOnce({ destinations: [{ ...row, provider: 'dropbox', endpoint: 'https://api.dropboxapi.com', run: { ...run, totalBytes: '10' } }] });
+  await expect(cloudDestinations.list()).rejects.toThrow('outcome_unknown');
 });

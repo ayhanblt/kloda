@@ -11,6 +11,24 @@ internal data class FilesRunContext(val binding: String, val sources: Map<String
     if (capture(context).binding != binding) throw FilesFailure("settings_changed")
   }
 
+  fun totalSourceBytes(context: Context): Long {
+    var total = 0L
+    val scanner = AndroidSafSourceScanner(context.contentResolver)
+    for (tree in sources.values.filter { !AndroidPhotosSources.isPhotos(it) }) {
+      runCatching { for (file in scanner.scan(tree)) total += maxOf(0L, file.size) }
+    }
+    val photos = AndroidPhotosSources(context)
+    val seen = mutableSetOf<String>()
+    for (tree in sources.values.filter { AndroidPhotosSources.isPhotos(it) }) {
+      runCatching {
+        for (file in photos.scan(tree)) {
+          if (seen.add(file.reference)) total += maxOf(0L, file.size)
+        }
+      }
+    }
+    return total
+  }
+
   companion object {
     // The revision and changed values share one preferences commit, including change-away/back.
     fun stamp(editor: SharedPreferences.Editor): SharedPreferences.Editor =

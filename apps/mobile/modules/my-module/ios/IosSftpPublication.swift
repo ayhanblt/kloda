@@ -6,6 +6,9 @@ private typealias SftpReceiptCallback = @convention(c) (UnsafeMutableRawPointer?
 @_silgen_name("kloda_sftp_publish_bound")
 private func sftpPublishBound(_ json: UnsafePointer<UInt8>, _ length: Int, _ snapshot: Int32, _ socket: Int32,
   _ callback: SftpReceiptCallback?, _ context: UnsafeMutableRawPointer?) -> Int32
+@_silgen_name("kloda_sftp_probe_fingerprint")
+private func sftpProbeFingerprint(_ address: UnsafePointer<UInt8>, _ addressLen: Int, _ port: UInt16,
+  _ socket: Int32, _ outBuf: UnsafeMutablePointer<UInt8>, _ outCap: Int, _ outLen: UnsafeMutablePointer<Int>) -> Int32
 
 private final class IosSftpReceiptOwner {
   let journal: IosSftpJournal
@@ -67,6 +70,28 @@ enum IosSftpPublication {
     }
     do { try journal.complete(job, current: completed) }
     catch { try? journal.markIssue(job, code: 4); throw error }
+  }
+  static func probeFingerprint(address: String, port: Int, socket: Int32) throws -> String {
+    guard socket >= 0, (1...65535).contains(port) else {
+      if socket >= 0 { Darwin.close(socket) }
+      throw IosSftpFailure(code: "invalid_request")
+    }
+    guard !Thread.isMainThread else { Darwin.close(socket); throw IosSftpFailure(code: "worker_required") }
+    let addrBytes = Array(address.utf8)
+    var outBuf = [UInt8](repeating: 0, count: 128)
+    var outLen = 0
+    let result = addrBytes.withUnsafeBufferPointer { addrPtr in
+      outBuf.withUnsafeMutableBufferPointer { bufPtr in
+        sftpProbeFingerprint(addrPtr.baseAddress!, addrBytes.count, UInt16(port), socket, bufPtr.baseAddress!, bufPtr.count, &outLen)
+      }
+    }
+    guard result == 0 else {
+      throw IosSftpFailure(code: result == 8 || result == 2 ? "lan_unavailable" : "native_" + String(result))
+    }
+    guard let fp = String(bytes: outBuf.prefix(outLen), encoding: .utf8), !fp.isEmpty else {
+      throw IosSftpFailure(code: "native_6")
+    }
+    return fp
   }
 }
 

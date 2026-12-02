@@ -51,7 +51,7 @@ internal class AndroidWebDavDownload(private val target: String, private val tra
     return journal.imports.resource(receipt.id, target, resource.relativePath, identity, resource.sha256, resource.size)
   }
   fun requireResources(manifest: WebDavPhotoManifest, receipt: WebDavUpload) {
-    if (receipt.binding != AndroidRecoveryImportJournal.BINDING) return WebDavPhotoManifestCodec.requireReceipts(manifest, receipt.target, journal)
+    if (receipt.binding != AndroidRecoveryImportJournal.BINDING) return WebDavPhotoManifestCodec.requireReceipts(manifest, receipt.target, journal, receipt.source)
     WebDavPhotoManifestCodec.validate(manifest)
     if (manifest.resources.any { resource(manifest, it, receipt) == null }) throw FilesFailure("manifest_invalid")
   }

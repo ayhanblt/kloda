@@ -13,6 +13,7 @@ export interface StatusTarget {
   kind: DestinationKind;
   state: HomeState | 'disabled' | 'folderPending';
   page: 'computer' | 'storage' | 'connections';
+  progressText?: string;
 }
 
 export function SetupHomeSection({
@@ -173,7 +174,7 @@ export function ConfiguredHomeSection({
 }) {
   const { t } = useTranslation();
   const c = useThemeColors();
-  const protoLabel = (kind: DestinationKind) => kind === 'pc' ? t('statusUi.protoPc') : kind === 'cloud' ? t('statusUi.protoCloud') : t('statusUi.protoNas');
+  const protoLabel = (kind: DestinationKind) => kind === 'pc' || kind === 'lan' ? t('statusUi.protoPc') : kind === 'cloud' ? t('statusUi.protoCloud') : t('statusUi.protoNas');
 
   return (
     <View className="gap-2.5">
@@ -229,7 +230,7 @@ export function ConfiguredHomeSection({
                 </View>
                 <View className="flex-row items-center gap-1.5">
                   <View className={`h-[7px] w-[7px] rounded-full ${dotClass}`} />
-                  <Text className="font-sans text-xs text-secondary-text">{t(`statusUi.states.${target.state}`)}</Text>
+                  <Text className="font-sans text-xs text-secondary-text">{t(`statusUi.states.${target.state}`)}{target.state === 'syncing' && target.progressText ? ` · ${target.progressText}` : ''}</Text>
                 </View>
               </View>
               <ChevronRight size={18} color={c['text-tertiary']} />

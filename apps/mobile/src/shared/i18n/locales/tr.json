@@ -183,7 +183,7 @@
     "storageTitle": "WebDAV depolama alanını bağlayın",
     "storageDescription": "Bağlantıyı doğrulamak için depolama adresinizi ve kimlik bilgilerinizi girin.",
     "endpoint": "WebDAV HTTPS adresi",
-    "targetPath": "Hedef klasör",
+    "targetPath": "Sunucudaki yedek klasörü (isteğe bağlı)",
     "username": "Kullanıcı adı",
     "password": "Parola",
     "testConnection": "Bağlantıyı test et",
@@ -201,7 +201,7 @@
     "testError": "WebDAV bağlantısı doğrulanamadı.",
     "webdavHints": {
       "endpoint": "Portu (varsa) ve sunucunun WebDAV kök yolunu içeren tam HTTPS adresini girin. Örnek: https://server.example:8083/webdav/",
-      "targetPath": "İsteğe bağlı alt klasör. Modem veya router paylaşımları gibi doğrudan WebDAV kökünü kullanmak için boş bırakın; klasör yoksa Kloda oluşturur. Örnek: Kloda → https://server.example:8083/webdav/Kloda/",
+      "targetPath": "Yedeklerin kaydedileceği uzak WebDAV klasörü. Modem veya router paylaşımları gibi doğrudan girdiğiniz kök adrese yazmak için boş bırakın; yazdığınız klasör yoksa Kloda oluşturur. Örnek: Kloda → https://server.example:8083/webdav/Kloda/",
       "security": "Yalnızca işletim sisteminin güvendiği sertifikaya sahip HTTPS ve Basic oturum açma desteklenir. Test yalnızca kendi geçici verisini yazar, geri okur ve siler."
     },
     "webdavDiagnostic": {
@@ -648,6 +648,9 @@
       "scope": "Yerel ağınızda SFTP. Sayısal LAN IP, port ve mevcut mutlak hedef klasörünü girin.",
       "enableHint": "Kaydet ve etkinleştir, seçili dosya ve fotoğraf kaynaklarını bu hedefe yedeklemeyi açar. Bağlantı ve yedek durumu çalıştırma sonucunda doğrulanır.",
       "saveEnable": "SFTP yedeklerini kaydet ve etkinleştir",
+      "fetchFingerprint": "Sunucudan parmak izini getir",
+      "fetchingFingerprint": "Parmak izi alınıyor...",
+      "fingerprintFetched": "Sunucudan alınan parmak izi dolduruldu. Doğru sunucuya bağlandığınızdan eminseniz kaydedebilirsiniz.",
       "run": "Şimdi SFTP’ye yedekle",
       "pause": "Bu SFTP çalışmasını duraklat",
       "reviewTitle": "Bekleyen SFTP yayınları",

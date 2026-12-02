@@ -54,7 +54,7 @@ internal object WebDavPhotoManifestCodec {
     value.resources.forEach { row ->
       val parts = row.relativePath.split('/')
       requireValue(row.relativePath.length <= 1024 && parts.size >= 2 &&
-        runCatching { UUID.fromString(parts[0]).toString().equals(parts[0], ignoreCase = true) }.getOrDefault(false) &&
+        (parts[0] == "Photos" || runCatching { UUID.fromString(parts[0]).toString().equals(parts[0], ignoreCase = true) }.getOrDefault(false)) &&
         row.relativePath.none { it == '\\' || it.isISOControl() } &&
         parts.all { it.isNotEmpty() && it != "." && it != ".." && it.toByteArray().size <= 255 } &&
         Regex("[a-z][a-z0-9_-]{0,31}").matches(row.role) && PhotoManifestCodec.validName(row.name) &&
@@ -63,11 +63,11 @@ internal object WebDavPhotoManifestCodec {
     }
     value.albums.forEach { requireValue(opaque.matches(it.id) && PhotoManifestCodec.validName(it.name)) }
   }
-  fun requireReceipts(value: WebDavPhotoManifest, target: String, journal: AndroidWebDavJournal) {
+  fun requireReceipts(value: WebDavPhotoManifest, target: String, journal: AndroidWebDavJournal, source: String? = null) {
     validate(value)
     value.resources.forEach { resource ->
-      val source = resource.relativePath.substringBefore('/')
-      requireValue(journal.photoReceipt(target, source, resource.relativePath,
+      val resolvedSource = source ?: resource.relativePath.substringBefore('/')
+      requireValue(journal.photoReceipt(target, resolvedSource, resource.relativePath,
         "photos:${value.sourceDeviceId}:${value.assetId}:${resource.role}", resource.sha256, resource.size) != null)
     }
   }

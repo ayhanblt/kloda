@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Archive, ArrowUpFromLine, Download, FolderSync, Home, Menu, MonitorSmartphone, PanelTop, QrCode, Settings, Trash2, Waypoints, X } from 'lucide-react';
+import { Archive, ArrowUpFromLine, Download, FolderSync, Home, Menu, MonitorSmartphone, QrCode, Settings, Trash2, Waypoints, X } from 'lucide-react';
 
 import type { BackgroundStatus } from '../../shared/api/desktop';
 import type { DesktopLocation, DesktopRoute } from '../../shared/navigation/desktop-route';
@@ -31,7 +31,6 @@ const groups = [
     label: 'ui.brand',
     items: [
       ['settings', Settings, 'receiver.settingsNavigation'],
-      ['tray', PanelTop, 'ui.tray'],
     ],
   },
 ] as const;

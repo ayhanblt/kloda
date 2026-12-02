@@ -1,13 +1,14 @@
 import { Fragment, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { Cloud, HardDrive, KeyRound } from 'lucide-react-native';
+import { KeyRound } from 'lucide-react-native';
 import { Text } from '../../../shared/ui/text';
 import type { NavigateMobile } from '../../../shared/model/mobile-navigation';
 import type { MobileStorageForm } from '../../../shared/api/webdav';
 import { destinationAccount, enableableProviders, providerLabel, type CloudDestination } from '../../../shared/api/cloud-destinations';
 import type { useCloudDestinations } from '../../../features/cloud-destination/model/use-cloud-destinations';
 import { IconTile, RichCard } from '../../../shared/ui/rich';
+import { ProviderIcon } from '../../../shared/ui/provider-icon';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
 import { RecoveryCodePanel } from '../../../features/recovery-code/ui/recovery-code-panel';
@@ -37,7 +38,7 @@ function DestinationCard({ destination, busy, onToggle, onRemove, onRun, onPause
   return <RichCard className="gap-3 p-4">
     <View className="flex-row items-center gap-3">
       <IconTile tone={destination.enabled ? 'brand' : 'neutral'}>
-        <Cloud size={20} color={destination.enabled ? colors['brand-text'] : colors['text-secondary']} />
+        <ProviderIcon provider={destination.provider} size={20} color={destination.enabled ? colors['brand-text'] : colors['text-secondary']} kind="cloud" />
       </IconTile>
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className="text-base font-inter-semibold text-primary-text">{t(providerLabel(destination.provider))}</Text>
@@ -82,7 +83,7 @@ export function CloudDestinationList({ cloud, navigate, openBackups, saved }: { 
     {legacy && <RecoveryLegacyPanel onConfirmed={() => setRefresh((value) => value + 1)} />}
     {saved && <RichCard className="gap-3 p-4">
       <View className="flex-row items-center gap-3">
-        <IconTile tone="brand"><HardDrive size={20} color={colors['brand-text']} /></IconTile>
+        <IconTile tone="brand"><ProviderIcon provider="webdav" size={20} color={colors['brand-text']} kind="protocol" /></IconTile>
         <View className="min-w-0 flex-1 gap-0.5">
           <Text className="text-base font-inter-semibold text-primary-text">{t('ui.providers.webdav')}</Text>
           <Text className="font-sans text-sm text-secondary-text">{t('ui.savedTarget')}</Text>

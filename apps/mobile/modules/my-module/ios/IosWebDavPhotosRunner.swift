@@ -37,7 +37,7 @@ final class IosWebDavPhotosRunner {
     let target = publisher.target
     let exported = try IosPhotosSource.export(asset: asset, check: publisher.check, snapshots: publisher.snapshots)
     func path(_ resource: IosPhotosExportedResource) -> String {
-      selection.id + "/" + assetId + "/" + resource.role + "/" + resource.sha256 + "/" + resource.name
+      resource.role == "original" ? "Photos/" + resource.name : "Photos/" + resource.role + "/" + resource.name
     }
     defer {
       for resource in exported {
@@ -66,10 +66,10 @@ final class IosWebDavPhotosRunner {
     }
     let manifest = IosWebDavPhotoManifest(sourceDeviceId: device, assetId: assetId, revision: revision,
       resources: resources, albums: albums, favorite: asset.isFavorite)
-    try IosWebDavPhotoManifestCodec.requireReceipts(manifest, target: target, journal: journal)
+    try IosWebDavPhotoManifestCodec.requireReceipts(manifest, target: target, journal: journal, source: selection.id)
     let bytes = try IosWebDavPhotoManifestCodec.encode(manifest)
     let hash = IosWebDavClient.encode(Data(SHA256.hash(data: bytes)))
-    let remote = selection.id + "/" + manifest.filename
+    let remote = "Photos/.manifests/" + manifest.filename
     try publisher.publish(source: selection.id, reference: remote, path: remote, revision: String(revision), sha256: hash, size: Int64(bytes.count), sourceIdentity: "photos:" + device + ":" + assetId + ":manifest", kind: "photo_manifest", prepare: {
       let (name, file) = try self.publisher.snapshots.createStaging()
       do {
@@ -79,11 +79,10 @@ final class IosWebDavPhotosRunner {
       } catch { try? file.close(); try? self.publisher.snapshots.discard(name); throw error }
     }, validate: {
       try IosPhotosSource.validate(stamp: stamp); try self.publisher.check()
-      try IosWebDavPhotoManifestCodec.requireReceipts(manifest, target: target, journal: journal)
+      try IosWebDavPhotoManifestCodec.requireReceipts(manifest, target: target, journal: journal, source: selection.id)
       for resource in resources {
-        guard let completed = try journal.photoReceipt(target: target, source: selection.id, path: resource.relativePath,
-          identity: "photos:" + device + ":" + assetId + ":" + resource.role, hash: resource.sha256, size: resource.size),
-          try self.publisher.transport.inspect(resource.relativePath, completed) == "match" else { throw IosWebDavFailure.code("review_required") }
+        guard try journal.photoReceipt(target: target, source: selection.id, path: resource.relativePath,
+          identity: "photos:" + device + ":" + assetId + ":" + resource.role, hash: resource.sha256, size: resource.size) != nil else { throw IosWebDavFailure.code("manifest_invalid") }
       }
     })
   }

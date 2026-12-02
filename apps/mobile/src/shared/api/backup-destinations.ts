@@ -1,11 +1,12 @@
 import { requireOptionalNativeModule } from 'expo';
+import { parseRunBytes } from './cloud-destinations';
 import { validateWebDavForm, type MobileStorageForm } from './webdav';
 
 const phases = ['running', 'waiting', 'paused', 'finished', 'needs_attention', 'exhausted'] as const;
 const countNames = ['operations', 'completedOperations', 'files', 'completedFiles', 'photos', 'completedPhotos'] as const;
 export interface WebDavRun {
   id: string; targetId: string; automatic: boolean; state: typeof phases[number]; attempts: number; osAttempts: number;
-  counts: Record<typeof countNames[number], string>; errorCode?: string; retryAt?: string;
+  counts: Record<typeof countNames[number], string>; completedBytes?: string; totalBytes?: string; errorCode?: string; retryAt?: string;
 }
 export interface WebDavBackupStatus {
   configured: boolean; enabled: boolean; running: boolean; targetId?: string;
@@ -51,7 +52,7 @@ export function webDavBackupFromNative(value: unknown): WebDavBackupStatus {
   result.config = { endpoint: config.endpoint as string, targetPath: config.targetPath as string, username: config.username as string };
   try { validateWebDavForm({ ...result.config, password: 'metadata-validation' }); } catch { return invalid(); }
   if (row.run !== undefined) {
-    const run = object(row.run, ['id', 'targetId', 'automatic', 'state', 'attempts', 'osAttempts', 'counts', 'errorCode', 'retryAt']);
+    const run = object(row.run, ['id', 'targetId', 'automatic', 'state', 'attempts', 'osAttempts', 'counts', 'errorCode', 'retryAt', 'completedBytes', 'totalBytes']);
     if (typeof run.automatic !== 'boolean' || !phases.includes(run.state as WebDavRun['state'])
       || [run.attempts, run.osAttempts].some((n) => typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 5)) return invalid();
     const rawCounts = object(run.counts, [...countNames]);
@@ -65,7 +66,7 @@ export function webDavBackupFromNative(value: unknown): WebDavBackupStatus {
     const retryAt = run.retryAt === undefined ? undefined : decimal(run.retryAt);
     if ((run.state === 'waiting') !== (retryAt !== undefined)) return invalid();
     result.run = { id: text(run.id, uuidPattern), targetId, automatic: run.automatic, state: run.state as WebDavRun['state'],
-      attempts: run.attempts as number, osAttempts: run.osAttempts as number, counts, errorCode: code(run.errorCode), retryAt };
+      attempts: run.attempts as number, osAttempts: run.osAttempts as number, counts, ...parseRunBytes(run), errorCode: code(run.errorCode), retryAt };
   }
   if (result.running !== (result.run?.state === 'running')) return invalid();
   return result;

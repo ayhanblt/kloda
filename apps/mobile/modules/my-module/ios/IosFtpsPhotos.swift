@@ -42,7 +42,7 @@ final class IosFtpsPhotos {
     let publisher = IosFtpsPublisher(profiles: profiles, snapshots: snapshots, check: check)
     var resources: [IosFtpsPhotoResource] = []
     for resource in exported {
-      let path = selection.id + "/media/" + assetId + "/" + resource.role + "/" + resource.sha256 + ".bin"
+      let path = resource.role == "original" ? "Photos/" + resource.name : "Photos/" + resource.role + "/" + resource.name
       let job = IosFtpsUpload(id: String(resource.snapshot.dropLast(9)), installation: device, target: captured.profile.target,
         context: captured.context, source: selection.id, reference: assetId + ":" + resource.role, revision: resource.sha256,
         relativePath: path, snapshot: resource.snapshot, sha256: resource.sha256, size: resource.size, kind: "photo_resource", asset: assetId,
@@ -60,7 +60,7 @@ final class IosFtpsPhotos {
     let signature = Data(SHA256.hash(data: try IosFtpsPhotoManifestCodec.encode(draft))).base64EncodedString()
     let revision = try journal.photoRevision(asset: captured.profile.target.archiveId() + ":" + assetId, signature: signature)
     let manifest = IosFtpsPhotoManifest(sourceDeviceId: device, assetId: assetId, revision: revision, resources: resources, albums: albums, favorite: stamp.favorite)
-    try IosFtpsPhotoManifestCodec.requireReceipts(manifest, target: captured.profile.target, journal: journal)
+    try IosFtpsPhotoManifestCodec.requireReceipts(manifest, target: captured.profile.target, journal: journal, source: selection.id)
     let bytes = try IosFtpsPhotoManifestCodec.encode(manifest)
     let hash = Data(SHA256.hash(data: bytes)).base64EncodedString().replacingOccurrences(of: "+", with: "-")
       .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
@@ -69,17 +69,15 @@ final class IosFtpsPhotos {
     try file.write(contentsOf: bytes); try file.synchronize(); try file.close()
     try snapshots.sealStaging(snapshot, sha256: hash, size: Int64(bytes.count), cancelled: { (try? check()) == nil })
     let job = IosFtpsUpload(id: String(snapshot.dropLast(9)), installation: device, target: captured.profile.target, context: captured.context,
-      source: selection.id, reference: assetId + ":manifest", revision: String(revision), relativePath: selection.id + "/" + manifest.filename,
+      source: selection.id, reference: assetId + ":manifest", revision: String(revision), relativePath: "Photos/.manifests/" + manifest.filename,
       snapshot: snapshot, sha256: hash, size: Int64(bytes.count), kind: "photo_manifest", asset: assetId)
     let descriptor = try snapshots.open(snapshot, sha256: hash, size: Int64(bytes.count), cancelled: { (try? check()) == nil })
     defer { try? descriptor.close() }
     let manifestReceipt = try publisher.publish(job: job, snapshot: descriptor.fileDescriptor, currentSource: validate, completedSource: {
       _ = try validate()
-      try IosFtpsPhotoManifestCodec.requireReceipts(manifest, target: captured.profile.target, journal: journal)
-      let download = try IosFtpsDownload(profiles: self.profiles, snapshots: self.snapshots, check: { _ = try validate() })
+      try IosFtpsPhotoManifestCodec.requireReceipts(manifest, target: captured.profile.target, journal: journal, source: selection.id)
       for resource in resources {
-        guard let receipt = try journal.catalogResource(resource, manifest: manifest, target: captured.profile.target) else { throw IosFtpsFailure(code: "manifest_invalid") }
-        let staged = try download.stage(receipt.id); try self.snapshots.discard(staged)
+        guard try journal.catalogResource(resource, manifest: manifest, target: captured.profile.target, source: selection.id) != nil else { throw IosFtpsFailure(code: "manifest_invalid") }
       }
       return try validate()
     })

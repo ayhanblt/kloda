@@ -66,7 +66,7 @@ extension IosWebDavJournal {
   // 29/4 (ADR0029 §5): restore reads an imported receipt only through the destination it is bound to, as a projection
   // with the `imported` binding and no snapshot. It is never stored: `insert` refuses it (no snapshot, not `prepared`).
   static let importedBinding = "imported"
-  private static let importedColumns = "r.id,r.target,r.path,r.sha256,r.size,r.kind,r.identity"
+  private static let importedColumns = "r.id,r.target,r.path,r.sha256,r.size,r.kind,r.identity,r.source"
   func imported(_ id: String, target: String) throws -> IosWebDavUpload? {
     try importedRows("SELECT \(Self.importedColumns) FROM imported_receipt r WHERE r.id=? AND r.target=?", [id, target]).first
   }
@@ -92,8 +92,7 @@ extension IosWebDavJournal {
         guard let id = text(0), let target = text(1), let path = text(2), let sha256 = text(3), let kind = text(5) else {
           throw IosWebDavFailure.code("outcome_unknown")
         }
-        // The restore list and photo identities need the old device's source folder (first path part) to be a UUID.
-        let source = path.split(separator: "/", maxSplits: 1).first.map(String.init) ?? ""
+        let source = text(7) ?? ""
         guard UUID(uuidString: source)?.uuidString.lowercased() == source, let identity = text(6) else { continue }
         result.append(IosWebDavUpload(id: id, target: target, binding: Self.importedBinding, source: source, reference: path,
           relativePath: path, revision: Self.importedBinding, snapshot: "", sha256: sha256, size: sqlite3_column_int64(row, 4),

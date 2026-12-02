@@ -53,8 +53,8 @@ internal object SftpPhotoManifestCodec {
       value.resources.map { it.role }.toSet().size == value.resources.size && value.albums.map { it.id }.toSet().size == value.albums.size)
     value.resources.forEach { row ->
       val parts = row.relativePath.split('/')
-      requireValue(row.relativePath.all { it.code < 128 } && row.relativePath.length <= 1024 && parts.size >= 2 &&
-        runCatching { UUID.fromString(parts[0]).toString().equals(parts[0], ignoreCase = true) }.getOrDefault(false) &&
+      requireValue(row.relativePath.toByteArray().size <= 1024 && parts.size >= 2 &&
+        (parts[0] == "Photos" || runCatching { UUID.fromString(parts[0]).toString().equals(parts[0], ignoreCase = true) }.getOrDefault(false)) &&
         row.relativePath.none { it == '\\' || it.isISOControl() } &&
         parts.all(::validPart) &&
         Regex("[a-z][a-z0-9_-]{0,31}").matches(row.role) && PhotoManifestCodec.validName(row.name) &&
@@ -67,19 +67,19 @@ internal object SftpPhotoManifestCodec {
     val reserved = setOf("CON", "PRN", "AUX", "NUL", "CLOCK$", "CONIN$", "CONOUT$") +
       (1..9).flatMap { listOf("COM$it", "LPT$it") }
     val base = part.substringBefore('.').trimEnd(' ').uppercase(java.util.Locale.ROOT)
-    return part.isNotEmpty() && part != "." && part != ".." && part.length <= 255 &&
+    return part.isNotEmpty() && part != "." && part != ".." && part.toByteArray().size <= 255 &&
       !part.endsWith('.') && !part.endsWith(' ') && base !in reserved && part.none { it in "<>:\"|?*" }
   }
-  fun requireReceipts(value: SftpPhotoManifest, target: SftpTarget, journal: AndroidSftpJournal) {
+  fun requireReceipts(value: SftpPhotoManifest, target: SftpTarget, journal: AndroidSftpJournal, source: String? = null) {
     validate(value)
     requireValue(value.sourceDeviceId == journal.installation())
-    value.resources.forEach { requireValue(resourceReceipt(it, value, target, journal) != null) }
+    value.resources.forEach { requireValue(resourceReceipt(it, value, target, journal, source) != null) }
   }
-  fun resourceReceipt(resource: SftpPhotoResource, manifest: SftpPhotoManifest, target: SftpTarget, journal: AndroidSftpJournal): SftpUpload? {
+  fun resourceReceipt(resource: SftpPhotoResource, manifest: SftpPhotoManifest, target: SftpTarget, journal: AndroidSftpJournal, source: String? = null): SftpUpload? {
     validate(manifest)
     requireValue(manifest.sourceDeviceId == journal.installation() && resource in manifest.resources)
     val id = UUID.randomUUID().toString()
-    val wanted = SftpUpload(id, manifest.sourceDeviceId, target, journal.context(), resource.relativePath.substringBefore('/'),
+    val wanted = SftpUpload(id, manifest.sourceDeviceId, target, journal.context(), source ?: resource.relativePath.substringBefore('/'),
       "${manifest.assetId}:${resource.role}", resource.sha256, resource.relativePath, "$id.snapshot", resource.sha256, resource.size,
       "photo_resource", manifest.assetId, resource.name, "${manifest.assetId}/${resource.role}", resource.mimeType)
     return journal.resourceReceipt(wanted)

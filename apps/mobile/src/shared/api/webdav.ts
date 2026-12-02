@@ -96,7 +96,15 @@ export async function testWebDavWriteAccess(storage: MobileStorageForm, signal?:
   try {
     // Only a newly created collection permits subsequent probe writes.
     await request(directory, 'MKCOL', 'mkcol', [201]);
-    await request(upload, 'PUT', 'put', [201], { body: marker, headers: { 'If-None-Match': '*', 'Content-Type': 'text/plain; charset=utf-8' } });
+    try {
+      await request(upload, 'PUT', 'put', [201], { body: marker, headers: { 'If-None-Match': '*', 'Content-Type': 'text/plain; charset=utf-8' } });
+    } catch (error) {
+      if (observed?.stage !== 'put' || observed.kind !== 'http' || observed.status !== 412) throw error;
+      // Some routers/servers (e.g. Keenetic) reject `If-None-Match: *` with 412 even on a new path.
+      // Verify the unique temporary path genuinely does not exist before retrying without `If-None-Match`.
+      await request(upload, 'GET', 'put', [404]);
+      await request(upload, 'PUT', 'put', [201], { body: marker, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    }
     await request(upload, 'MOVE', 'move', [201], { headers: { Destination: final.toString(), Overwrite: 'F' } });
     const response = await request(final, 'GET', 'get', [200]);
     const mismatch = () => { observed = { stage: 'get', kind: 'readback_mismatch' }; return new Error('webdav_response'); };

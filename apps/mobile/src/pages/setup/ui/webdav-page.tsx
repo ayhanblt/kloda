@@ -1,6 +1,6 @@
 import { WebDavBackupPanel } from './webdav-backup-panel';
 import { useTranslation } from 'react-i18next';
-import { TextInput, View } from 'react-native';
+import { Keyboard, TextInput, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
 import type { BackupSetupModel } from '../../../features/backup-setup/model/use-backup-setup';
 import type { WebDavDiagnostic } from '../../../shared/api/webdav-diagnostics';
@@ -26,15 +26,15 @@ export function WebDavPage({ model: m, onBack }: { model: BackupSetupModel; onBa
         {field in hinted && <Text className="font-sans text-xs leading-5 text-secondary-text">{t(hinted[field as keyof typeof hinted])}</Text>}
       </View>)}
       <Text className="font-sans text-xs leading-5 text-secondary-text">{t('onboarding.webdavHints.security')}</Text>
-      <PairingButton disabled={m.storageTesting} label={t(m.storageTesting ? 'onboarding.testingConnection' : 'onboarding.testConnection')} onPress={() => { void m.testStorage(); }} />
+      <PairingButton disabled={m.storageTesting} label={t(m.storageTesting ? 'onboarding.testingConnection' : 'onboarding.testConnection')} onPress={() => { Keyboard.dismiss(); void m.testStorage(); }} />
+      {m.storageTested && <Text accessibilityRole="alert" className="font-sans text-sm text-secondary-text">{t('onboarding.storageTested')}</Text>}
+      {m.storageWarning && <Text accessibilityRole="alert" className="font-sans text-sm text-danger-text">{t('onboarding.webdavErrors.webdav_probe_incomplete')}</Text>}
+      {m.message && <Text accessibilityRole="alert" className="font-sans text-sm text-danger-text">{m.message}</Text>}
+      {diagnostic && <Text accessibilityRole="alert" className="font-sans text-sm text-danger-text">{t('onboarding.webdavDiagnostic.summary', {
+        stage: t(`onboarding.webdavDiagnostic.stages.${diagnostic.stage}`),
+        reason: t(reasonKey(diagnostic), diagnostic.kind === 'http' ? { status: diagnostic.status } : undefined),
+      })}</Text>}
     </MobilePanel>
     <WebDavBackupPanel tested={m.storageTested} testing={m.storageTesting} />
-    {m.storageTested && <Text accessibilityRole="alert" className="font-sans text-sm text-secondary-text">{t('onboarding.storageTested')}</Text>}
-    {m.storageWarning && <Text accessibilityRole="alert" className="font-sans text-sm text-danger-text">{t('onboarding.webdavErrors.webdav_probe_incomplete')}</Text>}
-    {m.message && <Text accessibilityRole="alert" className="font-sans text-sm text-danger-text">{m.message}</Text>}
-    {diagnostic && <Text accessibilityRole="alert" className="font-sans text-sm text-danger-text">{t('onboarding.webdavDiagnostic.summary', {
-      stage: t(`onboarding.webdavDiagnostic.stages.${diagnostic.stage}`),
-      reason: t(reasonKey(diagnostic), diagnostic.kind === 'http' ? { status: diagnostic.status } : undefined),
-    })}</Text>}
   </MobileSurface>;
 }

@@ -28,7 +28,7 @@ final class IosWebDavFilesRunner {
       guard size == file.size else { throw IosWebDavFailure.code("source_changed") }
       return (hash: hash, size: size, wire: wire)
     }
-    try publisher.publish(source: source.id, reference: file.reference, path: source.id + "/" + file.relativePath,
+    try publisher.publish(source: source.id, reference: file.reference, path: "Files/" + file.relativePath,
       revision: file.revision, sha256: fingerprint.hash, size: fingerprint.size, sourceIdentity: "files:" + fingerprint.wire, prepare: {
         let prepared = try self.publisher.snapshots.prepare(sourceId: source.id, bookmark: source.bookmark, file: file, cancelled: self.cancelled)
         guard prepared.sha256 == fingerprint.hash, prepared.size == fingerprint.size, prepared.wireSourceId == fingerprint.wire else {

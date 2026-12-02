@@ -22,7 +22,7 @@ export function MobileSurface({
   const { t } = useTranslation();
   return (
     <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" className="flex-1 bg-background">
-      <View className="mx-auto w-full max-w-[440px] gap-4 px-4 pb-28 pt-3">
+      <View className="mx-auto w-full max-w-[440px] gap-4 px-4 pb-36 pt-3">
         {onBack && <BackLink label={backLabel ?? t('onboarding.back')} onPress={onBack} />}
         {headerTop}
         <View className="gap-1.5">

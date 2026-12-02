@@ -7,6 +7,7 @@ internal class AndroidWebDavTransport(private val context: Context, private val 
   private val snapshots: AndroidFilesSnapshots, private val check: () -> Unit) : AndroidBackupTransport {
   private val client = AndroidWebDavClient(context, profile, check)
   private val directories = mutableSetOf<String>()
+  private var omitIfNoneMatch = false
   override fun cancel() = client.cancel()
   override fun inspect(path: String, job: WebDavUpload): String {
     val reply = client.request(path, "GET", maximum = job.size)
@@ -19,11 +20,23 @@ internal class AndroidWebDavTransport(private val context: Context, private val 
     snapshots.open(job.snapshot, job.size).use { descriptor ->
       snapshots.validate(FilesDigest(job.sha256, job.size), descriptor)
       prepareParents(path)
-      val own = ParcelFileDescriptor.dup(descriptor.fileDescriptor)
-      android.system.Os.lseek(own.fileDescriptor, 0, android.system.OsConstants.SEEK_SET)
-      ParcelFileDescriptor.AutoCloseInputStream(own).use { stream ->
-        val reply = client.request(path, "PUT", mapOf("If-None-Match" to "*"), stream, job.size)
-        AndroidWebDavClient.require(reply, 201)
+      val put: (Map<String, String>) -> WebDavReply = { headers ->
+        val own = ParcelFileDescriptor.dup(descriptor.fileDescriptor)
+        android.system.Os.lseek(own.fileDescriptor, 0, android.system.OsConstants.SEEK_SET)
+        ParcelFileDescriptor.AutoCloseInputStream(own).use { stream ->
+          client.request(path, "PUT", headers, stream, job.size)
+        }
+      }
+      if (omitIfNoneMatch) {
+        AndroidWebDavClient.require(put(emptyMap()), 201)
+      } else {
+        val reply = put(mapOf("If-None-Match" to "*"))
+        if (reply.status == 412 && inspect(path, job) == "missing") {
+          AndroidWebDavClient.require(put(emptyMap()), 201)
+          omitIfNoneMatch = true
+        } else {
+          AndroidWebDavClient.require(reply, 201)
+        }
       }
     }
   }

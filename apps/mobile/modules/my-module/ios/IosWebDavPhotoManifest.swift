@@ -66,7 +66,7 @@ enum IosWebDavPhotoManifestCodec {
       Set(value.albums.map(\.id)).count == value.albums.count else { throw invalid }
     for row in value.resources {
       let parts = row.relativePath.components(separatedBy: "/")
-      guard row.relativePath.utf16.count <= 1024, parts.count >= 2, UUID(uuidString: parts[0]) != nil,
+      guard row.relativePath.utf16.count <= 1024, parts.count >= 2, (parts[0] == "Photos" || UUID(uuidString: parts[0]) != nil),
         !row.relativePath.contains("\\"), !row.relativePath.unicodeScalars.contains(where: { $0.value < 32 || (127...159).contains($0.value) }),
         parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && $0.utf8.count <= 255 }),
         IosPhotoManifestCodec.matches(row.role, "[a-z][a-z0-9_-]{0,31}"), IosPhotoManifestCodec.name(row.name),
@@ -77,11 +77,11 @@ enum IosWebDavPhotoManifestCodec {
       guard IosPhotoManifestCodec.matches(album.id, "[A-Za-z0-9_-]{1,128}"), IosPhotoManifestCodec.name(album.name) else { throw invalid }
     }
   }
-  static func requireReceipts(_ value: IosWebDavPhotoManifest, target: String, journal: IosWebDavJournal) throws {
+  static func requireReceipts(_ value: IosWebDavPhotoManifest, target: String, journal: IosWebDavJournal, source: String? = nil) throws {
     try validate(value)
     for resource in value.resources {
-      let source = String(resource.relativePath.split(separator: "/")[0])
-      guard try journal.photoReceipt(target: target, source: source, path: resource.relativePath,
+      let resolvedSource = source ?? String(resource.relativePath.split(separator: "/")[0])
+      guard try journal.photoReceipt(target: target, source: resolvedSource, path: resource.relativePath,
         identity: "photos:" + value.sourceDeviceId + ":" + value.assetId + ":" + resource.role,
         hash: resource.sha256, size: resource.size) != nil else { throw invalid }
     }

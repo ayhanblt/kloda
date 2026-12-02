@@ -36,6 +36,15 @@ public final class KlodaSftpModule: Module {
         return try IosSftpQueue.shared.status()
       }
     }.runOnQueue(.main)
+    AsyncFunction("probeSftpFingerprint") { (address: String, port: Int, promise: Promise) in
+      do {
+        try self.checkUi()
+        DispatchQueue.global(qos: .userInitiated).async {
+          do { promise.resolve(try IosSftpProbe.fingerprint(address: address, port: port)) }
+          catch { let code = IosSftpQueue.code(error); promise.reject(code, code) }
+        }
+      } catch { let code = IosSftpQueue.code(error); promise.reject(code, code) }
+    }.runOnQueue(.main)
     AsyncFunction("enableSftp") { (promise: Promise) in
       self.reply(promise) { try self.checkUi(); try IosSftpQueue.shared.enable(); IosSftpAutomaticCoordinator.shared.reconcile(); return try IosSftpQueue.shared.status() }
     }.runOnQueue(.main)

@@ -1,4 +1,4 @@
-import { homeStatus, otherTargetState, type HomeObservation } from './home-status';
+import { homeStatus, otherTargetState, targetProgressText, type HomeObservation } from './home-status';
 import type { FileQueue } from '../../../shared/api/file-transfer';
 import type { WebDavBackupStatus } from '../../../shared/api/backup-destinations';
 const job = { id: 'job', sourceId: 'source', recordId: 'record', name: 'file', state: 'completed' as const, acknowledgedBytes: '9007199254740993', totalBytes: '9007199254740993' };
@@ -41,6 +41,10 @@ test('other destinations count only when enabled and keep the most urgent state'
   expect(homeStatus({ ...alone, others: [dropbox, { ...dropbox, id: 'smb', kind: 'nas', run: { state: 'needs_attention' } }] }).state).toBe('attention');
   expect(homeStatus({ ...alone, others: [dropbox, { ...dropbox, id: 'sftp', automaticError: 'auth_failed' }] }).state).toBe('error');
   expect(homeStatus({ ...input, others: [{ ...dropbox, running: true }] })).toEqual({ state: 'syncing' });
+  expect(homeStatus({ ...alone, others: [{ ...dropbox, running: true, run: { state: 'running', counts: { operations: '10', completedOperations: '4' } } }] })).toEqual({
+    state: 'syncing',
+    progress: { kind: 'operations', completed: '4', total: '10', percent: 40, targetLabel: 'Dropbox' },
+  });
   expect(homeStatus({ ...input, others: [dropbox] }).state).toBe('safe');
   expect(homeStatus({ ...input, sourceCount: 0, others: [dropbox] }).state).toBe('setup');
   expect(otherTargetState({ ...dropbox, run: { state: 'finished', errorCode: 'x' } })).toBe('waiting');
@@ -93,4 +97,34 @@ test('uses native queue aggregates for byte progress and safe completion when ha
     ...input,
     queue: { ...queue, running: false, totalJobs: '1750', hasMore: true, completedJobs: '1749' },
   }).state).toBe('waiting');
+});
+
+test('prefers live byte progress for cloud, webdav and protocol targets without mixing targets', () => {
+  const dropboxRun = {
+    state: 'running',
+    counts: { operations: '10', completedOperations: '4' },
+    completedBytes: '1048576',
+    totalBytes: '10485760',
+  };
+  const status = homeStatus({
+    ...input,
+    pcSelected: true,
+    queue: { ...queue, running: false },
+    others: [{ id: 'dbx', label: 'Dropbox', kind: 'cloud', enabled: true, running: true, run: dropboxRun }],
+  });
+  expect(status).toEqual({
+    state: 'syncing',
+    progress: { kind: 'bytes', completed: '1048576', total: '10485760', percent: 10, targetLabel: 'Dropbox' },
+  });
+  expect(homeStatus({
+    ...input,
+    pcSelected: false,
+    webdav: { ...dav, running: true, run: { ...dav.run!, state: 'running', completedBytes: '524288', totalBytes: '1048576' } },
+  })).toEqual({
+    state: 'syncing',
+    progress: { kind: 'bytes', completed: '524288', total: '1048576', percent: 50 },
+  });
+  expect(targetProgressText(true, dropboxRun, 'en')).toBe('1 MB / 10 MB');
+  expect(targetProgressText(true, { state: 'running', counts: { operations: '10', completedOperations: '4' } }, 'en')).toBe('4 / 10');
+  expect(targetProgressText(false, dropboxRun, 'en')).toBeUndefined();
 });

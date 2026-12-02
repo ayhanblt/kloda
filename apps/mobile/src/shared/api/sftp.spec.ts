@@ -44,3 +44,15 @@ it('takes request tickets only from the protocol native UUID factory',() => {
   expect(() => sftp.newRequest()).toThrow('native_failure');
   expect(mockNative.configureSftp).not.toHaveBeenCalled();
 });
+it('probes server host fingerprint over LAN without credentials and validates native output',async () => {
+  const probeSftpFingerprint = jest.fn().mockResolvedValue(form.fingerprint);
+  mockModule = { ...mockNative,probeSftpFingerprint };
+  await expect(sftp.probeFingerprint('192.168.1.10','22')).resolves.toBe(form.fingerprint);
+  expect(probeSftpFingerprint).toHaveBeenCalledWith('192.168.1.10',22);
+  await expect(sftp.probeFingerprint('nas.local','22')).rejects.toThrow('sftp_fields');
+  await expect(sftp.probeFingerprint('192.168.1.10','0')).rejects.toThrow('sftp_fields');
+  probeSftpFingerprint.mockResolvedValueOnce('invalid-fp');
+  await expect(sftp.probeFingerprint('192.168.1.10','22')).rejects.toThrow('outcome_unknown');
+  mockModule = mockNative;
+  await expect(sftp.probeFingerprint('192.168.1.10','22')).rejects.toThrow('native_unsupported');
+});

@@ -27,14 +27,34 @@ internal class AndroidSftpLan(context: Context) : AutoCloseable {
       if (!profiles.current(captured) || !currentSource()) throw SftpFailure("context_changed")
     }) { socket, current -> profiles.publishBound(job, snapshot, socket, current) { current() && (completedSource ?: currentSource)() } }
   }
-  fun withSocket(target: SftpTarget, admission: () -> Unit, body: (ParcelFileDescriptor, () -> Boolean) -> Unit) {
+  fun withSocket(target: SftpTarget, admission: () -> Unit, body: (ParcelFileDescriptor, () -> Boolean) -> Unit) =
+    withBoundSocket(target.address, target.port, admission, body)
+  fun probeFingerprint(address: String, port: Int): String {
+    if (port !in 1..65535) throw SftpFailure("sftp_fields")
+    var result = ""
+    withBoundSocket(address, port, {}) { socket, _ ->
+      val wire = try { socket.detachFd() } catch (_: Exception) { throw SftpFailure("snapshot_io_failed") }
+      val reply = try { SftpNativeEngine.probeFingerprint(address, port, wire) }
+        catch (_: UnsatisfiedLinkError) {
+          ParcelFileDescriptor.adoptFd(wire).close()
+          throw SftpFailure("engine_unavailable")
+        }
+      if (reply.startsWith("ERR:")) {
+        val code = reply.removePrefix("ERR:")
+        throw SftpFailure(if (code == "8" || code == "2") "lan_unavailable" else "native_$code")
+      }
+      result = reply
+    }
+    return result
+  }
+  private fun withBoundSocket(address: String, port: Int, admission: () -> Unit, body: (ParcelFileDescriptor, () -> Boolean) -> Unit) {
     if (Looper.myLooper() == Looper.getMainLooper()) throw SftpFailure("worker_required")
     if (Build.VERSION.SDK_INT < 33) throw SftpFailure("lan_unavailable")
     admission()
-    val binding = routes.snapshot(target.address)
+    val binding = routes.snapshot(address)
     val evidence = JSONObject(binding)
-    val family = if (target.address.contains(':')) OsConstants.AF_INET6 else OsConstants.AF_INET
-    val peer = Os.inet_pton(family, target.address) ?: throw SftpFailure("lan_unavailable")
+    val family = if (address.contains(':')) OsConstants.AF_INET6 else OsConstants.AF_INET
+    val peer = Os.inet_pton(family, address) ?: throw SftpFailure("lan_unavailable")
     val local = Os.inet_pton(family, evidence.getString("local")) ?: throw SftpFailure("lan_unavailable")
     // Java dual-stack Socket may expose a mapped-v6 peer to Rust for a v4 request.
     val socket = Os.socket(family, OsConstants.SOCK_STREAM or OsConstants.SOCK_NONBLOCK or OsConstants.SOCK_CLOEXEC, 0)
@@ -43,11 +63,11 @@ internal class AndroidSftpLan(context: Context) : AutoCloseable {
       Os.bind(socket, local, 0)
       val currentCheck = {
         admission()
-        if (routes.snapshot(target.address) != binding) throw SftpFailure("context_changed")
+        if (routes.snapshot(address) != binding) throw SftpFailure("context_changed")
       }
       currentCheck()
       val deadline = SystemClock.elapsedRealtime() + 5000
-      try { Os.connect(socket, peer, target.port) }
+      try { Os.connect(socket, peer, port) }
       catch (error: ErrnoException) {
         if (error.errno !in listOf(OsConstants.EINPROGRESS, OsConstants.EALREADY, OsConstants.EINTR)) throw error
         val poll = StructPollfd().apply { fd = socket; events = OsConstants.POLLOUT.toShort() }
@@ -63,7 +83,7 @@ internal class AndroidSftpLan(context: Context) : AutoCloseable {
       }
       val actual = Os.getpeername(socket) as? InetSocketAddress
       val own = Os.getsockname(socket) as? InetSocketAddress
-      if (actual?.address != peer || actual.port != target.port || own?.address != local || own.port <= 0 ||
+      if (actual?.address != peer || actual.port != port || own?.address != local || own.port <= 0 ||
         SystemClock.elapsedRealtime() >= deadline) throw SftpFailure("context_changed")
       // The SFTP engine may close its session after verified bytes; Completed rechecks OS authority, not TCP liveness.
       ParcelFileDescriptor.dup(socket).use { body(it) { currentCheck(); true } }

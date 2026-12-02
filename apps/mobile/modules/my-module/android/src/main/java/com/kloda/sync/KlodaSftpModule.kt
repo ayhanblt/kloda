@@ -61,6 +61,9 @@ class KlodaSftpModule : Module() {
     AsyncFunction("configureSftp") { address: String, port: Int, fingerprint: String, root: String, username: String, password: String -> guarded {
       checkUi(); cancelRestore(); reviews?.cancel(); queue().configure(SftpTarget(address, port, fingerprint, root, username, "native", "native"), password); AndroidSftpScheduler.reconcileAsync(context()); queue().status()
     } }
+    AsyncFunction("probeSftpFingerprint") Coroutine { address: String, port: Int ->
+      withContext(Dispatchers.IO) { guarded { checkUi(); queue().lan.probeFingerprint(address, port) } }
+    }
     AsyncFunction("enableSftp") { guarded { checkUi(); queue().enable(); AndroidSftpScheduler.reconcileAsync(context()); queue().status() } }
     AsyncFunction("disableSftp") { guarded { checkUi(); cancelRestore(); reviews?.cancel(); queue().disable(); AndroidSftpScheduler.reconcileAsync(context()); queue().status() } }
     AsyncFunction("runSftp") { guarded {

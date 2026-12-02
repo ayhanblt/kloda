@@ -16,6 +16,8 @@ internal class AndroidWebDavQueue(private val context: Context, private val mayR
   private class Execution(val captured: AndroidWebDavContext, var run: WebDavRun, val finished: ((WebDavRun) -> Unit)?) {
     val token = UUID.randomUUID()
     @Volatile var publisher: AndroidWebDavPublisher? = null
+    @Volatile var completedBytes = 0L
+    @Volatile var totalBytes = 0L
   }
   private fun <T> locked(block: () -> T): T = synchronized(AndroidSyncJournal.sourceLock, block)
   fun configure(requested: AndroidWebDavProfile) {
@@ -54,6 +56,7 @@ internal class AndroidWebDavQueue(private val context: Context, private val mayR
     return value
   }
   private fun deliver(value: Execution?) {
+    if (value != null && !value.run.automatic) AndroidFilesService.release("webdav")
     value?.publisher?.cancel()
     value?.finished?.invoke(value.run)
   }
@@ -99,6 +102,7 @@ internal class AndroidWebDavQueue(private val context: Context, private val mayR
     Thread({
       var error: String? = null
       try {
+        if (!execution.run.automatic) runCatching { AndroidFilesService.acquire(context, "webdav") }
         check(execution)
         val snapshots = AndroidFilesSnapshots(context, true) { check(execution) }
         val check = { check(execution) }
@@ -107,8 +111,14 @@ internal class AndroidWebDavQueue(private val context: Context, private val mayR
           transport, check, { value -> locked { check(execution); execution.captured.complete(context, journal, value) } },
           { value -> locked { check(execution); journal.runs.track(execution.run, value) } })
         execution.publisher = publisher; check(execution)
-        val files = AndroidWebDavFilesRunner(context, publisher); files.run(execution.captured.sources.sources)
-        val photos = AndroidWebDavPhotosRunner(context, publisher); photos.run(execution.captured.sources.sources)
+        execution.completedBytes = 0L
+        execution.totalBytes = execution.captured.sources.totalSourceBytes(context)
+        val addBytes = { size: Long ->
+          val next = execution.completedBytes + maxOf(0L, size)
+          execution.completedBytes = if (execution.totalBytes > 0L) minOf(execution.totalBytes, next) else next
+        }
+        val files = AndroidWebDavFilesRunner(context, publisher, addBytes); files.run(execution.captured.sources.sources)
+        val photos = AndroidWebDavPhotosRunner(context, publisher, addBytes); photos.run(execution.captured.sources.sources)
         error = photos.errorCode ?: files.errorCode
         if (error == null) when (transport) {
           is AndroidDropboxTransport -> transport.fillLabel()
@@ -151,6 +161,7 @@ internal class AndroidWebDavQueue(private val context: Context, private val mayR
       execution.run = execution.run.copy(phase = "needs_attention", error = "storage_failure", retryAt = null, retryElapsed = null, boot = null)
       deliver = true
     }
+    if (deliver && !execution.run.automatic) AndroidFilesService.release("webdav")
     if (deliver) execution.finished?.invoke(execution.run)
   }
   private fun arm(execution: Execution) {
@@ -173,6 +184,7 @@ internal class AndroidWebDavQueue(private val context: Context, private val mayR
         true
       }
       if (ready) launch(execution)
+      if (deliver && !execution.run.automatic) AndroidFilesService.release("webdav")
       if (deliver) execution.finished?.invoke(execution.run)
     } catch (failure: Exception) { pause(code(failure), execution.token) }
   }
@@ -197,6 +209,11 @@ internal class AndroidWebDavQueue(private val context: Context, private val mayR
       put("id", run.id); put("targetId", run.target); put("automatic", run.automatic); put("state", state)
       put("attempts", run.attempts); put("osAttempts", run.osAttempts); put("counts", journal.runs.counts(run.id))
       run.error?.let { put("errorCode", it) }
+      if (state == "running") active?.takeIf { it.run.id == run.id && it.totalBytes > 0L }?.let { current ->
+        val total = current.totalBytes
+        put("completedBytes", minOf(total, current.completedBytes).toString())
+        put("totalBytes", total.toString())
+      }
       if (state == "waiting") run.retryAt?.let { put("retryAt", it.toString()) }
     }
   }

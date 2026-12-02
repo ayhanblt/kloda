@@ -26,7 +26,7 @@ internal class AndroidWebDavPublisher(val target: String, val binding: String,
       if (same != null) {
         if (same.sourceIdentity != sourceIdentity) throw FilesFailure("source_identity_unknown")
         if (same.skipped || same.phase != "completed") throw FilesFailure("review_required")
-        job = same
+        track(same); check(); return same
       } else {
         val prepared = prepare()
         if (prepared.digest != digest) { snapshots.discard(prepared); throw FilesFailure("source_changed") }

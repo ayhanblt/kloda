@@ -1,4 +1,4 @@
-import { View, TextInput } from 'react-native';
+import { Keyboard, View, TextInput } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { MobilePanel, MobileSurface } from '../../../widgets/mobile-surface/ui';
 import { Text } from '../../../shared/ui/text';
@@ -19,7 +19,7 @@ export function SmbPage({ onBack }: { onBack: () => void }) {
           value={m.form[key as keyof typeof fields]} onChangeText={value => m.edit(key as keyof typeof fields,value)} />
       </View>)}
       <Text className="font-sans text-sm text-secondary-text">{t('destinations.smb.enableHint')}</Text>
-      <PairingButton disabled={!ready || m.working} label={t('destinations.smb.saveEnable')} onPress={() => { void m.action('save'); }} />
+      <PairingButton disabled={!ready || m.working} label={t('destinations.smb.saveEnable')} onPress={() => { Keyboard.dismiss(); void m.action('save'); }} />
       {m.status?.configured && <>
         <Text accessibilityLiveRegion="polite" className="font-sans text-sm text-secondary-text">{t(m.status.enabled ? 'destinations.enabled' : 'destinations.disabled')}</Text>
         <PairingButton variant="secondary" disabled={m.working} label={t(m.status.enabled ? 'destinations.disable' : 'destinations.enableSaved')} onPress={() => { void m.action(m.status?.enabled ? 'disable' : 'enable'); }} />
@@ -32,7 +32,7 @@ export function SmbPage({ onBack }: { onBack: () => void }) {
         <Text className="font-sans text-sm text-secondary-text">{t('destinations.attempts',{ access:m.status.run.attempts,os:m.status.run.osAttempts })}</Text>
         {m.status.run.retryAt && <Text className="font-sans text-sm text-secondary-text">{t('transfer.retryAt',{ time:new Date(Number(m.status.run.retryAt)).toLocaleString() })}</Text>}
       </>}
-      {(m.error || m.status?.run?.errorCode || m.status?.automaticError) && <Text accessibilityRole="alert" className="font-sans text-sm text-danger-text">{t(`destinations.smb.errors.${m.error ?? m.status?.run?.errorCode ?? m.status?.automaticError}`,{ defaultValue:t(`destinations.errors.${m.error ?? m.status?.run?.errorCode ?? m.status?.automaticError}`,{ defaultValue:t('transfer.errors.outcome_unknown') }) })}</Text>}
+      {(m.error || m.status?.run?.errorCode || m.status?.automaticError) && <Text accessibilityRole="alert" className="font-sans text-sm text-danger-text">{t(`destinations.smb.errors.${m.error ?? m.status?.run?.errorCode ?? m.status?.automaticError}`,{ defaultValue:t(`transfer.errors.${m.error ?? m.status?.run?.errorCode ?? m.status?.automaticError}`,{ defaultValue:t('transfer.errors.outcome_unknown') }) })}</Text>}
     </MobilePanel>
   </MobileSurface>;
 }

@@ -25,16 +25,17 @@ internal class AndroidSftpPhotosRestore(private val context: Context, private va
     download = reader
     val staged = mutableMapOf<String, FilesSnapshot>()
     try {
+      val manifestReceipt = reader.receipt(id)
       val manifest = reader.manifest(id)
       for (resource in manifest.resources) {
         check()
-        val own = SftpPhotoManifestCodec.resourceReceipt(resource, manifest, captured.profile.target, journal) ?: throw FilesFailure("manifest_invalid")
+        val own = SftpPhotoManifestCodec.resourceReceipt(resource, manifest, captured.profile.target, journal, manifestReceipt.source) ?: throw FilesFailure("manifest_invalid")
         staged[resource.relativePath] = reader.stage(own.id)
       }
       val state = AndroidSftpPhotosJournal(journal.database, captured.profile.target.archiveId()) { action ->
         synchronized(AndroidSyncJournal.sourceLock) { synchronized(commitLock) { check(); action() } }
       }
-      SftpPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal)
+      SftpPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal, manifestReceipt.source)
       val result = AndroidSftpPhotosImport(context, captured.profile.target, journal, state, staged, snapshots, ::check).restore(manifest)
       check()
       if (result["metadataCompleted"] != true || result["itemState"] != "completed") throw FilesFailure(if (result["itemState"] == "organization_review") "organization_review" else "review_required")

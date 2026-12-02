@@ -5,6 +5,7 @@ final class IosWebDavTransport: IosBackupTransport {
   let snapshots: IosFilesSnapshot
   let check: () throws -> Void
   private var directories = Set<String>()
+  private var omitIfNoneMatch = false
   init(profile: IosWebDavProfile, snapshots: IosFilesSnapshot, check: @escaping () throws -> Void) {
     self.profile = profile; self.snapshots = snapshots; self.check = check
   }
@@ -18,9 +19,22 @@ final class IosWebDavTransport: IosBackupTransport {
     guard snapshots.isWebDav else { throw IosWebDavFailure.code("snapshot_unavailable") }
     let file = try snapshots.verifiedURL(job.snapshot, sha256: job.sha256, size: job.size, check: check)
     try prepareParents(path)
-    let reply = try IosWebDavClient.send(profile: profile, path: path, method: "PUT",
-      headers: ["If-None-Match": "*", "Content-Type": "application/octet-stream"], upload: file, check: check)
-    try IosWebDavClient.require(reply, [201])
+    if omitIfNoneMatch {
+      let reply = try IosWebDavClient.send(profile: profile, path: path, method: "PUT",
+        headers: ["Content-Type": "application/octet-stream"], upload: file, check: check)
+      try IosWebDavClient.require(reply, [201])
+    } else {
+      let reply = try IosWebDavClient.send(profile: profile, path: path, method: "PUT",
+        headers: ["If-None-Match": "*", "Content-Type": "application/octet-stream"], upload: file, check: check)
+      if reply.status == 412, try inspect(path, job) == "missing" {
+        let retry = try IosWebDavClient.send(profile: profile, path: path, method: "PUT",
+          headers: ["Content-Type": "application/octet-stream"], upload: file, check: check)
+        try IosWebDavClient.require(retry, [201])
+        omitIfNoneMatch = true
+      } else {
+        try IosWebDavClient.require(reply, [201])
+      }
+    }
   }
   func move(_ from: String, _ to: String) throws {
     let destination = try profile.url(to).absoluteString

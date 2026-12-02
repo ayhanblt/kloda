@@ -12,7 +12,7 @@ internal data class WebDavUpload(val id: String, val target: String, val binding
     if (listOf(id, source).any { runCatching { UUID.fromString(it).toString().equals(it, ignoreCase = true) }.getOrDefault(false).not() } || size < 0 ||
       listOf(target, binding, reference, revision, snapshot, sha256).any { it.isEmpty() } ||
       listOf(target, binding, source, reference, relativePath, revision, snapshot, sha256).any { it.contains('\u0000') || it.toByteArray().size > 8192 } ||
-      !relativePath.startsWith("$source/") || relativePath.any { it == '\\' || it.isISOControl() } ||
+      (!relativePath.startsWith("Files/") && !relativePath.startsWith("Photos/") && !relativePath.startsWith("$source/")) || relativePath.any { it == '\\' || it.isISOControl() } ||
       relativePath.split('/').any { it.isEmpty() || it == "." || it == ".." || it.toByteArray().size > 255 } ||
       !Regex("[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]").matches(sha256) ||
       !Regex("[A-Za-z0-9_-]{21}[AQgw]").matches(snapshot) ||

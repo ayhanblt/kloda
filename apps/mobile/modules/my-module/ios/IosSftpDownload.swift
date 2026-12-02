@@ -93,10 +93,10 @@ final class IosSftpDownload {
     let file = try snapshots.open(name, sha256: value.sha256, size: value.size, cancelled: { (try? self.check()) == nil })
     defer { try? file.close() }; try file.seek(toOffset: 0)
     let result = try IosSftpPhotoManifestCodec.decode(file.readToEnd() ?? Data())
-    try IosSftpPhotoManifestCodec.requireReceipts(result, target: value.target, journal: profiles.journal)
+    try IosSftpPhotoManifestCodec.requireReceipts(result, target: value.target, journal: profiles.journal, source: value.source)
     guard result.filename == (value.relativePath as NSString).lastPathComponent, value.asset == result.assetId,
       value.reference == result.assetId + ":manifest", value.revision == String(result.revision),
-      result.resources.allSatisfy({ $0.relativePath.hasPrefix(value.source + "/") }) else { throw IosSftpFailure(code: "manifest_invalid") }
+      result.resources.allSatisfy({ $0.relativePath.hasPrefix("Photos/") || $0.relativePath.hasPrefix(value.source + "/") }) else { throw IosSftpFailure(code: "manifest_invalid") }
     try check(); return result
   }
 

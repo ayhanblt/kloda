@@ -26,7 +26,7 @@ struct IosWebDavUpload: Codable, Equatable {
       sha256.range(of: "\\A[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]\\z", options: .regularExpression) != nil,
       snapshot.hasSuffix(".snapshot"), UUID(uuidString: String(snapshot.dropLast(9)))?.uuidString.lowercased() == String(snapshot.dropLast(9)),
       !relativePath.contains("\\"), !relativePath.unicodeScalars.contains(where: { $0.value < 32 || (127...159).contains($0.value) }),
-      relativePath.hasPrefix(source + "/"), relativePath.components(separatedBy: "/").allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && $0.utf8.count <= 255 }),
+      (relativePath.hasPrefix("Files/") || relativePath.hasPrefix("Photos/") || relativePath.hasPrefix(source + "/")), relativePath.components(separatedBy: "/").allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." && $0.utf8.count <= 255 }),
       ["prepared", "uploaded", "moving", "moved", "conflict", "completed"].contains(phase),
       issue == nil || (issue!.utf8.count <= 128 && !issue!.utf8.contains(0)),
       sourceIdentity == nil || (!sourceIdentity!.isEmpty && sourceIdentity!.utf8.count <= 255 && !sourceIdentity!.utf8.contains(0)),

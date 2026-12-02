@@ -183,7 +183,7 @@
     "storageTitle": "Connect WebDAV storage",
     "storageDescription": "Enter your storage address and credentials to verify the connection.",
     "endpoint": "WebDAV HTTPS address",
-    "targetPath": "Target folder",
+    "targetPath": "Server backup folder (optional)",
     "username": "Username",
     "password": "Password",
     "testConnection": "Test connection",
@@ -201,7 +201,7 @@
     "testError": "WebDAV connection could not be verified.",
     "webdavHints": {
       "endpoint": "Enter the full HTTPS address including the port (if any) and the server's WebDAV root. Example: https://server.example:8083/webdav/",
-      "targetPath": "Optional subfolder under that WebDAV root. Leave empty to use the root directly (such as router/modem shares); if a subfolder is missing, Kloda creates it. Example: Kloda → https://server.example:8083/webdav/Kloda/",
+      "targetPath": "Remote WebDAV subfolder where backups will be stored. Leave empty to write directly to the root URL above (e.g. router/modem shares); if a subfolder is missing, Kloda creates it. Example: Kloda → https://server.example:8083/webdav/Kloda/",
       "security": "Only HTTPS with a certificate trusted by the operating system and Basic sign-in is supported. The test writes, reads back and deletes its own temporary data only."
     },
     "webdavDiagnostic": {
@@ -648,6 +648,9 @@
       "scope": "SFTP on your local network. Enter a numeric LAN IP, port and existing absolute destination folder.",
       "enableHint": "Save and enable explicitly selects this destination for backups of your selected Files and Photos. Saving is not proof of a successful connection or backup.",
       "saveEnable": "Save and enable SFTP backups",
+      "fetchFingerprint": "Fetch fingerprint from server",
+      "fetchingFingerprint": "Fetching fingerprint...",
+      "fingerprintFetched": "Fingerprint fetched from server. Verify you are connecting to the right server before saving.",
       "run": "Back up to SFTP now",
       "pause": "Pause this SFTP run",
       "reviewTitle": "Pending SFTP publications",

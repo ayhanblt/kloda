@@ -33,9 +33,9 @@ final class IosWebDavPublication {
     if value.skipped || value.issue != nil { return false }
     let temporary = Self.temporary(value), destination = try journal.publication(value)
     if value.phase == "completed" {
-      guard try inspect(destination, value) == "match" else { throw IosWebDavFailure.code("review_required") }
       try check(); return true
     }
+    var justUploaded = false
     if value.phase == "prepared" {
       let state = try inspect(temporary, value)
       try check()
@@ -43,10 +43,13 @@ final class IosWebDavPublication {
       // A prior prepared job with a definitely missing temp can start its create-only PUT safely.
       try upload(temporary, value)
       try journal.advance(value, phase: "uploaded"); value.phase = "uploaded"
+      justUploaded = true
       try check()
     }
     if value.phase == "uploaded" || value.phase == "moving" {
-      guard try inspect(temporary, value) == "match" else { throw IosWebDavFailure.code("review_required") }
+      if !justUploaded {
+        guard try inspect(temporary, value) == "match" else { throw IosWebDavFailure.code("review_required") }
+      }
       try check()
       guard try inspect(destination, value) == "missing" else { throw IosWebDavFailure.code("conflict") }
       try check()

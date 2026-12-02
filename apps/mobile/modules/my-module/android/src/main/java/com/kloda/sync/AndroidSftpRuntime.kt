@@ -12,7 +12,7 @@ internal object AndroidSftpRuntime {
   fun queue(context: Context): AndroidSftpQueue = synchronized(lock) {
     if (!supported()) throw FilesFailure("integration_unavailable")
     sender ?: create(context.applicationContext) { run ->
-      if (run.automatic) lease?.let { it.run == run.id && it.valid() } == true else visible
+      if (run.automatic) lease?.let { it.run == run.id && it.valid() } == true else (visible || AndroidFilesService.hasHolder("sftp"))
     }.also { sender = it }
   }
   fun supported(): Boolean = BuildConfig.KLODA_SFTP_NATIVE && android.os.Build.VERSION.SDK_INT >= 33
@@ -33,17 +33,18 @@ internal object AndroidSftpRuntime {
   fun interactive(token: Any) = ui === token && visible
   fun attach(token: Any, active: Boolean) = synchronized(lock) {
     visible = false
-    runCatching { sender?.foregroundLost() }
+    if (!AndroidFilesService.hasHolder("sftp")) runCatching { sender?.foregroundLost() }
     ui = token; visible = active
   }
   fun foreground(token: Any, active: Boolean) {
     val stop = synchronized(lock) { if (ui !== token) false else { visible = active; !active } }
-    if (stop) runCatching { sender?.foregroundLost() }
+    if (stop && !AndroidFilesService.hasHolder("sftp")) runCatching { sender?.foregroundLost() }
   }
   fun detach(token: Any) {
     val stop = synchronized(lock) { if (ui !== token) false else { ui = null; visible = false; true } }
-    if (stop) runCatching { sender?.foregroundLost() }
+    if (stop && !AndroidFilesService.hasHolder("sftp")) runCatching { sender?.foregroundLost() }
   }
+  fun onServiceInterrupted() { runCatching { sender?.foregroundLost() } }
   fun hasAutomatic(run: String) = lease?.let { it.run == run && it.valid() } == true
   fun beginAutomatic(token: Any, run: String, valid: () -> Boolean): Boolean = synchronized(lock) {
     if (lease != null) false else { lease = Lease(token, run, valid); true }

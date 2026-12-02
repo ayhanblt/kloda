@@ -114,3 +114,52 @@ pub extern "system" fn Java_com_kloda_sync_SftpNativeEngine_readBound<'a>(
 ) -> jint {
     run(env, json, file, socket, callback, false)
 }
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kloda_sync_SftpNativeEngine_probeFingerprint<'a>(
+    mut env: JNIEnv<'a>,
+    _: JClass<'a>,
+    address: JString<'a>,
+    port: jint,
+    socket: jint,
+) -> jni::sys::jstring {
+    let reply = (|| -> String {
+        let addr: String = match env.get_string(&address) {
+            Ok(value) => value.into(),
+            Err(_) => {
+                let _ = env.exception_clear();
+                if socket >= 0 {
+                    drop(unsafe { File::from_raw_fd(socket) });
+                }
+                return "ERR:1".to_string();
+            }
+        };
+        let Ok(port) = u16::try_from(port) else {
+            if socket >= 0 {
+                drop(unsafe { File::from_raw_fd(socket) });
+            }
+            return "ERR:1".to_string();
+        };
+        let mut buf = [0u8; 128];
+        let mut len = 0usize;
+        let code = unsafe {
+            crate::bridge::kloda_sftp_probe_fingerprint(
+                addr.as_ptr(),
+                addr.len(),
+                port,
+                socket,
+                buf.as_mut_ptr(),
+                buf.len(),
+                &mut len,
+            )
+        };
+        if code != 0 {
+            return format!("ERR:{code}");
+        }
+        std::str::from_utf8(&buf[..len])
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|_| "ERR:6".to_string())
+    })();
+    env.new_string(reply)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}

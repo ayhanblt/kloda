@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { destinationProviders } from '@kloda/sync-core';
+import { hiddenDestinationProviders, v1DestinationProviders } from '@kloda/sync-core';
 
 import { ConnectionsPage } from './ConnectionsPage';
 import { i18n } from '../../shared/i18n';
@@ -8,11 +8,12 @@ import { i18n } from '../../shared/i18n';
 const emptyDraft = { intervalHours: 12, localTime: '12:00', sources: [], storage: null, storageTested: false };
 afterEach(() => { cleanup(); window.kloda = undefined; });
 
-it('lists all approved providers without claiming that planned adapters work', async () => {
+it('lists all V1 providers without claiming that unimplemented adapters work and hides post-V1 providers', async () => {
   const onNavigate = vi.fn();
   render(<ConnectionsPage location={{ page: 'connection-add' }} onNavigate={onNavigate} />);
-  for (const provider of destinationProviders) expect(screen.getByRole('button', { name: i18n.t(`ui.providers.${provider.id}`) })).toBeInTheDocument();
-  expect(screen.getAllByText(i18n.t('ui.notImplemented'))).toHaveLength(15);
+  for (const provider of v1DestinationProviders) expect(screen.getByRole('button', { name: i18n.t(`ui.providers.${provider.id}`) })).toBeInTheDocument();
+  for (const hiddenId of hiddenDestinationProviders) expect(screen.queryByRole('button', { name: i18n.t(`ui.providers.${hiddenId}`) })).not.toBeInTheDocument();
+  expect(screen.getAllByText(i18n.t('ui.notImplemented'))).toHaveLength(v1DestinationProviders.length - 1);
   fireEvent.click(screen.getByRole('button', { name: i18n.t('ui.providers.sftp') }));
   expect(onNavigate).toHaveBeenCalledWith({ page: 'connection-add', provider: 'sftp' });
   await screen.findByText(i18n.t('ui.clouds'));

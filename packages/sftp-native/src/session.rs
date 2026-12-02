@@ -32,6 +32,25 @@ impl client::Handler for Pin {
         Ok(valid)
     }
 }
+struct Probe {
+    seen: Arc<AtomicBool>,
+    found: Arc<std::sync::Mutex<Option<String>>>,
+}
+impl client::Handler for Probe {
+    type Error = russh::Error;
+    async fn check_server_key(
+        &mut self,
+        key: &PublicKeyOrCertificate,
+    ) -> std::result::Result<bool, Self::Error> {
+        self.seen.store(true, Ordering::SeqCst);
+        if let PublicKeyOrCertificate::PublicKey { key, .. } = key
+            && let Ok(mut slot) = self.found.lock()
+        {
+            *slot = Some(key.fingerprint(HashAlg::Sha256).to_string());
+        }
+        Ok(false)
+    }
+}
 pub struct Session {
     pub sftp: RawSftpSession,
     ssh: client::Handle<Pin>,
@@ -147,6 +166,40 @@ impl Session {
             return Err(Error::Root);
         }
         Ok(())
+    }
+    pub async fn probe_fingerprint(
+        stream: tokio::net::TcpStream,
+        expected: std::net::SocketAddr,
+        timeout_ms: u32,
+    ) -> Result<String> {
+        if stream.peer_addr().map_err(|_| Error::Transport)? != expected {
+            return Err(Error::Admission);
+        }
+        let seen = Arc::new(AtomicBool::new(false));
+        let found = Arc::new(std::sync::Mutex::new(None));
+        let timeout = Duration::from_millis(timeout_ms.into());
+        let mut config = client::Config::default();
+        config.preferred.key = Cow::Owned(vec![Algorithm::Ed25519]);
+        config.inactivity_timeout = Some(timeout);
+        let connect = client::connect_stream(
+            Arc::new(config),
+            stream,
+            Probe {
+                seen: seen.clone(),
+                found: found.clone(),
+            },
+        );
+        let _ = tokio::time::timeout(timeout, connect)
+            .await
+            .map_err(|_| Error::Transport)?;
+        if let Some(fingerprint) = found.lock().ok().and_then(|mut guard| guard.take()) {
+            return Ok(fingerprint);
+        }
+        Err(if seen.load(Ordering::SeqCst) {
+            Error::HostKey
+        } else {
+            Error::Transport
+        })
     }
     pub async fn close(self) -> Result<()> {
         self.sftp.close_session().map_err(|_| Error::Transport)?;

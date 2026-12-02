@@ -263,3 +263,27 @@ it('saved probe does not opt in; only explicit enable publishes saved credential
   await enableSavedWebDavBackup(() => true);
   expect(backupDestinations.enable).toHaveBeenCalledWith(storage);
 });
+
+it('retries PUT without If-None-Match only after GET confirms 404 when server returns 412 (e.g. router WebDAV)', async () => {
+  network.mockImplementation(async (url, init) => {
+    const hdrs = (init?.headers ?? {}) as Record<string, string>;
+    if (init?.method === 'PUT' && hdrs['If-None-Match'] === '*') return response(412);
+    if (init?.method === 'GET' && String(url).endsWith('/upload')) return response(404);
+    return response(init?.method === 'PROPFIND' ? 207 : init?.method === 'GET' ? 200 : init?.method === 'DELETE' ? 204 : 201);
+  });
+  await testWebDavWriteAccess(storage);
+  expect(network.mock.calls.map(([, init]) => init?.method)).toEqual(['PROPFIND', 'MKCOL', 'PUT', 'GET', 'PUT', 'MOVE', 'GET', 'DELETE', 'DELETE']);
+  expect((network.mock.calls[4][1]?.headers as Record<string, string>)['If-None-Match']).toBeUndefined();
+});
+
+it('fails closed on PUT 412 when GET reveals an existing file instead of retrying without If-None-Match', async () => {
+  network.mockImplementation(async (url, init) => {
+    if (init?.method === 'PUT') return response(412);
+    if (init?.method === 'GET' && String(url).endsWith('/upload')) return response(200);
+    return response(init?.method === 'PROPFIND' ? 207 : 201);
+  });
+  const err = await testWebDavWriteAccess(storage).catch((e: unknown) => e);
+  expect(err).toEqual(new Error('webdav_probe_incomplete'));
+  expect(webDavDiagnostic(err)).toEqual({ stage: 'put', kind: 'http', status: 200 });
+  expect(network.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1);
+});

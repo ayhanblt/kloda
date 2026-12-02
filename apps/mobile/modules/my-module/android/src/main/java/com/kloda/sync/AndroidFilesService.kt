@@ -111,11 +111,16 @@ class AndroidFilesService : Service() {
   private fun interrupt() = synchronized(gate) {
     retiring = true
     releaseLocks()
+    holders.clear()
     if (current?.service === this) {
       current?.stopped = true
       current = null
       // Never join JNI or journal work on the Android main thread.
       AndroidPairingRuntime.files?.requestPause()
+      AndroidWebDavRuntime.onServiceInterrupted()
+      AndroidSmbRuntime.onServiceInterrupted()
+      AndroidSftpRuntime.onServiceInterrupted()
+      AndroidFtpsRuntime.onServiceInterrupted()
     }
   }
 
@@ -123,6 +128,7 @@ class AndroidFilesService : Service() {
     private const val CHANNEL = "kloda-backup"
     private const val NOTIFICATION = 2701
     private val gate = Any()
+    private val holders = mutableSetOf<String>()
     private class Request {
       val ready = CountDownLatch(1)
       @Volatile var service: AndroidFilesService? = null
@@ -131,25 +137,33 @@ class AndroidFilesService : Service() {
     @Volatile private var current: Request? = null
 
     internal fun running(): Boolean = current?.let { !it.stopped && it.service != null } == true
+    internal fun hasHolder(holder: String): Boolean = synchronized(gate) { holder in holders && current?.stopped != true }
 
-    internal fun acquire(context: Context) {
-      val request = synchronized(gate) {
-        if (running()) return
-        Request().also { current = it }
+    internal fun acquire(context: Context, holder: String = "pc") {
+      val (request, start) = synchronized(gate) {
+        holders.add(holder)
+        val existing = current
+        if (existing != null && !existing.stopped) existing to false
+        else Request().also { current = it } to true
       }
+      if (request.service != null && !request.stopped) return
       try {
-        val intent = Intent(context, AndroidFilesService::class.java)
-        if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+        if (start) {
+          val intent = Intent(context, AndroidFilesService::class.java)
+          if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+        }
         if (!request.ready.await(4, TimeUnit.SECONDS) || request.stopped || request.service == null)
           throw FilesFailure("background_unavailable")
       } catch (_: Exception) {
-        stop()
+        release(holder)
         throw FilesFailure("background_unavailable")
       }
     }
 
-    internal fun stop() {
+    internal fun release(holder: String = "pc") {
       val service = synchronized(gate) {
+        holders.remove(holder)
+        if (holders.isNotEmpty()) return
         current?.let {
           it.stopped = true; current = null; it.ready.countDown()
           it.service?.also { service -> service.retiring = true }
@@ -157,5 +171,7 @@ class AndroidFilesService : Service() {
       }
       service?.stopSelf()
     }
+
+    internal fun stop() = release("pc")
   }
 }

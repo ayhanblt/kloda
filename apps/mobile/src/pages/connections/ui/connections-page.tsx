@@ -1,11 +1,12 @@
 import { destinationProviders, type DestinationProviderId } from '@kloda/sync-core';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Cloud, FolderPlus, HardDrive, Monitor, Plus } from 'lucide-react-native';
+import { ChevronRight, FolderPlus, Monitor, Plus } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
 import type { NavigateMobile } from '../../../shared/model/mobile-navigation';
 import type { MobileStorageForm } from '../../../shared/api/webdav';
 import { IconTile, ListRow, RichCard, SectionLabel } from '../../../shared/ui/rich';
+import { ProviderIcon } from '../../../shared/ui/provider-icon';
 import { MobileSurface } from '../../../widgets/mobile-surface/ui';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
 import { useSmbBackup } from '../../../features/backup-setup/model/use-smb-backup';
@@ -42,7 +43,7 @@ export function ConnectionsPage({ adding, navigate, onBack, openProvider, openBa
       <CloudDestinationList cloud={cloud} navigate={navigate} openBackups={openBackups} saved={saved} />
       {smb?.configured && <RichCard className="gap-3 p-4">
         <View className="flex-row items-center gap-3">
-          <IconTile tone={smb.enabled ? 'brand' : 'neutral'}><HardDrive size={20} color={smb.enabled ? colors['brand-text'] : colors['text-secondary']} /></IconTile>
+          <IconTile tone={smb.enabled ? 'brand' : 'neutral'}><ProviderIcon provider="smb" size={20} color={smb.enabled ? colors['brand-text'] : colors['text-secondary']} /></IconTile>
           <View className="min-w-0 flex-1 gap-0.5">
             <Text className="text-base font-inter-semibold text-primary-text">{t('ui.providers.smb')}</Text>
             <View className="flex-row items-center gap-1.5">
@@ -57,7 +58,7 @@ export function ConnectionsPage({ adding, navigate, onBack, openProvider, openBa
       </RichCard>}
       {sftp?.configured && <RichCard className="gap-3 p-4">
         <View className="flex-row items-center gap-3">
-          <IconTile tone={sftp.enabled ? 'brand' : 'neutral'}><HardDrive size={20} color={sftp.enabled ? colors['brand-text'] : colors['text-secondary']} /></IconTile>
+          <IconTile tone={sftp.enabled ? 'brand' : 'neutral'}><ProviderIcon provider="sftp" size={20} color={sftp.enabled ? colors['brand-text'] : colors['text-secondary']} /></IconTile>
           <View className="min-w-0 flex-1 gap-0.5">
             <Text className="text-base font-inter-semibold text-primary-text">{t('ui.providers.sftp')}</Text>
             <View className="flex-row items-center gap-1.5">
@@ -73,7 +74,7 @@ export function ConnectionsPage({ adding, navigate, onBack, openProvider, openBa
       </RichCard>}
       {ftps?.configured && <RichCard className="gap-3 p-4">
         <View className="flex-row items-center gap-3">
-          <IconTile tone={ftps.enabled ? 'brand' : 'neutral'}><HardDrive size={20} color={ftps.enabled ? colors['brand-text'] : colors['text-secondary']} /></IconTile>
+          <IconTile tone={ftps.enabled ? 'brand' : 'neutral'}><ProviderIcon provider="ftp" size={20} color={ftps.enabled ? colors['brand-text'] : colors['text-secondary']} /></IconTile>
           <View className="min-w-0 flex-1 gap-0.5">
             <Text className="text-base font-inter-semibold text-primary-text">{t('ui.providers.ftp')}</Text>
             <View className="flex-row items-center gap-1.5">
@@ -89,7 +90,7 @@ export function ConnectionsPage({ adding, navigate, onBack, openProvider, openBa
       </RichCard>}
       {[amazon,compatible].filter(value => value?.configured).map(value => value && <RichCard key={value.provider} className="gap-3 p-4">
         <View className="flex-row items-center gap-3">
-          <IconTile><HardDrive size={20} color={colors['text-secondary']} /></IconTile>
+          <IconTile><ProviderIcon provider={value.provider} size={20} color={colors['text-secondary']} kind="cloud" /></IconTile>
           <View className="min-w-0 flex-1 gap-0.5">
             <Text className="text-base font-inter-semibold text-primary-text">{t(`ui.providers.${value.provider}`)}</Text>
             <Text className="font-sans text-sm text-secondary-text">{t('destinations.s3.saved')}</Text>
@@ -131,7 +132,7 @@ export function ConnectionsPage({ adding, navigate, onBack, openProvider, openBa
               <ListRow
                 key={p.id}
                 divider={index > 0}
-                icon={kind === 'cloud' ? <Cloud size={19} color={colors['text-primary']} /> : <HardDrive size={19} color={colors['text-primary']} />}
+                icon={<ProviderIcon provider={p.id} size={19} color={colors['text-primary']} kind={kind} />}
                 title={t(`ui.providers.${p.id}`)}
                 onPress={() => openProvider(p.id)}
               />

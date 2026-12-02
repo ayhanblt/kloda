@@ -58,10 +58,10 @@ internal class AndroidSmbDownload(private val app: Context, private val journal:
       val result = snapshots.open(staged.id, value.size).use { descriptor ->
         ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { SmbPhotoManifestCodec.decode(it.readBytes()) }
       }
-      SmbPhotoManifestCodec.requireReceipts(result, value.target, journal)
+      SmbPhotoManifestCodec.requireReceipts(result, value.target, journal, value.source)
       if (result.filename != value.relativePath.substringAfterLast('/') || value.asset != result.assetId ||
         value.reference != "${result.assetId}:manifest" || value.revision != result.revision.toString() ||
-        result.resources.any { !it.relativePath.startsWith(value.source + "/") }) throw SmbFailure("manifest_invalid")
+        result.resources.any { !it.relativePath.startsWith("Photos/") && !it.relativePath.startsWith(value.source + "/") }) throw SmbFailure("manifest_invalid")
       check(); return result
     } finally { snapshots.discard(staged) }
   }

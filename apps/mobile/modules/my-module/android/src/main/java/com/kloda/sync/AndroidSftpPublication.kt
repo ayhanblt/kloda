@@ -9,6 +9,7 @@ import org.json.JSONObject
 internal object SftpNativeEngine {
   @JvmStatic external fun readBound(json: String, output: Int, socket: Int, receipt: SftpNativeReceipt): Int
   @JvmStatic external fun publishBound(json: String, snapshot: Int, socket: Int, receipt: SftpNativeReceipt): Int
+  @JvmStatic external fun probeFingerprint(address: String, port: Int, socket: Int): String
 }
 internal interface SftpNativeReceipt { fun onEvent(event: Int, bytes: Long): Int }
 internal object AndroidSftpPublication {

@@ -4,7 +4,8 @@ import android.content.Context
 import android.os.Looper
 
 internal class AndroidSmbFiles(private val app: Context, private val journal: AndroidSmbJournal,
-  private val profiles: AndroidSmbProfiles, private val lan: AndroidSmbLan, private val track: (SmbUpload) -> Unit = {}) {
+  private val profiles: AndroidSmbProfiles, private val lan: AndroidSmbLan, private val track: (SmbUpload) -> Unit = {},
+  private val onItemDone: (Long) -> Unit = {}) {
   fun run(cancelled: () -> Boolean) { execute(null, null, cancelled) }
   fun keepBoth(original: String, request: java.util.UUID, cancelled: () -> Boolean): SmbUpload =
     execute(original, request, cancelled) ?: throw SmbFailure("source_unavailable")
@@ -35,7 +36,7 @@ internal class AndroidSmbFiles(private val app: Context, private val journal: An
         if (review != null && review.reference != file.reference) continue
         check()
         val staged = snapshots.stage(tree, file.reference)
-        val base = "$source/files/${staged.digest.sha256}/${file.relativePath}"
+        val base = "Files/${file.relativePath}"
         val path = if (review == null) base else AndroidSmbCopyRequests.path(base, staged.digest.sha256, staged.id)
         val job = SmbUpload(staged.id, installation, captured.profile.target, captured.context, source, file.reference,
           staged.digest.sha256, path, staged.id + ".snapshot", staged.digest.sha256,
@@ -50,6 +51,7 @@ internal class AndroidSmbFiles(private val app: Context, private val journal: An
             check(); true
           }) { check(); snapshots.checkAccess(tree, file.reference); true }
           track(completed)
+          if (review == null) onItemDone(file.size)
           if (completed.id != job.id || journal.state(job).completed) snapshots.discard(staged)
           if (review != null) return completed
         }

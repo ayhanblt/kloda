@@ -1,5 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import { normalizeLanIp } from '@kloda/sync-core';
+import { parseRunBytes } from './cloud-destinations';
 
 export interface SmbForm { address: string; port: string; share: string; root: string; username: string; domain: string; password: string }
 export const emptySmbForm: SmbForm = { address: '', port: '445', share: '', root: '', username: '', domain: '', password: '' };
@@ -26,7 +27,7 @@ export function validateSmbForm(form: SmbForm): SmbForm {
 }
 const phases = ['running','waiting','paused','finished','needs_attention','exhausted'] as const;
 const countNames = ['operations','completedOperations','files','completedFiles','photos','completedPhotos'] as const;
-export interface SmbRun { id: string; state: typeof phases[number]; automatic: boolean; attempts: number; osAttempts: number; counts: Record<typeof countNames[number], string>; errorCode?: string; retryAt?: string }
+export interface SmbRun { id: string; state: typeof phases[number]; automatic: boolean; attempts: number; osAttempts: number; counts: Record<typeof countNames[number], string>; completedBytes?: string; totalBytes?: string; errorCode?: string; retryAt?: string }
 export interface SmbStatus { supported: boolean; configured: boolean; enabled: boolean; running: boolean; targetId?: string; config?: Omit<SmbForm, 'password'>; run?: SmbRun; errorCode?: string; automaticError?: string }
 function code(value: unknown) { return value === undefined ? undefined : text(value, /^[a-z][a-z0-9_]{0,127}$/); }
 export function smbStatusFromNative(value: unknown): SmbStatus {
@@ -43,14 +44,14 @@ export function smbStatusFromNative(value: unknown): SmbStatus {
   const form = validateSmbForm({ ...config, port: String(config.port), password: 'native-metadata' } as SmbForm);
   result.config = { address:form.address,port:form.port,share:form.share,root:form.root,username:form.username,domain:form.domain };
   if (row.run !== undefined) {
-    const run = object(row.run, ['id','targetId','automatic','state','attempts','osAttempts','counts','errorCode','retryAt']);
+    const run = object(row.run, ['id','targetId','automatic','state','attempts','osAttempts','counts','errorCode','retryAt','completedBytes','totalBytes']);
     if (run.targetId !== result.targetId || typeof run.automatic !== 'boolean' || !phases.includes(run.state as SmbRun['state']) || [run.attempts,run.osAttempts].some(v => typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 5)) return invalid();
     const countsRow = object(run.counts, [...countNames]); const counts = Object.fromEntries(countNames.map(k => [k, decimal(countsRow[k])])) as SmbRun['counts'];
     for (const [total,done] of [['operations','completedOperations'],['files','completedFiles'],['photos','completedPhotos']] as const) if (BigInt(counts[done]) > BigInt(counts[total])) return invalid();
     if (BigInt(counts.files) + BigInt(counts.photos) > BigInt(counts.operations) || (run.state === 'finished' && counts.operations !== counts.completedOperations)) return invalid();
     const retryAt = run.retryAt === undefined ? undefined : decimal(run.retryAt);
     if ((run.state === 'waiting') !== (retryAt !== undefined)) return invalid();
-    result.run = { id: text(run.id,uuid), state: run.state as SmbRun['state'], automatic: run.automatic, attempts: run.attempts as number, osAttempts: run.osAttempts as number, counts, errorCode: code(run.errorCode), retryAt };
+    result.run = { id: text(run.id,uuid), state: run.state as SmbRun['state'], automatic: run.automatic, attempts: run.attempts as number, osAttempts: run.osAttempts as number, counts, ...parseRunBytes(run), errorCode: code(run.errorCode), retryAt };
   }
   if (result.running !== (result.run?.state === 'running')) return invalid(); return result;
 }

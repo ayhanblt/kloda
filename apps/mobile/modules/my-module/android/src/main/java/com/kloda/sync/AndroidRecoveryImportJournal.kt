@@ -63,8 +63,7 @@ internal class AndroidRecoveryImportJournal(private val database: SQLiteDatabase
   private fun rows(sql: String, args: Array<String>): List<WebDavUpload> = database.rawQuery(sql, args).use { cursor -> buildList {
     while (cursor.moveToNext()) {
       val path = cursor.getString(2)
-      // The restore list and photo identities need the old device's source folder (first path part) to be a UUID.
-      val source = path.substringBefore('/')
+      val source = cursor.getString(7)
       if (runCatching { UUID.fromString(source).toString() == source }.getOrDefault(false).not() || cursor.isNull(6)) continue
       add(WebDavUpload(cursor.getString(0), cursor.getString(1), BINDING, source, path, path, BINDING, "", cursor.getString(3), cursor.getLong(4),
         "completed", null, false, cursor.getString(5), cursor.getString(6)))
@@ -72,6 +71,6 @@ internal class AndroidRecoveryImportJournal(private val database: SQLiteDatabase
   } }
   companion object {
     const val BINDING = "imported"
-    private const val COLUMNS = "r.id,r.target,r.path,r.sha256,r.size,r.kind,r.identity"
+    private const val COLUMNS = "r.id,r.target,r.path,r.sha256,r.size,r.kind,r.identity,r.source"
   }
 }
