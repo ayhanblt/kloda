@@ -225,7 +225,10 @@
       "backup_permission_denied": "Access to the backup folder was denied. Check local permissions or reselect the folder.",
       "backup_path_rejected": "The selected backup folder was rejected. Choose another folder.",
       "backup_scope_changed": "The approved folder changed. Reselect it and explicitly approve again; do not reset pairing or delete files.",
-      "revoked": "Local pairing trust was revoked. Late replies cannot restore it."
+      "revoked": "Local pairing trust was revoked. Late replies cannot restore it.",
+      "cellular_disabled": "Mobile data backups are disabled. Connect to Wi-Fi or allow cellular backup in Settings.",
+      "remote_unavailable": "The paired computer could not be reached over local Wi-Fi or remote connection.",
+      "turn_quota_exceeded": "Monthly remote relay limit reached. Falling back to direct Wi-Fi/P2P connections."
     }
   },
   "background": {
@@ -352,7 +355,10 @@
     "advancedNavigation": "Sources & schedule",
     "advancedDescription": "Advanced WebDAV sends selected files from this computer to a separate destination. Its setup and results are independent of incoming phone backups.",
     "backupsTitle": "Backups and trash",
-    "backupsDescription": "Manage backup versions; restore within 30 days."
+    "backupsDescription": "Manage backup versions; restore within 30 days.",
+    "remoteReady": "Remote connection ready (outside local Wi-Fi)",
+    "remoteActive": "Remote transfer active ({{count}})",
+    "remoteOffline": "Remote connection inactive"
   },
   "backups": {
     "navigation": "Backups",

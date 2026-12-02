@@ -30,9 +30,15 @@ final class KlodaPairingSession {
     #if !targetEnvironment(simulator)
     let data = Data(name.utf8)
     guard !data.isEmpty, data.count <= 256 else { return }
-    _ = try? data.withUnsafeBytes { bytes in
-      try IosPairingNativeCall.consume(kloda_ios_set_device_name(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count))
+    data.withUnsafeBytes { bytes in
+      _ = try? IosPairingNativeCall.consume(kloda_ios_set_device_name(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count))
     }
+    #endif
+  }
+
+  func setCellularAllowed(_ allowed: Bool) {
+    #if !targetEnvironment(simulator)
+    _ = try? IosPairingNativeCall.consume(kloda_ios_set_cellular_allowed(allowed ? 1 : 0))
     #endif
   }
 
@@ -228,6 +234,7 @@ final class KlodaPairingSession {
     let currentName = deviceName
     lock.unlock()
     pushDeviceName(currentName)
+    setCellularAllowed(UserDefaults.standard.bool(forKey: "kloda.sync.allowCellularBackup"))
     #if targetEnvironment(simulator)
     // The simulator cannot establish Secure Enclave custody; do not even create authority directories.
     throw IosPairingFailure.native("native_unsupported")

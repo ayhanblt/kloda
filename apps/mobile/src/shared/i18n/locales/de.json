@@ -29,8 +29,8 @@
       "emptyLimited": "Keine passenden Einträge unter den zurückgegebenen Aufträgen. Ältere Einträge können existieren.",
       "limited": "Nur {{shown}} zurückgegebene von {{count}} Aufträgen wurden geprüft; das ist nicht das vollständige Journal."
     },
-    "pause": "Synchronisierung pausieren",
-    "syncNow": "Jetzt synchronisieren",
+    "pause": "Pausieren",
+    "syncNow": "Jetzt sichern",
     "backups": {
       "title": "Deine abgeschlossenen PC-Backups",
       "description": "Es werden nur abgeschlossene Sicherungen dieses Telefons auf dem aktuell gekoppelten PC angezeigt. Dateien werden an einem neuen gewählten Ort auf dem Telefon gespeichert; vorhandene Dateien und Photos-Originale werden nicht ersetzt oder gelöscht.",
@@ -141,13 +141,16 @@
       "recovery_lock_required": "Richte zuerst eine Displaysperre (PIN, Muster, Passwort oder Fingerabdruck) ein, um den Wiederherstellungscode anzuzeigen.",
       "recovery_auth_failed": "Die Telefonsperre konnte nicht bestätigt werden. Versuch es noch einmal.",
       "recovery_mismatch": "Die eingegebenen Gruppen passen nicht zum Code. Zeig den Code erneut an und prüfe ihn.",
-      "recovery_code_invalid": "Dieser Wiederherstellungscode ist ungültig. Vielleicht ein Tippfehler; prüfe alle Gruppen."
+      "recovery_code_invalid": "Dieser Wiederherstellungscode ist ungültig. Vielleicht ein Tippfehler; prüfe alle Gruppen.",
+      "cellular_disabled": "Sicherungen über Mobilfunk sind deaktiviert. Verbinden Sie sich mit einem WLAN oder erlauben Sie mobile Daten in den Einstellungen.",
+      "remote_unavailable": "Der gekoppelte Computer ist weder lokal noch per Fernzugriff erreichbar.",
+      "turn_quota_exceeded": "Monatliches Relay-Kontingent erreicht. Nur direkte WLAN-/P2P-Verbindungen verfügbar."
     },
     "rebackup": "Diese Version erneut sichern",
     "rebackupConfirm": "Diese unveränderte Quellversion ausdrücklich erneut an den gekoppelten Computer senden? Der Computer muss den Dateizugriff erlauben.",
     "notificationsDisabled": "Benachrichtigungen sind deaktiviert. Übertragungs- und Fehlermeldungen werden möglicherweise nicht angezeigt; prüfe den Sicherungsstatus auf diesem Bildschirm.",
     "automaticPaused": "Die automatische Sicherung ist pausiert. Sie bleibt pausiert, bis du sie ausdrücklich fortsetzt.",
-    "continueAutomatic": "Automatische Sicherung fortsetzen",
+    "continueAutomatic": "Fortsetzen",
     "pauseExplanation": "Pausieren stoppt die laufende Übertragung und die automatische Sicherung. Jetzt synchronisieren startet nur einen Durchlauf und aktiviert die automatische Sicherung nicht.",
     "retryWaiting": "Warten auf erneuten Versuch",
     "runAttempt": "Zugriffsversuch {{attempt}} / 5",
@@ -160,7 +163,12 @@
       "needs_attention": "Scan beendet; einige Einträge benötigen Aufmerksamkeit. Keine vollständige Sicherung.",
       "failed": "Arbeit gestoppt. Fehler prüfen; unvollständige Sicherungen bleiben erhalten."
     },
-    "unknownBytes": "—"
+    "unknownBytes": "—",
+    "transport": {
+      "lan": "Lokales WLAN (LAN)",
+      "remote_p2p": "Fernzugriff direkt (P2P)",
+      "remote_relay": "Fernzugriff (Relay)"
+    }
   },
   "onboarding": {
     "live": "Live — bei der ersten Gelegenheit",
@@ -343,7 +351,10 @@
       "connection_closed": "Verbindung getrennt. Prüfe, ob Kloda am Computer geöffnet ist, und versuche es erneut.",
       "outcome_unknown": "Kopplungsstatus unklar. Aktualisieren und erneut versuchen.",
       "cancelled": "Vorgang abgebrochen.",
-      "revoked": "Diese Kopplung wurde entfernt. Zum erneuten Verbinden QR scannen."
+      "revoked": "Diese Kopplung wurde entfernt. Zum erneuten Verbinden QR scannen.",
+      "cellular_disabled": "Sicherungen über Mobilfunk sind deaktiviert. Verbinden Sie sich mit einem WLAN oder erlauben Sie mobile Daten in den Einstellungen.",
+      "remote_unavailable": "Der gekoppelte Computer ist weder lokal noch per Fernzugriff erreichbar.",
+      "turn_quota_exceeded": "Monatliches Relay-Kontingent erreicht. Nur direkte WLAN-/P2P-Verbindungen verfügbar."
     }
   },
   "computer": {
@@ -485,7 +496,7 @@
       "rerunSetup": "Einrichtung erneut starten",
       "background": "Hintergrundbetrieb",
       "cellular": "Mobilfunk-Sicherung",
-      "cellularDesc": "Diese Version bietet keine Sicherung über Mobilfunk.",
+      "cellularDesc": "Ohne WLAN über Mobilfunk sichern.",
       "privacy": "Datenschutz",
       "photoAccess": "Fotozugriff",
       "photoAccessDesc": "Auswahl der Fotoquellen unter Quellen verwalten.",
@@ -493,7 +504,11 @@
       "notificationsDesc": "Sicherungsbenachrichtigungen werden im bestehenden Übertragungsablauf angefragt; Aktivität öffnen.",
       "about": "Info",
       "configVersion": "Konfigurationsversion",
-      "versionUnknown": "Unbekannt"
+      "versionUnknown": "Unbekannt",
+      "cellularWarningTitle": "Mobile Daten erlauben?",
+      "cellularWarningBody": "Foto- und Dateisicherungen können bei PC-Fernzugriff, WebDAV und Cloud-Zielen viel mobiles Datenvolumen verbrauchen.",
+      "cellularWarningConfirm": "Erlauben",
+      "cellularWarningCancel": "Abbrechen"
     },
     "tray": {},
     "dialogs": {},

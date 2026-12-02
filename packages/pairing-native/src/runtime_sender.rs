@@ -2,6 +2,11 @@ use super::*;
 use crate::file_protocol::OperationState;
 use crate::file_sender_command::{Command, Reply, Task};
 use crate::store_rows::{Record, RecordRole, RecordState};
+use std::time::Instant;
+
+const LAN_PROBE_TIMEOUT: Duration = Duration::from_millis(2500);
+const LAN_RETURN_PROBE: Duration = Duration::from_millis(300);
+const LAN_RETURN_INTERVAL: Duration = Duration::from_secs(30);
 
 impl Actor {
     pub(super) fn transfer(
@@ -17,22 +22,23 @@ impl Actor {
         }
         result
     }
-    fn connect_file_channel(
+    fn try_connect_lan(
         &self,
         record: &Record,
         hint: &crate::qr::LanHint,
         check_foreground: &impl Fn() -> Result<()>,
-    ) -> Result<(crate::route::Route, crate::file_sender::Channel)> {
+        timeout: Duration,
+    ) -> Result<(Option<crate::route::Route>, crate::file_sender::Channel)> {
         #[cfg(target_os = "android")]
         let route = crate::route::for_peer(hint, &self.context.platform)?;
         #[cfg(not(target_os = "android"))]
         let route = crate::route::for_peer(hint)?;
         route.check(hint.ip)?;
         check_foreground()?;
-        let socket = route.connect(hint, Duration::from_millis(250))?;
+        let socket = route.connect(hint, timeout)?;
         let channel = self.file_transport.runtime().block_on(async {
             tokio::time::timeout(
-                Duration::from_secs(10),
+                Duration::from_secs(5),
                 crate::file_sender::Channel::connect(
                     socket,
                     self.installation.certified_key.clone(),
@@ -46,29 +52,109 @@ impl Actor {
             .await
             .map_err(|_| PairingError::ConnectionClosed)?
         })?;
-        Ok((route, channel))
+        Ok((Some(route), channel))
+    }
+    fn connect_file_channel(
+        &mut self,
+        record: &Record,
+        hint: &crate::qr::LanHint,
+        check_foreground: &impl Fn() -> Result<()>,
+    ) -> Result<(Option<crate::route::Route>, crate::file_sender::Channel)> {
+        match self.try_connect_lan(record, hint, check_foreground, LAN_PROBE_TIMEOUT) {
+            Ok(connected) => return Ok(connected),
+            Err(
+                error @ (PairingError::Cancelled
+                | PairingError::CandidateStale
+                | PairingError::TlsRejected),
+            ) => return Err(error),
+            Err(_) => {}
+        }
+        check_foreground()?;
+        let context = &self.context;
+        let net = crate::route::network_class(context);
+        crate::remote_phone::check_remote_policy(net)?;
+        if self.remote_phone.is_none() {
+            self.remote_phone = Some(crate::remote_phone::RemotePhone::new()?);
+        }
+        let remote = self
+            .remote_phone
+            .as_ref()
+            .ok_or(PairingError::RemoteUnavailable)?;
+        let channel = remote.connect(
+            record,
+            self.installation.identity.spki(),
+            &self.installation.identity.signing_key(),
+            &self.installation.certified_key,
+            || {
+                check_foreground()?;
+                crate::remote_phone::check_remote_policy(crate::route::network_class(context))
+            },
+        )?;
+        self.last_lan_probe = Some(Instant::now());
+        Ok((None, channel))
+    }
+    fn check_channel_route(
+        &self,
+        route: Option<&crate::route::Route>,
+        hint: &crate::qr::LanHint,
+    ) -> Result<()> {
+        match route {
+            Some(route) => route.check(hint.ip),
+            None => crate::remote_phone::check_remote_policy(crate::route::network_class(&self.context)),
+        }
     }
     fn transfer_once(
         &mut self,
         channel: &mut crate::file_sender::Channel,
-        route: &crate::route::Route,
+        route: Option<&crate::route::Route>,
         hint: &crate::qr::LanHint,
         task: Task,
         check_foreground: &impl Fn() -> Result<()>,
     ) -> Result<Reply> {
-        route.check(hint.ip)?;
+        self.check_channel_route(route, hint)?;
         self.guard()?;
+        let context = &self.context;
+        let check_route = || {
+            check_foreground()?;
+            match route {
+                Some(r) => r.check(hint.ip),
+                None => {
+                    crate::remote_phone::check_remote_policy(crate::route::network_class(context))
+                }
+            }
+        };
+        let timeout = if route.is_some() {
+            Duration::from_secs(30)
+        } else {
+            Duration::from_secs(45)
+        };
         self.file_transport.runtime().block_on(async {
-            tokio::time::timeout(
-                Duration::from_secs(30),
-                channel.transfer(task, || {
-                    check_foreground()?;
-                    route.check(hint.ip)
-                }),
-            )
-            .await
-            .map_err(|_| PairingError::OutcomeUnknown)?
+            tokio::time::timeout(timeout, channel.transfer(task, check_route))
+                .await
+                .map_err(|_| PairingError::OutcomeUnknown)?
         })
+    }
+    fn maybe_return_to_lan(
+        &mut self,
+        record: &Record,
+        hint: &crate::qr::LanHint,
+        check_foreground: &impl Fn() -> Result<()>,
+    ) {
+        let is_remote = self
+            .file_sender
+            .as_ref()
+            .is_some_and(|(_, ch)| ch.is_remote());
+        if !is_remote
+            || self
+                .last_lan_probe
+                .is_some_and(|t| t.elapsed() < LAN_RETURN_INTERVAL)
+        {
+            return;
+        }
+        self.last_lan_probe = Some(Instant::now());
+        if let Ok(lan) = self.try_connect_lan(record, hint, check_foreground, LAN_RETURN_PROBE) {
+            self.file_sender = Some(lan);
+        }
     }
     fn transfer_checked(
         &mut self,
@@ -105,6 +191,7 @@ impl Actor {
         {
             self.file_sender = None;
         }
+        self.maybe_return_to_lan(&record, hint, &check_foreground);
         let reused = self.file_sender.is_some();
         let (mut route, mut channel) = match self.file_sender.take() {
             Some(sender) => sender,
@@ -124,7 +211,13 @@ impl Actor {
         } else {
             None
         };
-        let reply = match self.transfer_once(&mut channel, &route, hint, task, &check_foreground) {
+        let reply = match self.transfer_once(
+            &mut channel,
+            route.as_ref(),
+            hint,
+            task,
+            &check_foreground,
+        ) {
             Ok(reply) => reply,
             Err(PairingError::ConnectionClosed | PairingError::OutcomeUnknown)
                 if retry_task.is_some() =>
@@ -140,7 +233,7 @@ impl Actor {
                 if let Command::Chunk { id, offset, length } = &retry_task.command {
                     let status_reply = self.transfer_once(
                         &mut channel,
-                        &route,
+                        route.as_ref(),
                         hint,
                         Task {
                             command: Command::Status { id: id.clone() },
@@ -157,7 +250,7 @@ impl Actor {
                     } else {
                         self.transfer_once(
                             &mut channel,
-                            &route,
+                            route.as_ref(),
                             hint,
                             retry_task,
                             &check_foreground,
@@ -166,7 +259,7 @@ impl Actor {
                 } else {
                     self.transfer_once(
                         &mut channel,
-                        &route,
+                        route.as_ref(),
                         hint,
                         retry_task,
                         &check_foreground,
@@ -188,7 +281,7 @@ impl Actor {
             return Err(PairingError::ContinuityLost);
         }
         check_foreground()?;
-        route.check(hint.ip)?;
+        self.check_channel_route(route.as_ref(), hint)?;
         self.file_sender = Some((route, channel));
         Ok(reply)
     }

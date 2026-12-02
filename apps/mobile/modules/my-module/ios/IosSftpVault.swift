@@ -43,6 +43,10 @@ enum IosSftpVault {
     guard status == errSecSuccess else { throw failure(status) }
     guard try read() == profile else { throw IosSftpFailure(code: "storage_failure") }
   }
+  static func delete() throws {
+    let status = SecItemDelete(try query() as CFDictionary)
+    guard status == errSecSuccess || status == errSecItemNotFound else { throw failure(status) }
+  }
   private static func failure(_ status: OSStatus) -> IosSftpFailure {
     IosSftpFailure(code: status == errSecInteractionNotAllowed || status == errSecNotAvailable ? "credential_locked" : "storage_failure")
   }

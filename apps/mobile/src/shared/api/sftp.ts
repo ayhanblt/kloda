@@ -66,6 +66,7 @@ interface NativeSftp {
   probeSftpFingerprint?(address: string, port: number): Promise<unknown>;
   sftpStatus(): Promise<unknown>; configureSftp(address: string, port: number, fingerprint: string, root: string, username: string, password: string): Promise<unknown>;
   enableSftp(): Promise<unknown>; disableSftp(): Promise<unknown>; runSftp(): Promise<unknown>; pauseSftp(): Promise<unknown>;
+  removeSftp?(): Promise<unknown>;
   sftpBackups(after: string): Promise<unknown>; sftpIssues(after: string): Promise<unknown>;
   reviewSftp(id: string, request: string): Promise<unknown>; cancelSftpReview(request: string): Promise<void>;
   restoreSftpFile(id: string, request: string): Promise<unknown>; restoreSftpPhotos(id: string, request: string): Promise<unknown>; cancelSftpRestore(request: string): Promise<void>;
@@ -85,8 +86,8 @@ export const sftp = {
     return text(await native.probeSftpFingerprint(normalized, Number(port)), /^SHA256:[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]$/);
   },
   async configure(raw: SftpForm) { const f = validateSftpForm(raw); return sftpStatusFromNative({ ...object(await sftpNative().configureSftp(f.address,Number(f.port),f.fingerprint,f.root,f.username,f.password), ['supported','configured','enabled','running','targetId','config','run','errorCode','automaticError']), supported: true }); },
-  async action(action: 'enable' | 'disable' | 'run' | 'pause') {
-    const native = sftpNative(); const result = await ({ enable: () => native.enableSftp(), disable: () => native.disableSftp(), run: () => native.runSftp(), pause: () => native.pauseSftp() })[action]();
+  async action(action: 'enable' | 'disable' | 'run' | 'pause' | 'remove') {
+    const native = sftpNative(); const result = await ({ enable: () => native.enableSftp(), disable: () => native.disableSftp(), run: () => native.runSftp(), pause: () => native.pauseSftp(), remove: () => native.removeSftp!() })[action]();
     return sftpStatusFromNative({ ...object(result,['supported','configured','enabled','running','targetId','config','run','errorCode','automaticError']), supported: true });
   },
 };

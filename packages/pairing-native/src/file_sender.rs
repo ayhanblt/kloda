@@ -1,5 +1,7 @@
 use crate::error::{PairingError, Result};
 use crate::file_sender_command::{Command, Reply, Task};
+use crate::file_transport_io::PeerStream;
+use crate::remote_stream::DataChannelStream;
 use crate::store_rows::Record;
 use axum::body::{to_bytes, Body, Bytes};
 use axum::http::{Request, Response};
@@ -7,20 +9,29 @@ use hyper_util::rt::TokioIo;
 use rustls::pki_types::ServerName;
 use rustls::sign::CertifiedKey;
 use std::future::Future;
-use std::net::TcpStream;
+use std::net::{IpAddr, Ipv4Addr, TcpStream};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::Poll;
 
+#[path = "file_sender_request.rs"]
+mod request;
+
 type Connection = hyper::client::conn::http1::Connection<
-    TokioIo<tokio_rustls::client::TlsStream<tokio::net::TcpStream>>,
+    TokioIo<tokio_rustls::client::TlsStream<PeerStream>>,
     Body,
 >;
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum ChannelMode {
+    Lan,
+    Remote { relay: bool },
+}
 pub(crate) struct Channel {
     sender: hyper::client::conn::http1::SendRequest<Body>,
     connection: Pin<Box<Connection>>,
     pub(crate) record: Record,
     operations: Vec<crate::file_protocol::Operation>,
+    mode: ChannelMode,
 }
 impl Channel {
     pub(crate) async fn connect(
@@ -30,7 +41,6 @@ impl Channel {
         check_route: impl Fn() -> Result<()>,
     ) -> Result<Self> {
         let hint = record.hint.as_ref().ok_or(PairingError::LanUnavailable)?;
-        let peer = record.peer.as_ref().ok_or(PairingError::TlsRejected)?;
         let address = socket
             .peer_addr()
             .map_err(|_| PairingError::ConnectionClosed)?;
@@ -44,9 +54,46 @@ impl Channel {
         let _ = socket.set_nodelay(true);
         let socket =
             tokio::net::TcpStream::from_std(socket).map_err(|_| PairingError::ConnectionClosed)?;
+        Self::handshake(
+            PeerStream::Lan(socket),
+            ServerName::IpAddress(hint.ip.into()),
+            key,
+            record,
+            ChannelMode::Lan,
+            check_route,
+        )
+        .await
+    }
+    pub(crate) async fn connect_remote(
+        stream: DataChannelStream,
+        key: Arc<CertifiedKey>,
+        record: &Record,
+        relay: bool,
+        check_policy: impl Fn() -> Result<()>,
+    ) -> Result<Self> {
+        Self::handshake(
+            PeerStream::Remote(stream),
+            ServerName::IpAddress(IpAddr::V4(Ipv4Addr::UNSPECIFIED).into()),
+            key,
+            record,
+            ChannelMode::Remote { relay },
+            check_policy,
+        )
+        .await
+    }
+    async fn handshake(
+        stream: PeerStream,
+        server_name: ServerName<'static>,
+        key: Arc<CertifiedKey>,
+        record: &Record,
+        mode: ChannelMode,
+        check_route: impl Fn() -> Result<()>,
+    ) -> Result<Self> {
+        let peer = record.peer.as_ref().ok_or(PairingError::TlsRejected)?;
+        check_route()?;
         let (config, verifier) = crate::tls_config::client_config(key, record.expected)?;
         let tls = tokio_rustls::TlsConnector::from(config)
-            .connect(ServerName::IpAddress(hint.ip.into()), socket)
+            .connect(server_name, stream)
             .await
             .map_err(|_| PairingError::TlsRejected)?;
         if !crate::tls_config::full_profile(tls.get_ref().1, crate::file_protocol::ALPN) {
@@ -70,7 +117,18 @@ impl Channel {
             connection: Box::pin(connection),
             record: record.clone(),
             operations: Vec::new(),
+            mode,
         })
+    }
+    pub(crate) fn transport_mode(&self) -> &'static str {
+        match self.mode {
+            ChannelMode::Lan => "lan",
+            ChannelMode::Remote { relay: false } => "remote_p2p",
+            ChannelMode::Remote { relay: true } => "remote_relay",
+        }
+    }
+    pub(crate) fn is_remote(&self) -> bool {
+        matches!(self.mode, ChannelMode::Remote { .. })
     }
     fn operation(&self, id: &str) -> Option<&crate::file_protocol::Operation> {
         self.operations.iter().find(|op| op.id == id)
@@ -86,8 +144,9 @@ impl Channel {
         self.record.sid == record.sid
             && self.record.peer == record.peer
             && self.record.expected == record.expected
-            && self.record.hint.as_ref().map(|h| (h.ip, h.port))
-                == record.hint.as_ref().map(|h| (h.ip, h.port))
+            && (self.is_remote()
+                || self.record.hint.as_ref().map(|h| (h.ip, h.port))
+                    == record.hint.as_ref().map(|h| (h.ip, h.port)))
     }
     pub(crate) async fn exchange(
         &mut self,
@@ -171,108 +230,15 @@ impl Channel {
                 return Err(PairingError::InvalidRequest);
             }
         }
-        let (request, limit) = request(&self.record, &task)?;
+        let (request, limit) = request::build(&self.record, &task)?;
         let response = self.exchange(request, limit, &check_route).await?;
         check_route()?;
         let previous = target_id.and_then(|id| self.operation(id));
-        let reply = crate::file_sender_ack::decode(response, &task, previous)?;
+        let mut reply = crate::file_sender_ack::decode(response, &task, previous)?;
+        reply.transport_mode = Some(self.transport_mode());
         if let Some(operation) = &reply.operation {
             self.remember(operation.clone());
         }
         Ok(reply)
     }
-}
-fn request(record: &Record, task: &Task) -> Result<(Request<Body>, usize)> {
-    use crate::file_protocol::{CHUNK_LIMIT, METADATA_LIMIT};
-    let (method, path, bytes, offset) = match &task.command {
-        Command::Create { upload } => (
-            "POST",
-            "/v1/operations".to_owned(),
-            serde_json::to_vec(upload).map_err(|_| PairingError::InvalidRequest)?,
-            None,
-        ),
-        Command::Status { id } => ("GET", format!("/v1/operations/{id}"), Vec::new(), None),
-        Command::Chunk { id, offset, length } => (
-            "PUT",
-            format!("/v1/operations/{id}/bytes"),
-            read(task, *offset, *length)?,
-            Some(*offset),
-        ),
-        Command::Finalize { id } => (
-            "POST",
-            format!("/v1/operations/{id}/finalize"),
-            Vec::new(),
-            None,
-        ),
-        Command::List { after } => (
-            "GET",
-            after
-                .as_ref()
-                .map(|id| format!("/v1/photos?after={id}"))
-                .unwrap_or_else(|| "/v1/photos".to_owned()),
-            Vec::new(),
-            None,
-        ),
-        Command::Restore { id, offset } => (
-            "GET",
-            format!("/v1/photos/{id}/bytes"),
-            Vec::new(),
-            Some(*offset),
-        ),
-        Command::Scope => ("GET", "/v1/scope".to_owned(), Vec::new(), None),
-    };
-    let mut request = Request::builder()
-        .method(method)
-        .uri(path)
-        .header(
-            "host",
-            record
-                .hint
-                .as_ref()
-                .ok_or(PairingError::LanUnavailable)?
-                .ip
-                .to_string(),
-        )
-        .header("x-kloda-pair", crate::qr_base64::encode(&record.sid))
-        .header("content-length", bytes.len().to_string());
-    if let Some(offset) = offset {
-        request = request.header("x-kloda-offset", offset.to_string());
-    }
-    if matches!(&task.command, Command::Create { .. }) {
-        request = request.header("content-type", "application/json");
-    }
-    let limit = match task.command {
-        Command::List { .. } => METADATA_LIMIT * 32,
-        Command::Restore { .. } => CHUNK_LIMIT,
-        _ => METADATA_LIMIT,
-    };
-    Ok((
-        request
-            .body(Body::from(bytes))
-            .map_err(|_| PairingError::InvalidRequest)?,
-        limit,
-    ))
-}
-#[cfg(unix)]
-fn read(task: &Task, offset: u64, length: usize) -> Result<Vec<u8>> {
-    use std::os::unix::fs::FileExt;
-    let file = task.file.as_ref().ok_or(PairingError::InvalidRequest)?;
-    if offset
-        .checked_add(length as u64)
-        .ok_or(PairingError::InvalidRequest)?
-        > file
-            .metadata()
-            .map_err(|_| PairingError::BackupUnavailable)?
-            .len()
-    {
-        return Err(PairingError::InvalidRequest);
-    }
-    let mut bytes = vec![0; length];
-    file.read_exact_at(&mut bytes, offset)
-        .map_err(|_| PairingError::BackupUnavailable)?;
-    Ok(bytes)
-}
-#[cfg(not(unix))]
-fn read(_: &Task, _: u64, _: usize) -> Result<Vec<u8>> {
-    Err(PairingError::NativeUnsupported)
 }

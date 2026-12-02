@@ -7,13 +7,16 @@ import { useWebDavBackup } from '../../../features/backup-setup/model/use-webdav
 import { homeStatus } from './home-status';
 import { useOtherTargets } from './use-other-targets';
 
+let cachedPcSelected: boolean | null = null;
+let cachedPcName: string | null = null;
+
 export function useHomeStatus(sourceCount: number) {
   const transfer = useFileTransfer();
   const webdav = useWebDavBackup();
   const { targets: others, working: otherWorking, runEnabled: runOthers, pauseRunning: pauseOthers } = useOtherTargets();
-  const [pcSelected, setPcSelected] = useState<boolean | null>(null);
+  const [pcSelected, setPcSelected] = useState<boolean | null>(() => cachedPcSelected);
   const [pcScope, setPcScope] = useState<PcScopeStatus | null>(null);
-  const [pcName, setPcName] = useState<string | null>(null);
+  const [pcName, setPcName] = useState<string | null>(() => cachedPcName);
   const epoch = useRef(0);
   useEffect(() => {
     let mounted = true;
@@ -26,27 +29,34 @@ export function useHomeStatus(sourceCount: number) {
       if (!mounted || version !== epoch.current || AppState.currentState !== 'active') return;
       const scope = scopeRes.status === 'fulfilled' ? scopeRes.value : null;
       const statusName = pairingRes.status === 'fulfilled' ? pairingRes.value?.peerName : undefined;
+      const resolvedName = scope?.peerName || statusName || null;
       setPcScope(scope);
-      setPcName(scope?.peerName || statusName || null);
+      if (resolvedName) {
+        cachedPcName = resolvedName;
+        setPcName(resolvedName);
+      }
       if (scope?.state === 'not_approved') {
         pollTimer = setTimeout(() => { void readScopeAndName(version); }, 3000);
       }
     };
     const read = async () => {
       clearTimeout(pollTimer);
-      const version = ++epoch.current; setPcSelected(null); setPcScope(null);
+      const version = ++epoch.current;
       if (AppState.currentState !== 'active') return;
       try {
         const selected = await backupDestinations.pcSelected();
         if (!mounted || version !== epoch.current) return;
+        cachedPcSelected = selected;
         setPcSelected(selected);
         if (selected) {
           void readScopeAndName(version);
         } else {
+          cachedPcName = null;
+          setPcScope(null);
           setPcName(null);
         }
       } catch {
-        if (mounted && version === epoch.current) { setPcSelected(null); setPcScope(null); }
+        // Keep last confirmed PC target visibility on transient native errors.
       }
     };
     void read();

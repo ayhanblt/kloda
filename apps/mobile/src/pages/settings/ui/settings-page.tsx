@@ -1,19 +1,52 @@
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bell, Clock3, Folder, HardDrive, Image as ImageIcon, Info, KeyRound, Languages, RotateCcw, ShieldCheck, Signal } from 'lucide-react-native';
-import { Platform, View } from 'react-native';
+import { Alert, Platform, Pressable, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
 import type { NavigateMobile } from '../../../shared/model/mobile-navigation';
 import { IconTile, ListRow, PillSegmented, RichCard, SectionLabel } from '../../../shared/ui/rich';
-import { MobileSurface } from '../../../widgets/mobile-surface/ui';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
+import { loadCellularBackup, saveCellularBackup } from '../../../shared/api/network-policy';
 import { configuredAppVersion } from '../../../shared/config/app-version';
 import { useTheme, type ThemePreference, useThemeColors } from '../../../shared/theme/theme-provider';
+import { MobileSurface } from '../../../widgets/mobile-surface/ui';
 
 export function SettingsPage({ navigate }: { navigate: NavigateMobile }) {
   const colors = useThemeColors();
   const { t, i18n } = useTranslation();
   const theme = useTheme();
   const activeLanguage = i18n.resolvedLanguage?.split('-')[0] ?? 'tr';
+  const [cellular, setCellular] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void loadCellularBackup().then((enabled) => {
+      if (alive) setCellular(enabled);
+    });
+    return () => { alive = false; };
+  }, []);
+
+  const persistCellular = (next: boolean) => {
+    setCellular(next);
+    void saveCellularBackup(next).catch(() => { setCellular(!next); });
+  };
+
+  const toggleCellular = () => {
+    if (cellular) {
+      persistCellular(false);
+      return;
+    }
+    Alert.alert(
+      t('ui.settings.cellularWarningTitle'),
+      t('ui.settings.cellularWarningBody'),
+      [
+        { text: t('ui.settings.cellularWarningCancel'), style: 'cancel' },
+        { text: t('ui.settings.cellularWarningConfirm'), onPress: () => persistCellular(true) },
+      ],
+      { cancelable: true },
+    );
+  };
+
   return (
     <MobileSurface title={t('ui.settings.title')} onBack={() => navigate('home')}>
       <SectionLabel title={t('ui.settings.backup')} />
@@ -22,24 +55,24 @@ export function SettingsPage({ navigate }: { navigate: NavigateMobile }) {
         <ListRow divider icon={<Clock3 size={19} color={colors['text-primary']} />} title={t('ui.schedule.title')} onPress={() => navigate('schedule')} />
         <ListRow divider icon={<HardDrive size={19} color={colors['text-primary']} />} title={t('ui.nav.backups')} onPress={() => navigate('backups')} />
         <ListRow divider icon={<KeyRound size={19} color={colors['text-primary']} />} title={t('recovery.settingsEntry')} onPress={() => navigate('recovery')} />
-        <View
+        <Pressable
           accessibilityRole="switch"
           accessibilityLabel={t('ui.settings.cellular')}
-          accessibilityState={{ checked: false, disabled: true }}
-          aria-checked={false}
-          aria-disabled
-          accessible
-          className="min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-2.5 py-2.5"
+          accessibilityHint={t('ui.settings.cellularDesc')}
+          accessibilityState={{ checked: cellular, disabled: false }}
+          aria-checked={cellular}
+          onPress={toggleCellular}
+          className="min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-2.5 py-2.5 active:opacity-80"
         >
           <IconTile><Signal size={19} color={colors['text-primary']} /></IconTile>
           <View className="flex-1">
             <Text className="font-inter-medium text-base text-primary-text">{t('ui.settings.cellular')}</Text>
             <Text className="font-sans text-sm leading-5 text-secondary-text">{t('ui.settings.cellularDesc')}</Text>
           </View>
-          <View className="h-6 w-10 justify-center rounded-full border border-border-strong bg-surface-2 opacity-60">
-            <View className="ml-0.5 h-4 w-4 rounded-full bg-border-strong" />
+          <View className={`h-6 w-10 justify-center rounded-full border ${cellular ? 'border-brand bg-brand' : 'border-border-strong bg-surface-2'}`}>
+            <View className={`h-4 w-4 rounded-full ${cellular ? 'ml-5 bg-white' : 'ml-0.5 bg-border-strong'}`} />
           </View>
-        </View>
+        </Pressable>
       </RichCard>
 
       <SectionLabel title={t('ui.settings.privacy')} />

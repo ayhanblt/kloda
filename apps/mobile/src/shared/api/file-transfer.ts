@@ -1,6 +1,9 @@
 import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
+import type { TransportMode } from './pairing-errors';
+export type { TransportMode } from './pairing-errors';
+
 export type FileJobState = 'queued' | 'preparing' | 'uploading' | 'finalizing' | 'completed' | 'paused' | 'blocked' | 'owner_deleted';
 export interface FileJob {
   id: string;
@@ -42,6 +45,7 @@ export interface FileQueue {
   totalBytes?: string;
   hasMore: boolean;
   errorCode?: string;
+  transportMode?: TransportMode;
 }
 export interface CompletedBackup {
   id: string;
@@ -126,8 +130,11 @@ export function fileQueueFromNative(value: unknown): FileQueue {
   }
   const run = 'run' in value && value.run != null ? fileRunFromNative(value.run, value.running) : undefined;
   const automaticRun = 'automaticRun' in value && value.automaticRun != null ? automaticRunFromNative(value.automaticRun) : undefined;
+  const rawMode = 'transportMode' in value ? value.transportMode : undefined;
+  const transportMode = rawMode === 'lan' || rawMode === 'remote_p2p' || rawMode === 'remote_relay' ? rawMode : undefined;
+  if (rawMode != null && transportMode === undefined) throw new Error('outcome_unknown');
   return { automaticRun, running: value.running, jobs, totalJobs, completedJobs, acknowledgedBytes, totalBytes,
-    hasMore: value.hasMore, run, automaticPaused, automaticError, notificationsEnabled,
+    hasMore: value.hasMore, run, automaticPaused, automaticError, notificationsEnabled, transportMode,
     errorCode: 'errorCode' in value && value.errorCode != null ? text(value.errorCode) : undefined };
 }
 function automaticRunFromNative(value: unknown): AutomaticRun {
@@ -140,7 +147,7 @@ function automaticRunFromNative(value: unknown): AutomaticRun {
   const accessAttempts = 'accessAttempts' in value ? value.accessAttempts : undefined;
   if (accessAttempts !== undefined && (typeof accessAttempts !== 'number' || !Number.isInteger(accessAttempts) || accessAttempts < 0 || accessAttempts > 5)) throw new Error('outcome_unknown');
   const errorCode = 'errorCode' in value && value.errorCode != null ? text(value.errorCode) : undefined;
-  const accessRetry = accessAttempts !== undefined && ['lan_unavailable', 'connection_closed', 'outcome_unknown'].includes(errorCode ?? '');
+  const accessRetry = accessAttempts !== undefined && ['lan_unavailable', 'remote_unavailable', 'connection_closed', 'outcome_unknown'].includes(errorCode ?? '');
   const retryAt = 'retryAt' in value && value.retryAt != null ? decimal(value.retryAt) : undefined;
   if ((value.state === 'finished' && (value.updated !== 1 || errorCode !== undefined))
     || (value.state === 'waiting' && accessAttempts !== undefined && !accessRetry && errorCode !== 'os_interrupted')

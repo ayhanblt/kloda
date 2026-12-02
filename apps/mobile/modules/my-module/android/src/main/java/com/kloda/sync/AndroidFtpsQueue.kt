@@ -88,6 +88,19 @@ internal class AndroidFtpsQueue(private val app: Context, val journal: AndroidFt
       } finally { journal.database.endTransaction() }
     }
   }
+  fun remove() {
+    pause("settings_changed")
+    locked {
+      journal.database.beginTransaction()
+      try {
+        journal.invalidate()
+        journal.database.execSQL("DELETE FROM ftps_enabled")
+        journal.database.execSQL("DELETE FROM ftps_profile")
+        journal.database.setTransactionSuccessful()
+      } finally { journal.database.endTransaction() }
+      AndroidFtpsVault(app).delete()
+    }
+  }
   fun available() = locked { active == null && foregroundWork == null }
   fun beginReview(ticket: UUID) = locked {
     if (active != null || foregroundWork != null) throw FilesFailure("backup_busy")

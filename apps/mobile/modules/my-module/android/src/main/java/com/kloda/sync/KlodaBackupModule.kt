@@ -60,6 +60,7 @@ class KlodaBackupModule : Module() {
       checkUi(); AndroidRecoveryVault(context()).requireConfirmed(); cancelRestore(); reviews?.cancel(); queue().configure(AndroidWebDavProfile(UUID.randomUUID().toString(), endpoint, path, username, password)); AndroidWebDavScheduler.reconcileAsync(context()); queue().status()
     } }
     AsyncFunction("disableWebDav") { guarded { checkUi(); cancelRestore(); reviews?.cancel(); queue().disable(); AndroidWebDavScheduler.reconcileAsync(context()); queue().status() } }
+    AsyncFunction("removeWebDav") { guarded { checkUi(); cancelRestore(); reviews?.cancel(); queue().remove(); AndroidWebDavScheduler.reconcileAsync(context()); queue().status() } }
     AsyncFunction("runWebDav") { guarded {
       checkUi(); queue().start()
     } }

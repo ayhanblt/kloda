@@ -16,10 +16,10 @@ export function useFtpsBackup() {
     void load(true); const timer = setInterval(() => { void load(); },2000);
     return () => { alive.current = false; clearInterval(timer); };
   },[]);
-  const action = async (name: 'save' | 'enable' | 'disable' | 'run' | 'pause') => {
+  const action = async (name: 'save' | 'enable' | 'disable' | 'run' | 'pause' | 'remove') => {
     if (busy.current || AppState.currentState === 'background' || AppState.currentState === 'inactive') return;
     busy.current = true; setWorking(true); setError(null);
-    try { const value = await (name === 'save' ? ftps.configure(form) : ftps.action(name)); if (alive.current) { setStatus(value); if (name === 'save') setForm({ ...form,password: '' }); } }
+    try { const value = await (name === 'save' ? ftps.configure(form) : ftps.action(name)); if (alive.current) { setStatus(value); if (name === 'save') setForm({ ...form,password: '' }); else if (name === 'remove') setForm(emptyFtpsForm); } }
     catch (cause) { if (alive.current) setError(ftpsErrorCode(cause)); }
     finally { busy.current = false; if (alive.current) setWorking(false); }
   };

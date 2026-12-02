@@ -1,4 +1,4 @@
-import { Keyboard, View, TextInput } from 'react-native';
+import { Alert, Keyboard, View, TextInput } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { MobilePanel, MobileSurface } from '../../../widgets/mobile-surface/ui';
 import { Text } from '../../../shared/ui/text';
@@ -29,6 +29,10 @@ export function SftpPage({ onBack }: { onBack: () => void }) {
         <Text accessibilityLiveRegion="polite" className="font-sans text-sm text-secondary-text">{t(m.status.enabled ? 'destinations.enabled' : 'destinations.disabled')}</Text>
         <PairingButton variant="secondary" disabled={m.working} label={t(m.status.enabled ? 'destinations.disable' : 'destinations.enableSaved')} onPress={() => { void m.action(m.status?.enabled ? 'disable' : 'enable'); }} />
         {m.status.enabled && <PairingButton variant="secondary" disabled={m.working} label={t(m.status.running ? 'destinations.sftp.pause' : 'destinations.sftp.run')} onPress={() => { void m.action(m.status?.running ? 'pause' : 'run'); }} />}
+        <PairingButton variant="destructive" disabled={m.working || m.probing} label={t('ui.conn.remove')} onPress={() => Alert.alert(t('ui.conn.removeTitle'), t('ui.conn.removeBody'), [
+          { text: t('ui.conn.cancel'), style: 'cancel' },
+          { text: t('ui.conn.remove'), style: 'destructive', onPress: () => { void m.action('remove'); } },
+        ], { cancelable: true })} />
       </>}
       {m.status?.run && <>
         <Text className="font-sans text-sm text-secondary-text">{t('destinations.sftp.lastRun')}</Text>

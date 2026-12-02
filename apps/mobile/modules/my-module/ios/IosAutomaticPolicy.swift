@@ -43,7 +43,7 @@ struct IosAutomaticRun: Codable, Equatable {
 enum IosAutomaticPolicy {
   static let accessDelay: Int64 = 60_000
   static let osDelay: Int64 = 300_000
-  private static let transient = Set(["connection_closed", "lan_unavailable"])
+  private static let transient = Set(["connection_closed", "lan_unavailable", "remote_unavailable"])
 
   static func retryDelay(_ code: String?) -> Int64? {
     if code == "os_interrupted" { return osDelay }

@@ -38,6 +38,9 @@ public final class KlodaBackupModule: Module {
     AsyncFunction("disableWebDav") { (promise: Promise) in
       self.reply(promise) { try self.checkUi(); self.review.cancel(); self.restore.cancel(); self.photosRestore.cancel(); self.restoreRequest = nil; try IosWebDavQueue.shared.disable(); IosWebDavAutomaticCoordinator.shared.reconcile(); return try IosWebDavQueue.shared.status() }
     }.runOnQueue(.main)
+    AsyncFunction("removeWebDav") { (promise: Promise) in
+      self.reply(promise) { try self.checkUi(); self.review.cancel(); self.restore.cancel(); self.photosRestore.cancel(); self.restoreRequest = nil; try IosWebDavQueue.shared.remove(); IosWebDavAutomaticCoordinator.shared.reconcile(); return try IosWebDavQueue.shared.status() }
+    }.runOnQueue(.main)
     AsyncFunction("runWebDav") { (promise: Promise) in
       self.refresh(); self.reply(promise) { try self.checkUi(); return try IosWebDavQueue.shared.start() }
     }.runOnQueue(.main)

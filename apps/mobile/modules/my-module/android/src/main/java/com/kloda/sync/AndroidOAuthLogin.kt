@@ -46,11 +46,14 @@ internal data class OAuthRefresh(val accessToken: String, val refreshToken: Stri
 // Authorization code + PKCE public client (ADR0028): no client secret, app-folder scope, offline refresh token.
 // Same Wi-Fi/Ethernet, no-redirect, no-cookie policy as the Nextcloud login.
 internal class AndroidOAuthLogin(context: Context, val provider: OAuthProvider) {
+  private val allowCellular = NativeLanRoutes.allowCellular(context)
   private val connectivity = context.getSystemService(ConnectivityManager::class.java)
-  private val network = connectivity.activeNetwork ?: throw FilesFailure("wifi_required")
+  private val network = connectivity.activeNetwork ?: throw FilesFailure(if (allowCellular) "connection_unavailable" else "wifi_required")
   private fun currentNetwork() {
     val capabilities = connectivity.getNetworkCapabilities(network)
-    if (connectivity.activeNetwork != network || capabilities == null || NativeLanRoutes.transport(capabilities) == null) throw FilesFailure("wifi_required")
+    if (connectivity.activeNetwork != network || capabilities == null || NativeLanRoutes.internetTransport(capabilities, allowCellular) == null) {
+      throw FilesFailure(if (allowCellular) "connection_unavailable" else "wifi_required")
+    }
   }
   private val active = AtomicReference<Call?>()
   @Volatile var cancelled = false

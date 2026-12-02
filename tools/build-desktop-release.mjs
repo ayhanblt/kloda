@@ -134,13 +134,14 @@ if (process.platform === 'darwin') {
   const signIdentity = process.env.KLODA_MAC_SIGN_IDENTITY?.trim();
   if (signIdentity) {
     const team = process.env.KLODA_MAC_TEAM_ID?.trim();
+    const profilePath = process.env.KLODA_MAC_PROFILE ? resolve(process.env.KLODA_MAC_PROFILE) : null;
     const helperRights = join(output, 'helper.entitlements');
     writeFileSync(
       helperRights,
       '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/><key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/></dict></plist>\n',
     );
     const mainRights = join(output, 'production.entitlements');
-    if (team) {
+    if (team && profilePath) {
       const template = readFileSync(join(desktop, 'build/macos-production.entitlements.plist'), 'utf8');
       writeFileSync(
         mainRights,
@@ -148,15 +149,12 @@ if (process.platform === 'darwin') {
           .replaceAll('@APP_IDENTIFIER@', `${team}.com.kloda.desktop`)
           .replaceAll('@TEAM@', team),
       );
+      cpSync(profilePath, join(app, 'Contents/embedded.provisionprofile'));
     } else {
       writeFileSync(
         mainRights,
         '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/><key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/></dict></plist>\n',
       );
-    }
-    const profilePath = process.env.KLODA_MAC_PROFILE ? resolve(process.env.KLODA_MAC_PROFILE) : null;
-    if (profilePath) {
-      cpSync(profilePath, join(app, 'Contents/embedded.provisionprofile'));
     }
     function isMachO(path) {
       const fd = openSync(path, 'r');

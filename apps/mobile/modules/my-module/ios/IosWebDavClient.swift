@@ -62,7 +62,7 @@ final class IosWebDavClient: NSObject, URLSessionDataDelegate, @unchecked Sendab
     let config = URLSessionConfiguration.ephemeral
     config.httpCookieStorage = nil; config.httpShouldSetCookies = false
     config.urlCredentialStorage = nil; config.urlCache = nil
-    config.allowsCellularAccess = false
+    config.allowsCellularAccess = UserDefaults.standard.bool(forKey: "kloda.sync.allowCellularBackup")
     let queue = OperationQueue(); queue.maxConcurrentOperationCount = 1
     let session = URLSession(configuration: config, delegate: self, delegateQueue: queue)
     var request = original

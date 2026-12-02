@@ -50,7 +50,9 @@ internal class AndroidS3JobOs(private val context: Context, private val componen
     // Boundary guard for the API 26 setter below; the coordinator gates API 24/25 earlier, this keeps the constraint unrelaxed.
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) throw IllegalStateException("s3_automatic_unsupported")
     return scheduler.schedule(
-      JobInfo.Builder(AndroidS3Automatic.JOB, component).setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED).setRequiresBatteryNotLow(true)
+      JobInfo.Builder(AndroidS3Automatic.JOB, component)
+        .setRequiredNetworkType(if (NativeLanRoutes.allowCellular(context)) JobInfo.NETWORK_TYPE_ANY else JobInfo.NETWORK_TYPE_UNMETERED)
+        .setRequiresBatteryNotLow(true)
         .setPersisted(true).setMinimumLatency(latency).setExtras(PersistableBundle().apply {
           putInt("protocol", protocol); putString("provider", "amazon-s3"); putString("wake", wake); putString("nonce", nonce)
         }).build())

@@ -16,6 +16,7 @@ interface NativeBackup {
   webDavStatus(): Promise<unknown>;
   configureWebDav(endpoint: string, path: string, username: string, password: string): Promise<unknown>;
   disableWebDav(): Promise<unknown>; runWebDav(): Promise<unknown>; pauseWebDav(): Promise<unknown>;
+  removeWebDav?(): Promise<unknown>;
   pcSelected(): Promise<unknown>;
   pcEnabled(record: string): Promise<unknown>; setPcEnabled(record: string, enabled: boolean): Promise<unknown>;
 }
@@ -84,6 +85,7 @@ export const backupDestinations = {
   async disable(): Promise<WebDavBackupStatus> { return webDavBackupFromNative(await native().disableWebDav()); },
   async run(): Promise<WebDavBackupStatus> { return webDavBackupFromNative(await native().runWebDav()); },
   async pause(): Promise<WebDavBackupStatus> { return webDavBackupFromNative(await native().pauseWebDav()); },
+  async remove(): Promise<WebDavBackupStatus> { return webDavBackupFromNative(await native().removeWebDav!()); },
   async pcSelected(): Promise<boolean> { return pcFlag(await native().pcSelected()); },
   async pcEnabled(record: string): Promise<boolean> { return pcFlag(await native().pcEnabled(recordId(record))); },
   async setPcEnabled(record: string, enabled: boolean): Promise<boolean> { return pcFlag(await native().setPcEnabled(recordId(record), enabled)); },

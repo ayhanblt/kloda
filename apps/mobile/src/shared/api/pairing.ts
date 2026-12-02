@@ -1,9 +1,9 @@
 import { requireOptionalNativeModule } from 'expo';
 
-import { PairingError, pairingErrorCode, type PairingErrorCode } from './pairing-errors';
+import { PairingError, pairingErrorCode, type PairingErrorCode, type TransportMode } from './pairing-errors';
 
 export { PairingError, pairingErrorCode } from './pairing-errors';
-export type { PairingErrorCode } from './pairing-errors';
+export type { PairingErrorCode, TransportMode } from './pairing-errors';
 
 const phases = ['idle', 'open', 'connecting', 'reserved', 'consumed_pending_ack', 'complete', 'pending', 'invalid', 'revoked'] as const;
 export type PairingPhase = typeof phases[number];
@@ -28,6 +28,7 @@ export interface PairingStatus {
   recordId?: string;
   repairRequired?: boolean;
   errorCode?: PairingErrorCode;
+  transportMode?: TransportMode;
   hardwareClass?: 'secure_enclave' | 'strongbox' | 'hardware_tee' | 'secure_hardware' | 'windows_tpm';
   unpairResult?: { state: 'pc_confirmed' | 'pc_unconfirmed' | 'local_only'; errorCode?: PairingErrorCode };
 }
@@ -88,6 +89,9 @@ function statusFromNative(value: unknown): PairingStatus {
     if (state === 'pc_unconfirmed' ? phase !== 'complete' : phase !== 'revoked') throw new PairingError('outcome_unknown');
     unpair = { state, errorCode: 'errorCode' in unpairResult ? pairingErrorCode({ code: unpairResult.errorCode }) : undefined };
   }
+  const rawMode = 'transportMode' in value ? value.transportMode : undefined;
+  const transportMode = rawMode === 'lan' || rawMode === 'remote_p2p' || rawMode === 'remote_relay' ? rawMode : undefined;
+  if (rawMode != null && transportMode === undefined) throw new PairingError('outcome_unknown');
   return {
     phase,
     operationId: optionalText('operationId' in value ? value.operationId : undefined),
@@ -98,6 +102,7 @@ function statusFromNative(value: unknown): PairingStatus {
     remainingMs: typeof remainingMs === 'number' ? remainingMs : undefined,
     repairRequired: typeof repairRequired === 'boolean' ? repairRequired : undefined,
     errorCode: 'errorCode' in value ? pairingErrorCode({ code: value.errorCode }) : undefined,
+    transportMode,
     hardwareClass: typeof hardwareClass === 'string' && Object.prototype.hasOwnProperty.call(hardwareClasses, hardwareClass)
       ? hardwareClass as PairingStatus['hardwareClass'] : undefined,
     unpairResult: unpair,

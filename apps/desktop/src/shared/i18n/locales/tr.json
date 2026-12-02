@@ -225,7 +225,10 @@
       "backup_permission_denied": "Yedekleme klasörüne erişim reddedildi. Yerel izinleri kontrol edin veya klasörü yeniden seçin.",
       "backup_path_rejected": "Seçilen yedekleme klasörü reddedildi. Başka bir klasör seçin.",
       "backup_scope_changed": "Onaylanan klasör değişti. Yeniden seçip açıkça tekrar onaylayın; eşleştirmeyi sıfırlamayın veya dosyaları silmeyin.",
-      "revoked": "Yerel eşleştirme güveni iptal edildi. Geç yanıtlar güveni geri getiremez."
+      "revoked": "Yerel eşleştirme güveni iptal edildi. Geç yanıtlar güveni geri getiremez.",
+      "cellular_disabled": "Mobil veri yedeklemesi kapalı. Wi-Fi'ye bağlanın veya Ayarlar'dan mobil veriye izin verin.",
+      "remote_unavailable": "Eşlenen bilgisayara yerel ağ veya uzaktan bağlantı üzerinden ulaşılamadı.",
+      "turn_quota_exceeded": "Aylık uzaktan aktarım sınırı doldu. Yalnızca doğrudan Wi-Fi/P2P bağlantısı kullanılabilir."
     }
   },
   "background": {
@@ -352,7 +355,10 @@
     "advancedNavigation": "Kaynaklar ve program",
     "advancedDescription": "Gelişmiş WebDAV, bu bilgisayardaki seçili dosyaları ayrı bir hedefe gönderir. Kurulumu ve sonuçları telefondan gelen yedeklemelerden bağımsızdır.",
     "backupsTitle": "Yedekler ve çöp kutusu",
-    "backupsDescription": "Yedek sürümlerini yönetin; 30 gün içinde geri alın."
+    "backupsDescription": "Yedek sürümlerini yönetin; 30 gün içinde geri alın.",
+    "remoteReady": "Uzaktan bağlantı hazır (yerel ağ dışındayken)",
+    "remoteActive": "Etkin uzaktan aktarım ({{count}})",
+    "remoteOffline": "Uzaktan bağlantı etkin değil"
   },
   "backups": {
     "navigation": "Yedekler",

@@ -85,6 +85,9 @@ enum IosPairingReply {
     if let value = object["errorCode"] {
       guard let code = value as? String, errors.contains(code) else { throw IosPairingFailure.invalidReply }
     }
+    if let value = object["transportMode"] {
+      guard let mode = value as? String, transportModes.contains(mode) else { throw IosPairingFailure.invalidReply }
+    }
     if let value = object["unpairResult"] {
       guard let result = value as? [String: Any], Set(result.keys).isSubset(of: ["state", "errorCode"]),
         let state = result["state"] as? String,
@@ -114,10 +117,12 @@ enum IosPairingReply {
   ]
   private static let statusKeys: Set<String> = [
     "phase", "operationId", "candidateGeneration", "peerFingerprint", "peerName", "remainingMs", "recordId",
-    "repairRequired", "errorCode", "hardwareClass", "unpairResult"
+    "repairRequired", "errorCode", "transportMode", "hardwareClass", "unpairResult"
   ]
+  private static let transportModes: Set<String> = ["lan", "remote_p2p", "remote_relay"]
   private static let errors: Set<String> = [
-    "invalid_qr", "invalid_request", "unsupported_version", "lan_unavailable", "native_unsupported",
+    "invalid_qr", "invalid_request", "unsupported_version", "lan_unavailable", "cellular_disabled",
+    "remote_unavailable", "turn_quota_exceeded", "native_unsupported",
     "identity_unavailable", "continuity_lost", "tls_rejected", "proof_rejected", "invitation_expired",
     "candidate_stale", "already_paired", "storage_failure", "connection_closed", "outcome_unknown",
     "cancelled", "revoked", "acl_busy", "acl_unavailable", "backup_unavailable", "backup_full",

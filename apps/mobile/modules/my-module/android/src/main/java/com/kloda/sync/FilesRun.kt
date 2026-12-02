@@ -17,7 +17,7 @@ internal data class FilesRun(val id: String, val record: String, val rebackup: S
     (retryBoot != boot || retryElapsed == null || elapsed < retryElapsed)
 
   fun failed(code: String, wall: Long, elapsed: Long, boot: Int?): FilesRun {
-    val accessFailure = code in setOf("lan_unavailable", "connection_closed", "outcome_unknown")
+    val accessFailure = code in setOf("lan_unavailable", "remote_unavailable", "connection_closed", "outcome_unknown")
     val retry = accessFailure && attempts < 5 && boot != null
     val cause = if (accessFailure && attempts < 5 && boot == null) "retry_clock_unavailable" else code
     return copy(state = if (retry) "retry_wait" else "failed", error = cause,

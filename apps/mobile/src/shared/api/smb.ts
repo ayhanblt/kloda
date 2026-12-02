@@ -59,6 +59,7 @@ interface NativeSmb {
   smbRequest?(): unknown;
   smbStatus(): Promise<unknown>; configureSmb(address: string, port: number, share: string, root: string, username: string, domain: string, password: string): Promise<unknown>;
   enableSmb(): Promise<unknown>; disableSmb(): Promise<unknown>; runSmb(): Promise<unknown>; pauseSmb(): Promise<unknown>;
+  removeSmb?(): Promise<unknown>;
   smbBackups(after: string): Promise<unknown>; smbIssues(after: string): Promise<unknown>;
   reviewSmb(id: string, request: string): Promise<unknown>; cancelSmbReview(request: string): Promise<void>;
   restoreSmbFile(id: string, request: string): Promise<unknown>; restoreSmbPhotos(id: string, request: string): Promise<unknown>; cancelSmbRestore(request: string): Promise<void>;
@@ -68,8 +69,8 @@ export const smb = {
   newRequest(): string { const native = requireOptionalNativeModule<NativeSmb>('KlodaSmb'); if (typeof native?.smbRequest !== 'function') throw new Error('native_unsupported'); return text(native.smbRequest(), uuid); },
   async status() { const native = requireOptionalNativeModule<NativeSmb>('KlodaSmb'); return typeof native?.smbStatus === 'function' ? smbStatusFromNative(await native.smbStatus()) : { supported: false, configured: false, enabled: false, running: false }; },
   async configure(raw: SmbForm) { const f = validateSmbForm(raw); return smbStatusFromNative({ ...object(await smbNative().configureSmb(f.address,Number(f.port),f.share,f.root,f.username,f.domain,f.password), ['supported','configured','enabled','running','targetId','config','run','errorCode','automaticError']), supported: true }); },
-  async action(action: 'enable' | 'disable' | 'run' | 'pause') {
-    const native = smbNative(); const result = await ({ enable: () => native.enableSmb(), disable: () => native.disableSmb(), run: () => native.runSmb(), pause: () => native.pauseSmb() })[action]();
+  async action(action: 'enable' | 'disable' | 'run' | 'pause' | 'remove') {
+    const native = smbNative(); const result = await ({ enable: () => native.enableSmb(), disable: () => native.disableSmb(), run: () => native.runSmb(), pause: () => native.pauseSmb(), remove: () => native.removeSmb!() })[action]();
     return smbStatusFromNative({ ...object(result,['supported','configured','enabled','running','targetId','config','run','errorCode','automaticError']), supported: true });
   },
 };

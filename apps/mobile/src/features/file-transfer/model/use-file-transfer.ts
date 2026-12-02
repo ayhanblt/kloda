@@ -34,7 +34,11 @@ export function useFileTransfer() {
       const version = epoch.current;
       try {
         const observed = await fileTransfer.status();
-        if (mounted.current && foreground.current && version === epoch.current) { setQueue(observed); setError(observed.errorCode ?? null); }
+        if (mounted.current && foreground.current && version === epoch.current) {
+          setQueue(observed);
+          setError(observed.errorCode ?? null);
+          if ((observed.running || observed.run?.state === 'finished') && !observed.errorCode) setActionError(null);
+        }
         try {
           const imports = await fileTransfer.photoStatus();
           if (mounted.current && foreground.current && version === epoch.current) setPhotos(imports);

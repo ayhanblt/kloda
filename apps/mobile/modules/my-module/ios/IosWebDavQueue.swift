@@ -107,6 +107,24 @@ final class IosWebDavQueue {
     } catch { if let ended { ended.onFinish?(ended.run) }; throw error }
     if let ended { ended.onFinish?(ended.run) }
   }
+  func remove() throws {
+    var ended: Execution?
+    do {
+      try IosWebDavContext.synchronized {
+        let journal = try IosWebDavJournal.open()
+        try journal.database.execute("DELETE FROM backup_destination WHERE kind='webdav'")
+        try journal.database.execute("UPDATE backup_context SET revision=? WHERE id=1", values: [UUID().uuidString])
+        ended = try stopLocked(code: "settings_changed", expected: nil)
+        try IosWebDavVault.delete(slot: nil, allowLegacy: true)
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: "kloda.sync.storageEndpoint")
+        defaults.removeObject(forKey: "kloda.sync.storageTargetPath")
+        defaults.removeObject(forKey: "kloda.sync.storageUsername")
+        lastError = nil
+      }
+    } catch { if let ended { ended.onFinish?(ended.run) }; throw error }
+    if let ended { ended.onFinish?(ended.run) }
+  }
   // target == nil (and no prior run) is the original WebDAV destination's manual start.
   @discardableResult func start(automatic: Bool = false, lease: IosBackgroundLease? = nil,
     prior: IosWebDavRun? = nil, target: String? = nil, onFinish: ((IosWebDavRun) -> Void)? = nil) throws -> [String: Any] {

@@ -28,6 +28,7 @@ final class IosFilesQueue {
   private var running = false
   private var generation: UInt64 = 0
   private var lastError: String?
+  private var transportMode: String?
   private var recovered = false
   var onIdle: (() -> Void)?
   private var onFinish: ((String?) -> Void)?
@@ -38,6 +39,7 @@ final class IosFilesQueue {
     lock.lock()
     if !running {
       lastError = nil
+      transportMode = nil
       activeRun = nil
     }
     lock.unlock()
@@ -53,6 +55,7 @@ final class IosFilesQueue {
     if filterByRecord && recordId == nil {
       var value: [String: Any] = ["running": running, "jobs": [[String: Any]](), "totalJobs": "0", "completedJobs": "0", "acknowledgedBytes": "0", "totalBytes": "0", "hasMore": false]
       if running, let error = lastError { value["errorCode"] = error }
+      if running, let mode = transportMode { value["transportMode"] = mode }
       return value
     }
     let journal = try IosSyncJournal()
@@ -83,6 +86,7 @@ final class IosFilesQueue {
       value["run"] = visible
     }
     if let error = lastError { value["errorCode"] = error }
+    if let mode = transportMode { value["transportMode"] = mode }
     return value
   }
 
@@ -99,13 +103,20 @@ final class IosFilesQueue {
         binding: IosFilesTransfer.encode(Data(SHA256.hash(data: binding))), attempts: attempt)
       try IosSyncJournal().saveFilesRun(run); activeRun = run
     } catch { lock.unlock(); completion(.failure(Self.failure(error))); return }
-    running = true; lastError = nil; self.onFinish = onFinish
+    running = true; lastError = nil; transportMode = nil; self.onFinish = onFinish
     let ticket = generation
     lock.unlock()
     let connected: (Result<IosFilesConnection, IosPairingFailure>) -> Void = { result in
       switch result {
       case .failure(let error): self.finish(error.code); completion(.failure(error))
-      case .success(let connection):
+      case .success(let rawConnection):
+        let connection = IosFilesConnection(check: rawConnection.check) { command, descriptor in
+          let reply = try rawConnection.send(command, descriptor)
+          if let mode = reply["transportMode"] as? String, ["lan", "remote_p2p", "remote_relay"].contains(mode) {
+            self.lock.lock(); self.transportMode = mode; self.lock.unlock()
+          }
+          return reply
+        }
         self.worker.async {
           do {
             let check = { [self] in

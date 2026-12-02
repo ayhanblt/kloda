@@ -42,6 +42,9 @@ public final class KlodaFtpsModule: Module {
     AsyncFunction("disableFtps") { (promise: Promise) in
       self.reply(promise) { try self.checkUi(); self.review.cancel(); self.restore.cancel(); self.photosRestore.cancel(); self.restoreRequest = nil; try IosFtpsQueue.shared.disable(); IosFtpsAutomaticCoordinator.shared.reconcile(); return try IosFtpsQueue.shared.status() }
     }.runOnQueue(.main)
+    AsyncFunction("removeFtps") { (promise: Promise) in
+      self.reply(promise) { try self.checkUi(); self.review.cancel(); self.restore.cancel(); self.photosRestore.cancel(); self.restoreRequest = nil; try IosFtpsQueue.shared.remove(); IosFtpsAutomaticCoordinator.shared.reconcile(); var value = try IosFtpsQueue.shared.status(); value["supported"] = true; return value }
+    }.runOnQueue(.main)
     AsyncFunction("runFtps") { (promise: Promise) in
       self.refresh(); self.reply(promise) { try self.checkUi(); return try IosFtpsQueue.shared.start() }
     }.runOnQueue(.main)

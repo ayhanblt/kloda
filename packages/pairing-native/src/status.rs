@@ -54,6 +54,8 @@ pub(crate) struct PairingStatus {
     pub(crate) backup_scope: Option<BackupScopeStatus>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) unpair_result: Option<UnpairResult>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) transport_mode: Option<&'static str>,
 }
 impl Default for PairingStatus {
     fn default() -> Self {
@@ -71,6 +73,7 @@ impl Default for PairingStatus {
             hardware_class: None,
             backup_scope: None,
             unpair_result: None,
+            transport_mode: None,
         }
     }
 }
@@ -98,6 +101,8 @@ fn serialize_qr<S: Serializer>(
 pub(crate) struct ReceiverStatus {
     pub(crate) available: bool,
     pub(crate) active_transfers: usize,
+    pub(crate) remote_available: bool,
+    pub(crate) remote_transfers: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) error_code: Option<&'static str>,
 }

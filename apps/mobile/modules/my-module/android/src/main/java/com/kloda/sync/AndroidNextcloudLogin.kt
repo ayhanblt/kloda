@@ -21,11 +21,14 @@ internal data class NextcloudCredential(val loginName: String, val appPassword: 
 
 // Nextcloud Login Flow v2 (ADR0027): same Wi-Fi/Ethernet, no-redirect, no-cookie policy as the DAV client.
 internal class AndroidNextcloudLogin(context: Context) {
+  private val allowCellular = NativeLanRoutes.allowCellular(context)
   private val connectivity = context.getSystemService(ConnectivityManager::class.java)
-  private val network = connectivity.activeNetwork ?: throw FilesFailure("wifi_required")
+  private val network = connectivity.activeNetwork ?: throw FilesFailure(if (allowCellular) "connection_unavailable" else "wifi_required")
   private fun currentNetwork() {
     val capabilities = connectivity.getNetworkCapabilities(network)
-    if (connectivity.activeNetwork != network || capabilities == null || NativeLanRoutes.transport(capabilities) == null) throw FilesFailure("wifi_required")
+    if (connectivity.activeNetwork != network || capabilities == null || NativeLanRoutes.internetTransport(capabilities, allowCellular) == null) {
+      throw FilesFailure(if (allowCellular) "connection_unavailable" else "wifi_required")
+    }
   }
   private val active = AtomicReference<Call?>()
   @Volatile private var cancelled = false

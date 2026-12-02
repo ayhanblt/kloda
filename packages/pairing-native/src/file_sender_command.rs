@@ -53,6 +53,8 @@ pub(crate) struct Reply {
     pub(crate) scope_state: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) peer_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) transport_mode: Option<&'static str>,
 }
 impl Task {
     pub(crate) fn parse(json: &str, descriptor: i32) -> Result<Self> {

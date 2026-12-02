@@ -66,9 +66,15 @@ export function ActivityPage({ onBack, view = 'activity', embedded = false, targ
         </View>}
       </View>
   ) : null;
+  const transportErrorCodes = new Set([
+    'lan_unavailable', 'connection_closed', 'wifi_required',
+    'cellular_disabled', 'remote_unavailable', 'turn_quota_exceeded',
+  ]);
+  const latestRunSucceeded = queue?.run?.state === 'finished' && !queue.run.errorCode;
   const shownErrorCodes = new Set<string>();
   const showErrorCode = (code: string | undefined | null) => {
     if (!code || shownErrorCodes.has(code)) return false;
+    if (latestRunSucceeded && transportErrorCodes.has(code)) return false;
     shownErrorCodes.add(code);
     return true;
   };
@@ -101,6 +107,7 @@ export function ActivityPage({ onBack, view = 'activity', embedded = false, targ
         <RichCard className="gap-3 p-5">
           <IconTile tone="brand"><FolderSync color={colors['brand-text']} size={22} /></IconTile>
           <Text className="text-lg font-inter-semibold text-primary-text">{t(queue?.run?.state === 'retry_wait' ? 'transfer.retryWaiting' : queue?.running ? 'transfer.running' : 'transfer.waiting')}</Text>
+          {queue?.transportMode && <Text className="font-sans text-xs font-inter-medium text-brand-text">{t(`transfer.transport.${queue.transportMode}`)}</Text>}
           {peer && <Text selectable className="font-sans text-sm leading-5 text-secondary-text">{t('transfer.peer', { fingerprint: peer })}</Text>}
           {queue?.run && <View accessibilityLiveRegion="polite">
             <Text className="font-sans text-sm leading-5 text-secondary-text">{t('transfer.runAttempt', { attempt: queue.run.attempts })}</Text>
@@ -149,7 +156,9 @@ export function ActivityPage({ onBack, view = 'activity', embedded = false, targ
                   { text: t('pairing.cancel'), style: 'cancel' },
                   { text: t('transfer.rebackup'), onPress: () => { void run(job); } },
                 ], { cancelable: true })} />}
-              {job.errorCode && <Text accessibilityRole="alert" className="font-sans text-sm leading-5 text-danger-text">{t(`transfer.errors.${job.errorCode}`, { defaultValue: t('transfer.errors.outcome_unknown') })}</Text>}
+              {job.errorCode && !(transportErrorCodes.has(job.errorCode) && shownErrorCodes.has(job.errorCode)) && (
+                <Text accessibilityRole="alert" className="font-sans text-sm leading-5 text-danger-text">{t(`transfer.errors.${job.errorCode}`, { defaultValue: t('transfer.errors.outcome_unknown') })}</Text>
+              )}
             </RichCard>
           );
         })}

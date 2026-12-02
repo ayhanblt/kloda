@@ -8,6 +8,11 @@ impl Actor {
             hardware_class: Some(self.installation.identity.hardware_class()),
             error_code: self.error.map(|error| error.code()),
             unpair_result: self.unpair_result.clone(),
+            transport_mode: if matches!(self.context.role, OwnerRole::Phone) {
+                self.file_sender.as_ref().map(|(_, ch)| ch.transport_mode())
+            } else {
+                None
+            },
             ..PairingStatus::default()
         };
         if matches!(self.context.role, OwnerRole::Phone) {

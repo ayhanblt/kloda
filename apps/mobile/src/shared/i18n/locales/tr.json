@@ -29,8 +29,8 @@
       "emptyLimited": "Dönen işler arasında eşleşen kayıt yok. Daha eski kayıtlar olabilir.",
       "limited": "{{count}} işten yalnız dönen {{shown}} iş incelendi; bu tüm journal değildir."
     },
-    "pause": "Senkronizasyonu duraklat",
-    "syncNow": "Şimdi senkronize et",
+    "pause": "Duraklat",
+    "syncNow": "Şimdi yedekle",
     "backups": {
       "title": "PC'deki tamamlanmış yedekleriniz",
       "description": "Yalnız bu telefonun mevcut eşleşmiş PC’deki tamamlanmış yedekleri listelenir. Dosyalar telefonda seçtiğiniz yeni bir konuma kaydedilir; mevcut dosyalar ve Photos orijinalleri değiştirilmez veya silinmez.",
@@ -141,13 +141,16 @@
       "recovery_lock_required": "Kurtarma kodunu göstermek için önce telefonuna ekran kilidi (PIN, desen, parola veya parmak izi) ekle.",
       "recovery_auth_failed": "Telefon kilidi doğrulanamadı. Tekrar dene.",
       "recovery_mismatch": "Girdiğin gruplar kodla eşleşmiyor. Kodu tekrar gösterip kontrol et.",
-      "recovery_code_invalid": "Bu kurtarma kodu geçerli değil. Yazım hatası olabilir; tüm grupları kontrol et."
+      "recovery_code_invalid": "Bu kurtarma kodu geçerli değil. Yazım hatası olabilir; tüm grupları kontrol et.",
+      "cellular_disabled": "Mobil veri yedeklemesi kapalı. Wi-Fi'ye bağlanın veya Ayarlar'dan mobil veriye izin verin.",
+      "remote_unavailable": "Eşlenen bilgisayara yerel ağ veya uzaktan bağlantı üzerinden ulaşılamadı.",
+      "turn_quota_exceeded": "Aylık uzaktan aktarım sınırı doldu. Yalnızca doğrudan Wi-Fi/P2P bağlantısı kullanılabilir."
     },
     "rebackup": "Bu sürümü yeniden yedekle",
     "rebackupConfirm": "Bu değişmemiş kaynak sürümü eşleşmiş bilgisayara açık isteğinizle yeniden gönderilsin mi? Bilgisayarda dosya erişimi onaylı olmalıdır.",
     "notificationsDisabled": "Bildirimler kapalı. Aktarım ve hata bildirimlerini göremeyebilirsiniz; yedekleme durumunu bu ekrandan takip edin.",
     "automaticPaused": "Otomatik yedekleme duraklatıldı. Açıkça devam edene kadar yeniden başlamaz.",
-    "continueAutomatic": "Otomatik yedeklemeye devam et",
+    "continueAutomatic": "Devam et",
     "pauseExplanation": "Duraklat, çalışan aktarımı ve otomatik yedeklemeyi durdurur. Şimdi eşitle yalnız tek bir çalışma başlatır; otomatik yedeklemeyi açmaz.",
     "retryWaiting": "Yeniden deneme bekleniyor",
     "runAttempt": "Erişim denemesi {{attempt}} / 5",
@@ -160,7 +163,12 @@
       "needs_attention": "Tarama bitti; ilgilenilmesi gereken işler var. Yedekleme tamamen başarılı değil.",
       "failed": "Çalışma durdu. Hatayı inceleyin; tamamlanmamış yedekler korundu."
     },
-    "unknownBytes": "—"
+    "unknownBytes": "—",
+    "transport": {
+      "lan": "Yerel ağ (LAN)",
+      "remote_p2p": "Uzaktan doğrudan (P2P)",
+      "remote_relay": "Uzaktan aktarım (TURN)"
+    }
   },
   "onboarding": {
     "live": "Live — ilk uygun fırsatta",
@@ -343,7 +351,10 @@
       "connection_closed": "Bağlantı kesildi. Bilgisayarında Kloda’nın açık olduğundan emin olup tekrar dene.",
       "outcome_unknown": "Eşleştirme durumu netleşmedi. Durumu yenileyip tekrar dene.",
       "cancelled": "İşlem iptal edildi.",
-      "revoked": "Bu eşleşme kaldırılmış. Yeniden QR tarayın."
+      "revoked": "Bu eşleşme kaldırılmış. Yeniden QR tarayın.",
+      "cellular_disabled": "Mobil veri yedeklemesi kapalı. Wi-Fi'ye bağlanın veya Ayarlar'dan mobil veriye izin verin.",
+      "remote_unavailable": "Eşlenen bilgisayara yerel ağ veya uzaktan bağlantı üzerinden ulaşılamadı.",
+      "turn_quota_exceeded": "Aylık uzaktan aktarım sınırı doldu. Yalnızca doğrudan Wi-Fi/P2P bağlantısı kullanılabilir."
     }
   },
   "computer": {
@@ -485,7 +496,7 @@
       "rerunSetup": "Kurulumu yeniden başlat",
       "background": "Arka plan çalışma",
       "cellular": "Hücresel yedekleme",
-      "cellularDesc": "Bu sürümde hücresel yedekleme seçeneği yok.",
+      "cellularDesc": "Wi-Fi yokken mobil veriyle yedekle.",
       "privacy": "Gizlilik",
       "photoAccess": "Fotoğraf erişimi",
       "photoAccessDesc": "Fotoğraf kaynağı seçimini Kaynaklar'da yönet.",
@@ -493,7 +504,11 @@
       "notificationsDesc": "Yedekleme bildirimleri mevcut aktarım akışında istenir; Etkinlik'i aç.",
       "about": "Hakkında",
       "configVersion": "Yapılandırma sürümü",
-      "versionUnknown": "Bilinmiyor"
+      "versionUnknown": "Bilinmiyor",
+      "cellularWarningTitle": "Mobil veriye izin verilsin mi?",
+      "cellularWarningBody": "Fotoğraf ve dosya yedeklemeleri Uzaktan PC, WebDAV ve bulut hedeflerinde yüksek miktarda mobil veri tüketebilir.",
+      "cellularWarningConfirm": "İzin ver",
+      "cellularWarningCancel": "Vazgeç"
     },
     "tray": {},
     "dialogs": {},

@@ -89,12 +89,18 @@ fn receiver_status_has_only_sanitized_observed_fields() {
     let status = ReceiverStatus {
         available: false,
         active_transfers: 2,
+        remote_available: true,
+        remote_transfers: 1,
         error_code: Some("backup_full"),
     };
     assert_eq!(
         serde_json::to_value(status).unwrap(),
         serde_json::json!({
-            "available": false, "activeTransfers": 2, "errorCode": "backup_full"
+            "available": false,
+            "activeTransfers": 2,
+            "remoteAvailable": true,
+            "remoteTransfers": 1,
+            "errorCode": "backup_full"
         })
     );
     assert_eq!(target_error(&crate::file_protocol::Error::Denied), None);

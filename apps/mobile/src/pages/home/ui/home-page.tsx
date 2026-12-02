@@ -132,10 +132,11 @@ export function StatusView({
   const c = useThemeColors();
   const insets = useContext(SafeAreaInsetsContext);
   const primary = state === 'setup';
+  const showResume = paused && state !== 'safe';
   const buttonBrand = primary || state === 'safe' || state === 'error' || state === 'attention';
-  const button = primary ? () => navigate(sourceCount ? 'computer' : 'sources') : state === 'syncing' ? pause : state === 'attention' ? () => navigate('activity') : paused ? resume : run;
-  const label = primary ? t(sourceCount ? 'statusUi.chooseTarget' : 'statusUi.chooseSources') : state === 'syncing' ? t('statusUi.pause') : state === 'attention' ? t('statusUi.review') : paused ? t('statusUi.resume') : t('statusUi.backupNow');
-  const Icon = state === 'syncing' ? Pause : paused ? Play : RefreshCw;
+  const button = primary ? () => navigate(sourceCount ? 'computer' : 'sources') : state === 'syncing' ? pause : state === 'attention' ? () => navigate('activity') : showResume ? resume : run;
+  const label = primary ? t(sourceCount ? 'statusUi.chooseTarget' : 'statusUi.chooseSources') : state === 'syncing' ? t('statusUi.pause') : state === 'attention' ? t('statusUi.review') : showResume ? t('statusUi.resume') : t('statusUi.backupNow');
+  const Icon = state === 'syncing' ? Pause : showResume ? Play : RefreshCw;
   const heroDotClass = state === 'error' ? 'bg-danger' : state === 'attention' ? 'bg-attention' : state === 'safe' || state === 'syncing' ? 'bg-brand' : 'bg-tertiary-text';
   const activeDestinations = targets.filter((target) => target.state !== 'disabled').map((target) => target.kind);
   const filledSegments = progress ? Math.max(1, Math.min(12, Math.round((progress.percent / 100) * 12))) : 0;
@@ -213,7 +214,7 @@ export function StatusView({
             {t(`statusUi.states.${state}`)}
           </Text>
           <Text className="font-sans text-sm leading-5 text-secondary-text">
-            {pcFolderPending && state === 'waiting' && !paused
+            {pcFolderPending && state === 'waiting' && !showResume
               ? t('statusUi.lines.folderPending', { name: pcFolderPending.name || t('computer.unnamedPc') })
               : t(`statusUi.lines.${state}`)}
           </Text>

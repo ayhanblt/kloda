@@ -2,15 +2,20 @@ package com.kloda.sync
 
 import org.json.JSONObject
 
-internal data class FilesAck(val id: String, val offset: Long, val state: String)
+internal data class FilesAck(val id: String, val offset: Long, val state: String, val transportMode: String? = null)
 
-internal class AndroidFilesTransfer(private val send: (String, Int) -> String) {
+internal class AndroidFilesTransfer(
+  private val send: (String, Int) -> String,
+  private val onTransportMode: (String) -> Unit = {}
+) {
   companion object {
-    val codes = setOf("invalid_qr", "unsupported_version", "lan_unavailable", "native_unsupported", "identity_unavailable",
+    val codes = setOf("invalid_qr", "unsupported_version", "lan_unavailable", "cellular_disabled",
+      "remote_unavailable", "turn_quota_exceeded", "native_unsupported", "identity_unavailable",
       "continuity_lost", "tls_rejected", "proof_rejected", "invitation_expired", "candidate_stale", "already_paired",
       "storage_failure", "connection_closed", "outcome_unknown", "cancelled", "revoked", "denied", "invalid_request",
       "owner_deleted", "not_found", "conflict", "hash_mismatch", "acl_busy", "acl_unavailable", "backup_unavailable", "backup_full",
       "backup_busy", "backup_permission_denied", "backup_path_rejected", "backup_scope_changed")
+    private val transportModes = setOf("lan", "remote_p2p", "remote_relay")
 
     private fun number(value: JSONObject, key: String): Long {
       val raw = value.get(key)
@@ -22,7 +27,12 @@ internal class AndroidFilesTransfer(private val send: (String, Int) -> String) {
       if (raw.length > 8192) throw FilesFailure("outcome_unknown")
       try {
         val value = JSONObject(raw)
-        if (value.keys().asSequence().any { it !in setOf("status", "operation", "errorCode") }) throw FilesFailure("outcome_unknown")
+        if (value.keys().asSequence().any { it !in setOf("status", "operation", "errorCode", "transportMode") }) throw FilesFailure("outcome_unknown")
+        val mode = if (value.has("transportMode")) {
+          val m = value.getString("transportMode")
+          if (m !in transportModes) throw FilesFailure("outcome_unknown")
+          m
+        } else null
         val status = number(value, "status")
         if (status != 0L && status !in 100..599) throw FilesFailure("outcome_unknown")
         if (value.has("errorCode")) {
@@ -45,7 +55,7 @@ internal class AndroidFilesTransfer(private val send: (String, Int) -> String) {
         val state = operation.getString("state")
         if (offset !in job.offset..job.size || state !in setOf("receiving", "validating", "publishing", "completed") ||
           state != "receiving" && offset != job.size) throw FilesFailure("outcome_unknown")
-        return FilesAck(id, offset, state)
+        return FilesAck(id, offset, state, mode)
       } catch (error: FilesFailure) { throw error }
       catch (_: Exception) { throw FilesFailure("outcome_unknown") }
     }
@@ -69,5 +79,5 @@ internal class AndroidFilesTransfer(private val send: (String, Int) -> String) {
   fun finalize(job: FilesJob): FilesAck = request(JSONObject().put("kind", "finalize").put("id", job.operationId), job)
 
   private fun request(command: JSONObject, job: FilesJob, descriptor: Int = -1): FilesAck =
-    parse(send(command.toString(), descriptor), job)
+    parse(send(command.toString(), descriptor), job).also { ack -> ack.transportMode?.let(onTransportMode) }
 }

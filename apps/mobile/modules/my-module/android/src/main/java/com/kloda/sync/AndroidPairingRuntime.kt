@@ -91,6 +91,7 @@ internal object AndroidPairingRuntime {
   fun currentOwner(context: Context): Long = synchronized(lock) {
     owner?.id ?: run {
       runCatching { KlodaPairingJni.setDeviceName(deviceLabel(context.applicationContext)) }
+      runCatching { KlodaPairingJni.setCellularAllowed(NativeLanRoutes.allowCellular(context.applicationContext)) }
       val platform = KlodaPairingPlatform(context.applicationContext)
       val id = try { KlodaPairingJni.open(platform) }
       catch (error: Throwable) { platform.nativeClose(""); throw error }

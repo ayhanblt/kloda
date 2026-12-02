@@ -73,7 +73,11 @@ struct Actor {
     file_transport: crate::file_transport::Managed,
     #[cfg(not(target_os = "android"))]
     last_file_activity: u64,
-    file_sender: Option<(Route, crate::file_sender::Channel)>,
+    file_sender: Option<(Option<Route>, crate::file_sender::Channel)>,
+    last_lan_probe: Option<std::time::Instant>,
+    #[cfg(not(target_os = "android"))]
+    remote_pc: Option<crate::remote_pc::RemotePc>,
+    remote_phone: Option<crate::remote_phone::RemotePhone>,
     #[cfg(not(target_os = "android"))]
     file_receiver: crate::file_receiver::Receiver,
     unpair_result: Option<crate::status::UnpairResult>,
@@ -247,5 +251,19 @@ pub(crate) fn run(
     let closed = Ok(PairingStatus::default());
     if let Some(reply) = close_reply {
         let _ = reply.send(closed);
+    }
+}
+
+impl Actor {
+    pub(super) fn drop_sid(&mut self, sid: &[u8; 16]) {
+        if self
+            .file_sender
+            .as_ref()
+            .is_some_and(|(_, channel)| &channel.record.sid == sid)
+        {
+            self.file_sender = None;
+        }
+        self.peers
+            .retain(|peer| peer.io.sid.as_ref().is_some_and(|saved| saved != sid));
     }
 }

@@ -40,6 +40,10 @@ impl Actor {
             #[cfg(not(target_os = "android"))]
             last_file_activity: 0,
             file_sender: None,
+            last_lan_probe: None,
+            #[cfg(not(target_os = "android"))]
+            remote_pc: None,
+            remote_phone: None,
             #[cfg(not(target_os = "android"))]
             file_receiver: crate::file_receiver::Receiver::new(),
             unpair_result: None,
@@ -50,6 +54,8 @@ impl Actor {
             if let Err(error) = owner.ensure_listener() {
                 owner.observe(error);
             }
+            #[cfg(not(target_os = "android"))]
+            owner.start_remote_pc();
         }
         #[cfg(not(target_os = "android"))]
         owner.maintain_backups();
@@ -132,7 +138,13 @@ impl Actor {
             self.last_maintenance = now;
             self.maintain_backups();
         }
+        #[cfg(not(target_os = "android"))]
+        let remote_active = self.remote_pc_active();
+        #[cfg(target_os = "android")]
+        let remote_active = false;
         if self.listener.is_none()
+            && self.file_transport.live_count() == 0
+            && !remote_active
             && self
                 .phone
                 .as_ref()
@@ -155,6 +167,8 @@ impl Actor {
             self.phone_tick(now);
             return;
         }
+        #[cfg(not(target_os = "android"))]
+        self.accept_remote_peers();
         #[cfg(not(target_os = "android"))]
         self.file_step(now);
         if let Err(error) = self.accept(now) {
@@ -264,18 +278,6 @@ impl Actor {
         self.observe(error);
     }
 
-    pub(super) fn drop_sid(&mut self, sid: &[u8; 16]) {
-        if self
-            .file_sender
-            .as_ref()
-            .is_some_and(|(_, channel)| &channel.record.sid == sid)
-        {
-            self.file_sender = None;
-        }
-        self.peers
-            .retain(|peer| peer.io.sid.as_ref().is_some_and(|saved| saved != sid));
-    }
-
     pub(super) fn shutdown(&mut self) {
         // Closing is not revocation: durable consumed/pending/pins survive explicitly.
         if let Some(pc) = &mut self.pc {
@@ -285,6 +287,13 @@ impl Actor {
         }
         self.phone = None;
         self.file_sender = None;
+        if let Some(mut remote) = self.remote_phone.take() {
+            remote.shutdown();
+        }
+        #[cfg(not(target_os = "android"))]
+        if let Some(mut remote) = self.remote_pc.take() {
+            remote.shutdown();
+        }
         self.file_transport.close();
         #[cfg(not(target_os = "android"))]
         self.file_receiver.cancel_all();

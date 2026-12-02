@@ -14,10 +14,11 @@ import { resolveDesktopDeviceName } from './device-name.js';
 import type { NativePairingOwner } from './native-pairing-owner.js';
 import { deviceScope, scopeSnapshot } from './pairing-scope.js';
 
-interface NativeAddon { openPairing(directory: string): Promise<NativePairingOwner>; setDeviceName?(name: string): void }
+interface NativeAddon { openPairing(directory: string): Promise<NativePairingOwner>; setDeviceName?(name: string): void; setRemoteSignalingUrl?(url?: string | null): void }
 const require = createRequire(import.meta.url);
 const errorCodes: Record<string, true> = {
-  invalid_qr: true, unsupported_version: true, lan_unavailable: true, native_unsupported: true,
+  invalid_qr: true, unsupported_version: true, lan_unavailable: true, cellular_disabled: true,
+  remote_unavailable: true, turn_quota_exceeded: true, native_unsupported: true,
   identity_unavailable: true, continuity_lost: true, tls_rejected: true, proof_rejected: true,
   invitation_expired: true, candidate_stale: true, already_paired: true, storage_failure: true,
   connection_closed: true, outcome_unknown: true, cancelled: true, revoked: true,
@@ -79,6 +80,8 @@ export async function startNativeReceiver(): Promise<void> {
       catch { throw Object.assign(new Error('native_unsupported'), { code: 'native_unsupported' }); }
       if (typeof addon.openPairing !== 'function') throw Object.assign(new Error('native_unsupported'), { code: 'native_unsupported' });
       if (typeof addon.setDeviceName === 'function') addon.setDeviceName(resolveDesktopDeviceName());
+      const sig = process.env.KLODA_SIGNALING_URL?.trim();
+      if (sig && typeof addon.setRemoteSignalingUrl === 'function') addon.setRemoteSignalingUrl(sig);
       const native = await addon.openPairing(join(app.getPath('userData'), 'pairing'));
       resolvedOwner = native;
       return native;
@@ -90,9 +93,9 @@ export async function startNativeReceiver(): Promise<void> {
   startupError = undefined;
 }
 
-export async function receiverStatus(): Promise<{ available: boolean; activeTransfers: number; errorCode?: string }> {
+export async function receiverStatus(): Promise<{ available: boolean; activeTransfers: number; remoteAvailable?: boolean; remoteTransfers?: number; errorCode?: string }> {
   if (!owner) return { available: false, activeTransfers: 0, errorCode: startupError ?? 'outcome_unknown' };
-  try { return JSON.parse(await (await owner).receiverStatus()) as { available: boolean; activeTransfers: number; errorCode?: string }; }
+  try { return JSON.parse(await (await owner).receiverStatus()) as { available: boolean; activeTransfers: number; remoteAvailable?: boolean; remoteTransfers?: number; errorCode?: string }; }
   catch (error) { return { available: false, activeTransfers: 0, errorCode: code(error) }; }
 }
 

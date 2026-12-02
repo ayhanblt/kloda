@@ -45,7 +45,8 @@ export interface DesktopPairingBridge {
 }
 
 export const pairingErrorCodes = [
-  'invalid_qr', 'unsupported_version', 'lan_unavailable', 'native_unsupported',
+  'invalid_qr', 'unsupported_version', 'lan_unavailable', 'cellular_disabled',
+  'remote_unavailable', 'turn_quota_exceeded', 'native_unsupported',
   'identity_unavailable', 'continuity_lost', 'tls_rejected', 'proof_rejected',
   'invitation_expired', 'candidate_stale', 'already_paired', 'storage_failure',
   'connection_closed', 'outcome_unknown', 'cancelled', 'revoked',

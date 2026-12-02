@@ -42,6 +42,9 @@ public final class KlodaSmbModule: Module {
     AsyncFunction("disableSmb") { (promise: Promise) in
       self.reply(promise) { try self.checkUi(); self.review.cancel(); self.restore.cancel(); self.photosRestore.cancel(); self.restoreRequest = nil; try IosSmbQueue.shared.disable(); IosSmbAutomaticCoordinator.shared.reconcile(); return try IosSmbQueue.shared.status() }
     }.runOnQueue(.main)
+    AsyncFunction("removeSmb") { (promise: Promise) in
+      self.reply(promise) { try self.checkUi(); self.review.cancel(); self.restore.cancel(); self.photosRestore.cancel(); self.restoreRequest = nil; try IosSmbQueue.shared.remove(); IosSmbAutomaticCoordinator.shared.reconcile(); var value = try IosSmbQueue.shared.status(); value["supported"] = true; return value }
+    }.runOnQueue(.main)
     AsyncFunction("runSmb") { (promise: Promise) in
       self.refresh(); self.reply(promise) { try self.checkUi(); return try IosSmbQueue.shared.start() }
     }.runOnQueue(.main)

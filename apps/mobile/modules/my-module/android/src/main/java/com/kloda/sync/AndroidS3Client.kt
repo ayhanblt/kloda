@@ -25,13 +25,16 @@ internal data class AndroidS3Reply(val status: Int, val body: String, val header
 
 // Native-only signed requests; no redirect, automatic replay, cookie, cache or credential discovery.
 internal class AndroidS3Client(context: Context, private val profile: AndroidS3Profile, private val check: () -> Unit) {
+  private val allowCellular = NativeLanRoutes.allowCellular(context)
   private val connectivity = context.getSystemService(ConnectivityManager::class.java)
-  private val network = connectivity.activeNetwork ?: throw S3Failure("wifi_required")
+  private val network = connectivity.activeNetwork ?: throw S3Failure(if (allowCellular) "connection_unavailable" else "wifi_required")
   private val active = AtomicReference<Call?>()
   private fun currentNetwork() {
     check()
     val capabilities = connectivity.getNetworkCapabilities(network)
-    if (connectivity.activeNetwork != network || capabilities == null || NativeLanRoutes.transport(capabilities) == null) throw S3Failure("wifi_required")
+    if (connectivity.activeNetwork != network || capabilities == null || NativeLanRoutes.internetTransport(capabilities, allowCellular) == null) {
+      throw S3Failure(if (allowCellular) "connection_unavailable" else "wifi_required")
+    }
   }
   private val client = OkHttpClientProvider.createClientBuilder()
     .socketFactory(network.socketFactory).dns(object : okhttp3.Dns {

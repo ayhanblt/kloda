@@ -57,3 +57,14 @@ test('other destinations get Pause and Back up now actions through otherControls
   await fireEvent.press(screen.getByRole('button', { name: 'Back up now' }));
   expect(otherRun).toHaveBeenCalledTimes(1);
 });
+
+test('Safe state shows Back up now and invokes run even if automaticPaused was flagged', async () => {
+  jest.mocked(useHomeStatus).mockReturnValue({ state: 'safe', pcSelected: true, others: [],
+    transfer: { queue: { automaticPaused: true, running: false, jobs: [], run: { state: 'finished' } }, working: false, run, pause: jest.fn(), resumeAutomatic },
+    webdav: { working: false, status: { configured: false, enabled: false, running: false } },
+  } as unknown as ReturnType<typeof useHomeStatus>);
+  await render(<ThemeProvider><HomePage sourceCount={1} navigate={jest.fn()} /></ThemeProvider>);
+  await fireEvent.press(screen.getByRole('button', { name: 'Back up now' }));
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(resumeAutomatic).not.toHaveBeenCalled();
+});

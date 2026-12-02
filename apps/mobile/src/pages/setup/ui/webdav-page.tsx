@@ -35,6 +35,6 @@ export function WebDavPage({ model: m, onBack }: { model: BackupSetupModel; onBa
         reason: t(reasonKey(diagnostic), diagnostic.kind === 'http' ? { status: diagnostic.status } : undefined),
       })}</Text>}
     </MobilePanel>
-    <WebDavBackupPanel tested={m.storageTested} testing={m.storageTesting} />
+    <WebDavBackupPanel tested={m.storageTested} testing={m.storageTesting} saved={Boolean(m.savedStorage)} onRemoved={m.clearStorage} />
   </MobileSurface>;
 }

@@ -62,6 +62,8 @@ declare class KlodaSyncRuntimeModule extends NativeModule<{}> {
   saveSchedule(intervalHours: 12 | 24, localTime: string): Promise<void>;
   saveLiveSchedule?(): Promise<void>;
   saveStorageConfig(endpoint: string, targetPath: string, username: string): Promise<void>;
+  loadCellularBackup?(): Promise<boolean>;
+  saveCellularBackup?(enabled: boolean): Promise<void>;
 }
 
 export default requireNativeModule<KlodaSyncRuntimeModule>('KlodaSyncRuntime');

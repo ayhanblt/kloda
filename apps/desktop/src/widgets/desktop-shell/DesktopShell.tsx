@@ -73,7 +73,7 @@ export function DesktopShell({
     statusLabel = t('tray.state.unknown');
     statusTone = 'danger';
   } else if (bgStatus) {
-    const active = bgStatus.backup.active || bgStatus.receiver.activeTransfers > 0;
+    const active = bgStatus.backup.active || bgStatus.receiver.activeTransfers > 0 || (bgStatus.receiver.remoteTransfers ?? 0) > 0;
     const err = Boolean(bgStatus.receiver.errorCode || bgStatus.backup.failed || bgStatus.shutdownError);
     if (err) {
       statusLabel = t('tray.state.error');
@@ -144,7 +144,7 @@ export function DesktopShell({
             <StatusPill tone={statusTone}>{statusLabel}</StatusPill>
             <p className="!font-normal !text-secondary-text">
               {bgStatus && !bgFailed
-                ? t(bgStatus.backup.active || bgStatus.receiver.activeTransfers > 0 ? 'background.active' : 'background.idle')
+                ? t(bgStatus.backup.active || bgStatus.receiver.activeTransfers > 0 || (bgStatus.receiver.remoteTransfers ?? 0) > 0 ? 'background.active' : 'background.idle')
                 : t('ui.localComputer')}
             </p>
           </div>

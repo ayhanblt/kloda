@@ -85,9 +85,9 @@ internal class AndroidWebDavVault(private val context: Context, private val slot
     } catch (error: FilesFailure) { throw error }
     catch (_: Exception) { throw FilesFailure("webdav_storage") }
   }
-  // Removes one added DAV destination's custody; the original WebDAV entry is never deleted here.
-  fun delete() = synchronized(AndroidSyncJournal.sourceLock) {
-    if (slot == null) throw FilesFailure("invalid_request")
+  // Removes one added DAV destination's custody, or the original WebDAV entry when allowLegacy=true.
+  fun delete(allowLegacy: Boolean = false) = synchronized(AndroidSyncJournal.sourceLock) {
+    if (slot == null && !allowLegacy) throw FilesFailure("invalid_request")
     try {
       file.delete()
       val directory = android.system.Os.open(context.noBackupFilesDir.path, android.system.OsConstants.O_RDONLY or android.system.OsConstants.O_NOFOLLOW, 0)

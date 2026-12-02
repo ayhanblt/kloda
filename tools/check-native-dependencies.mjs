@@ -3,7 +3,9 @@ import { spawnSync } from 'node:child_process';
 
 const policy = {
   axum: ['0.8.9', false, ['http1', 'tokio']],
-  tokio: ['1.50.0', false, ['rt', 'net', 'io-util', 'sync', 'time']],
+  tokio: ['1.54.1', false, ['rt', 'rt-multi-thread', 'net', 'io-util', 'sync', 'time']],
+  'async-trait': ['0.1.92', true, []],
+  bytes: ['1.12.2', true, []],
   rustls: ['0.23.45', false, ['std', 'ring']],
   'tokio-rustls': ['0.26.6', false, []],
   hyper: ['1.12.0', false, ['client', 'http1']],
@@ -12,7 +14,9 @@ const policy = {
   'cap-std': ['4.0.3', false, []],
 
   ring: ['0.17.14', true, []],
-  socket2: ['0.6.1', true, ['all']],
+  socket2: ['0.6.5', true, ['all']],
+  webrtc: ['0.21.2', false, ['runtime-tokio', 'crypto-ring']],
+  'webpki-roots': ['1.0.12', true, []],
   zeroize: ['1.8.2', true, []],
 };
 const sorted = (values) => [...values].sort();

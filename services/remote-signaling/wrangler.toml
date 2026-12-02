@@ -1,0 +1,14 @@
+name = "kloda-remote-signaling"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kloda-remote-signaling"
+database_id = "845b8c99-85c3-4e18-a040-ebd989fe9d8d"
+migrations_dir = "migrations"
+
+[vars]
+TURN_MONTHLY_CAP_BYTES = "966367641600"
+TURN_TICKET_TTL_SECONDS = "1200"
+SIGNAL_TTL_SECONDS = "90"

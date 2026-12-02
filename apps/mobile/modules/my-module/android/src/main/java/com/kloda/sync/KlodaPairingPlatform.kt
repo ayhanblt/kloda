@@ -25,6 +25,12 @@ internal class KlodaPairingPlatform(context: Context) {
     private val routes = NativeLanRoutes(applicationContext)
 
     fun nativeRouteSnapshot(peer: String): String = routes.snapshot(peer)
+    fun nativeNetworkClass(unused: String): String {
+        require(unused.isEmpty())
+        val connectivity = applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
+            ?: return "none"
+        return NativeLanRoutes.networkClass(connectivity)
+    }
     fun nativeDirectory(unused: String): String {
         require(unused.isEmpty())
         return java.io.File(applicationContext.noBackupFilesDir, "pairing").absolutePath

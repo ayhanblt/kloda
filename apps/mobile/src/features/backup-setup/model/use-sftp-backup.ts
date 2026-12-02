@@ -25,10 +25,10 @@ export function useSftpBackup() {
     } catch (cause) { if (alive.current) setError(sftpErrorCode(cause)); }
     finally { busy.current = false; if (alive.current) setProbing(false); }
   };
-  const action = async (name: 'save' | 'enable' | 'disable' | 'run' | 'pause') => {
+  const action = async (name: 'save' | 'enable' | 'disable' | 'run' | 'pause' | 'remove') => {
     if (busy.current || AppState.currentState === 'background' || AppState.currentState === 'inactive') return;
     busy.current = true; setWorking(true); setError(null);
-    try { const value = await (name === 'save' ? sftp.configure(form) : sftp.action(name)); if (alive.current) { setStatus(value); if (name === 'save') { setForm({ ...form,password: '' }); setProbed(false); } } }
+    try { const value = await (name === 'save' ? sftp.configure(form) : sftp.action(name)); if (alive.current) { setStatus(value); if (name === 'save') { setForm({ ...form,password: '' }); setProbed(false); } else if (name === 'remove') { setForm(emptySftpForm); setProbed(false); } } }
     catch (cause) { if (alive.current) setError(sftpErrorCode(cause)); }
     finally { busy.current = false; if (alive.current) setWorking(false); }
   };

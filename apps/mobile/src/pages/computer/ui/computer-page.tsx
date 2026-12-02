@@ -131,6 +131,9 @@ export function ComputerPage({ onBack, onActivity, embedded = false }: {
                     <View className="min-w-0 flex-1 gap-0.5">
                       <Text accessibilityRole="header" className="text-lg font-inter-semibold text-primary-text">{pcName}</Text>
                       <Text className="font-sans text-xs text-secondary-text">{t('computer.paired')}</Text>
+                      {status?.transportMode && (
+                        <Text className="font-sans text-xs font-inter-medium text-brand-text">{t(`transfer.transport.${status.transportMode}`)}</Text>
+                      )}
                     </View>
                   </View>
 

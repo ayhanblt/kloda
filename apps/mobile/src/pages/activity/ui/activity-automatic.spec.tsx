@@ -70,3 +70,25 @@ it.each([{ fontScale: 1, height: 852 }, { fontScale: 2.643, height: 852 }, { fon
   await surface.unmount();
   await act(async () => { Native.Dimensions.set({ window: original }); });
 });
+
+it('keeps compact single-line pause/sync buttons and avoids duplicate transport alerts across summary and job cards', async () => {
+  const job = {
+    id: 'job-lan', sourceId: 'source', recordId: 'AAAAAAAAAAAAAAAAAAAAAA', name: 'photo.jpg',
+    state: 'blocked' as const, acknowledgedBytes: '0', totalBytes: '10', errorCode: 'lan_unavailable',
+  };
+  const deletedJob = {
+    id: 'job-del', sourceId: 'source', recordId: 'AAAAAAAAAAAAAAAAAAAAAA', name: 'old.jpg',
+    state: 'owner_deleted' as const, acknowledgedBytes: '10', totalBytes: '10', errorCode: 'owner_deleted',
+  };
+  jest.mocked(fileTransfer.status).mockResolvedValue({
+    running: false, jobs: [job, deletedJob], totalJobs: '2', hasMore: false,
+    automaticPaused: false,
+    run: { id: 'run-1', recordId: 'AAAAAAAAAAAAAAAAAAAAAA', state: 'paused', attempts: 2, errorCode: 'lan_unavailable' },
+  });
+  const surface = await render(<ActivityPage onBack={() => undefined} />);
+  await waitFor(() => expect(surface.getAllByText(i18n.t('transfer.errors.lan_unavailable'))).toHaveLength(1));
+  expect(surface.getAllByText(i18n.t('transfer.errors.owner_deleted'))).toHaveLength(1);
+  expect(surface.getByText(i18n.t('transfer.pause')).props.numberOfLines).toBe(1);
+  expect(surface.getByText(i18n.t('transfer.syncNow')).props.numberOfLines).toBe(1);
+  await surface.unmount();
+});

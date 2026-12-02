@@ -66,6 +66,7 @@ class KlodaSftpModule : Module() {
     }
     AsyncFunction("enableSftp") { guarded { checkUi(); queue().enable(); AndroidSftpScheduler.reconcileAsync(context()); queue().status() } }
     AsyncFunction("disableSftp") { guarded { checkUi(); cancelRestore(); reviews?.cancel(); queue().disable(); AndroidSftpScheduler.reconcileAsync(context()); queue().status() } }
+    AsyncFunction("removeSftp") { guarded { checkUi(); cancelRestore(); reviews?.cancel(); queue().remove(); AndroidSftpScheduler.reconcileAsync(context()); queue().status() + mapOf("supported" to AndroidSftpRuntime.supported()) } }
     AsyncFunction("runSftp") { guarded {
       checkUi(); queue().start()
     } }

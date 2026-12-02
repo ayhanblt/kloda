@@ -68,6 +68,7 @@ interface NativeFtps {
   ftpsRequest?(): unknown;
   ftpsStatus(): Promise<unknown>; configureFtps(address: string, port: number, hostname: string, root: string, username: string, password: string): Promise<unknown>;
   enableFtps(): Promise<unknown>; disableFtps(): Promise<unknown>; runFtps(): Promise<unknown>; pauseFtps(): Promise<unknown>;
+  removeFtps?(): Promise<unknown>;
   ftpsBackups(after: string): Promise<unknown>; ftpsIssues(after: string): Promise<unknown>;
   reviewFtps(id: string, request: string): Promise<unknown>; cancelFtpsReview(request: string): Promise<void>;
   restoreFtpsFile(id: string, request: string): Promise<unknown>; restoreFtpsPhotos(id: string, request: string): Promise<unknown>; cancelFtpsRestore(request: string): Promise<void>;
@@ -77,8 +78,8 @@ export const ftps = {
   newRequest(): string { const native = requireOptionalNativeModule<NativeFtps>('KlodaFtps'); if (typeof native?.ftpsRequest !== 'function') throw new Error('native_unsupported'); return text(native.ftpsRequest(), uuid); },
   async status() { const native = requireOptionalNativeModule<NativeFtps>('KlodaFtps'); return typeof native?.ftpsStatus === 'function' ? ftpsStatusFromNative(await native.ftpsStatus()) : { supported: false, configured: false, enabled: false, running: false }; },
   async configure(raw: FtpsForm) { const f = validateFtpsForm(raw); return ftpsStatusFromNative({ ...object(await ftpsNative().configureFtps(f.address,Number(f.port),f.hostname,f.root,f.username,f.password), ['supported','configured','enabled','running','targetId','config','run','errorCode','automaticError']), supported: true }); },
-  async action(action: 'enable' | 'disable' | 'run' | 'pause') {
-    const native = ftpsNative(); const result = await ({ enable: () => native.enableFtps(), disable: () => native.disableFtps(), run: () => native.runFtps(), pause: () => native.pauseFtps() })[action]();
+  async action(action: 'enable' | 'disable' | 'run' | 'pause' | 'remove') {
+    const native = ftpsNative(); const result = await ({ enable: () => native.enableFtps(), disable: () => native.disableFtps(), run: () => native.runFtps(), pause: () => native.pauseFtps(), remove: () => native.removeFtps!() })[action]();
     return ftpsStatusFromNative({ ...object(result,['supported','configured','enabled','running','targetId','config','run','errorCode','automaticError']), supported: true });
   },
 };

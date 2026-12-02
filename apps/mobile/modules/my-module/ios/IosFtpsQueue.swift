@@ -108,6 +108,19 @@ final class IosFtpsQueue {
       } catch { try? value.database.execute("ROLLBACK"); throw error }
     }
   }
+  func remove() throws {
+    try pause(code: "settings_changed")
+    try IosWebDavContext.synchronized {
+      let value = try journal(); try value.database.execute("BEGIN IMMEDIATE")
+      do {
+        try value.invalidate()
+        try value.database.execute("DELETE FROM ftps_enabled")
+        try value.database.execute("DELETE FROM ftps_profile")
+        try value.database.execute("COMMIT")
+      } catch { try? value.database.execute("ROLLBACK"); throw error }
+      try IosFtpsVault.delete()
+    }
+  }
   func available(lease: IosBackgroundLease?) -> Bool { IosWebDavContext.synchronized { active == nil && foregroundWork == nil && (foreground || lease != nil) } }
   func beginReview(_ ticket: UUID) throws {
     try IosWebDavContext.synchronized {

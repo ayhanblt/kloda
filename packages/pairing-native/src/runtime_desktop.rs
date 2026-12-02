@@ -66,6 +66,9 @@ impl Actor {
         ReceiverStatus {
             available: error.is_none() && self.listener.is_some(),
             active_transfers: self.file_transport.live_count(),
+            remote_available: self.fatal.is_none()
+                && self.remote_pc.as_ref().is_some_and(|remote| remote.is_enabled()),
+            remote_transfers: self.file_transport.remote_count(),
             error_code: error.map(PairingError::code).or(scope_error).or_else(|| {
                 self.receiver_errors
                     .values()

@@ -134,3 +134,47 @@ int kloda_ios_route_select(void *raw, const char *name, uint32_t index) {
 void kloda_ios_route_close(void *raw) {
     if (raw) { @autoreleasepool { (void)CFBridgingRelease(raw); } }
 }
+
+@interface KlodaNetworkObserver : NSObject
+@property(nonatomic, strong) nw_path_t path;
+@property(nonatomic, strong) nw_path_monitor_t monitor;
+@property(nonatomic, strong) dispatch_semaphore_t ready;
+@end
+
+@implementation KlodaNetworkObserver
++ (instancetype)shared {
+    static KlodaNetworkObserver *instance = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        instance = [KlodaNetworkObserver new];
+        instance.ready = dispatch_semaphore_create(0);
+        instance.monitor = nw_path_monitor_create();
+        nw_path_monitor_set_update_handler(instance.monitor, ^(nw_path_t path) {
+            @synchronized(instance) {
+                BOOL first = instance.path == nil;
+                instance.path = path;
+                if (first) dispatch_semaphore_signal(instance.ready);
+            }
+        });
+        nw_path_monitor_set_queue(instance.monitor, dispatch_queue_create("com.kloda.ios.netclass", DISPATCH_QUEUE_SERIAL));
+        nw_path_monitor_start(instance.monitor);
+        dispatch_semaphore_wait(instance.ready, dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC));
+    });
+    return instance;
+}
+- (int)networkClass {
+    @synchronized(self) {
+        if (!self.path || nw_path_get_status(self.path) != nw_path_status_satisfied) return 0;
+        if (nw_path_uses_interface_type(self.path, nw_interface_type_wifi)) return 1;
+        if (nw_path_uses_interface_type(self.path, nw_interface_type_wired)) return 2;
+        if (nw_path_uses_interface_type(self.path, nw_interface_type_cellular)) return 3;
+        return 0;
+    }
+}
+@end
+
+int kloda_ios_network_class(void) {
+    @autoreleasepool {
+        return [[KlodaNetworkObserver shared] networkClass];
+    }
+}

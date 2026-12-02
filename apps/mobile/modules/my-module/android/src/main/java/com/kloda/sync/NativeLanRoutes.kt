@@ -224,6 +224,9 @@ internal class NativeLanRoutes(context: Context) : AutoCloseable {
   }
 
   companion object {
+    fun allowCellular(context: Context): Boolean =
+      context.getSharedPreferences("kloda-sync", 0).getBoolean("allowCellularBackup", false)
+
     fun transport(value: NetworkCapabilities): String? {
     if (!value.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) return null
     // hasTransport safely returns false for unknown enum slots, including future non-LAN transports.
@@ -235,6 +238,24 @@ internal class NativeLanRoutes(context: Context) : AutoCloseable {
     return if (wifi) "wifi" else "ethernet"
   }
 
+    fun internetTransport(value: NetworkCapabilities, allowCellular: Boolean): String? {
+      transport(value)?.let { return it }
+      if (!allowCellular || !value.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) return null
+      if ((0..63).any { it != NetworkCapabilities.TRANSPORT_CELLULAR && value.hasTransport(it) }) return null
+      return if (value.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) "cellular" else null
+    }
+
+    fun networkClass(connectivity: ConnectivityManager): String {
+      val network = connectivity.activeNetwork ?: return "none"
+      val caps = connectivity.getNetworkCapabilities(network) ?: return "none"
+      if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) return "none"
+      return when {
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+        else -> "none"
+      }
+    }
   }
 
   private fun supported(ip: InetAddress): Boolean {

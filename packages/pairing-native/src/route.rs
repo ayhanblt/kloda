@@ -260,3 +260,27 @@ impl Route {
         }
     }
 }
+
+pub(crate) fn network_class(context: &crate::handle::NativeContext) -> crate::remote_config::NetworkClass {
+    if let Some(overridden) = crate::remote_config::test_network_class() {
+        return overridden;
+    }
+    #[cfg(target_os = "android")]
+    {
+        context
+            .platform
+            .call_string("nativeNetworkClass", "")
+            .map(|label| crate::remote_config::NetworkClass::from_label(&label))
+            .unwrap_or(crate::remote_config::NetworkClass::None)
+    }
+    #[cfg(target_os = "ios")]
+    {
+        let _ = context;
+        platform::network_class()
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let _ = context;
+        crate::remote_config::NetworkClass::Wifi
+    }
+}

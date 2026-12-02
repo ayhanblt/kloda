@@ -5,14 +5,26 @@ use crate::store_rows::{RecordRole, RecordState};
 impl Actor {
     #[cfg(not(target_os = "android"))]
     pub(super) fn file_step(&mut self, now: u64) {
-        let route = self
+        let lan_ok = self
             .listener
             .as_ref()
             .ok_or(PairingError::LanUnavailable)
             .and_then(|listener| self.file_transport.check_routes(&listener.route));
-        if let Err(error) = route {
-            self.fail_all(error);
-            return;
+        if lan_ok.is_err() {
+            self.file_transport.close_lan_peers();
+            if let Some(pc) = &mut self.pc {
+                if matches!(pc.phase(), Phase::Open | Phase::Reserved) {
+                    pc.invalidate();
+                }
+            }
+            self.peers.clear();
+            self.listener = None;
+            if self.file_transport.remote_count() == 0 {
+                if let Err(error) = lan_ok {
+                    self.observe(error);
+                }
+                return;
+            }
         }
         for _ in 0..8 {
             let progressed = self.file_transport.poll_burst(64, true);
@@ -28,11 +40,21 @@ impl Actor {
             }
             let authorized = self.guard().and_then(|_| {
                 command.evidence.check_live()?;
-                self.listener
-                    .as_ref()
-                    .ok_or(PairingError::LanUnavailable)?
-                    .route
-                    .check(command.evidence.ip)
+                match command.evidence.origin {
+                    crate::file_transport_io::PeerOrigin::Lan(ip) => self
+                        .listener
+                        .as_ref()
+                        .ok_or(PairingError::LanUnavailable)?
+                        .route
+                        .check(ip),
+                    crate::file_transport_io::PeerOrigin::Remote { pair_id, .. } => {
+                        if command.sid == pair_id {
+                            Ok(())
+                        } else {
+                            Err(PairingError::TlsRejected)
+                        }
+                    }
+                }
             });
             let revoke = matches!(&command.request, crate::file_protocol::Request::RevokePair);
             let request_kind = super::desktop::request_kind(&command.request);
@@ -193,17 +215,50 @@ impl Actor {
             return Err(PairingError::TlsRejected);
         }
         let hint = record.hint.as_ref().ok_or(PairingError::ContinuityLost)?;
-        #[cfg(target_os = "android")]
-        let route = crate::route::for_peer(hint, &self.context.platform)?;
-        #[cfg(not(target_os = "android"))]
-        let route = crate::route::for_peer(hint)?;
-        route.check(hint.ip)?;
-        let socket = route.connect(hint, Duration::from_millis(250))?;
-        let key = self.installation.certified_key.clone();
+        let lan_result = (|| {
+            #[cfg(target_os = "android")]
+            let route = crate::route::for_peer(hint, &self.context.platform)?;
+            #[cfg(not(target_os = "android"))]
+            let route = crate::route::for_peer(hint)?;
+            route.check(hint.ip)?;
+            let socket = route.connect(hint, Duration::from_millis(250))?;
+            let key = self.installation.certified_key.clone();
+            self.file_transport.runtime().block_on(async {
+                tokio::time::timeout(
+                    Duration::from_secs(3),
+                    crate::file_transport_client::revoke(socket, key, record, &route),
+                )
+                .await
+                .map_err(|_| PairingError::ConnectionClosed)?
+            })
+        })();
+        if lan_result.is_ok() {
+            return Ok(());
+        }
+        let net = crate::route::network_class(&self.context);
+        crate::remote_phone::check_remote_policy(net)?;
+        if self.remote_phone.is_none() {
+            self.remote_phone = Some(crate::remote_phone::RemotePhone::new()?);
+        }
+        let context = &self.context;
+        let check_policy = || {
+            crate::remote_phone::check_remote_policy(crate::route::network_class(context))
+        };
+        let channel = self
+            .remote_phone
+            .as_ref()
+            .ok_or(PairingError::RemoteUnavailable)?
+            .connect(
+                record,
+                self.installation.identity.spki(),
+                &self.installation.identity.signing_key(),
+                &self.installation.certified_key,
+                check_policy,
+            )?;
         self.file_transport.runtime().block_on(async {
             tokio::time::timeout(
-                Duration::from_secs(3),
-                crate::file_transport_client::revoke(socket, key, record, &route),
+                Duration::from_secs(5),
+                crate::file_transport_client::revoke_channel(channel, record, check_policy),
             )
             .await
             .map_err(|_| PairingError::ConnectionClosed)?

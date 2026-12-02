@@ -34,14 +34,21 @@ enum IosFilesTransfer {
   }
   static func response(_ value: [String: Any], fields: Set<String>) throws -> [String: Any] {
     let status = try number(value, "status")
+    let transportModes: Set<String> = ["lan", "remote_p2p", "remote_relay"]
+    if let rawMode = value["transportMode"] {
+      guard let mode = rawMode as? String, transportModes.contains(mode) else {
+        throw IosPairingFailure.native("outcome_unknown")
+      }
+    }
+    let keys = Set(value.keys).subtracting(["transportMode"])
     if let code = value["errorCode"] as? String {
-      let codes = ["invalid_request", "lan_unavailable", "native_unsupported", "identity_unavailable", "continuity_lost", "tls_rejected", "candidate_stale", "storage_failure", "connection_closed", "outcome_unknown", "cancelled", "revoked", "denied", "owner_deleted", "not_found", "conflict", "hash_mismatch", "acl_busy", "acl_unavailable", "backup_unavailable", "backup_full", "backup_busy", "backup_permission_denied", "backup_path_rejected", "backup_scope_changed"]
-      guard Set(value.keys) == ["status", "errorCode"], status == 0 || (400...599).contains(status), codes.contains(code) else {
+      let codes = ["invalid_request", "lan_unavailable", "cellular_disabled", "remote_unavailable", "turn_quota_exceeded", "native_unsupported", "identity_unavailable", "continuity_lost", "tls_rejected", "candidate_stale", "storage_failure", "connection_closed", "outcome_unknown", "cancelled", "revoked", "denied", "owner_deleted", "not_found", "conflict", "hash_mismatch", "acl_busy", "acl_unavailable", "backup_unavailable", "backup_full", "backup_busy", "backup_permission_denied", "backup_path_rejected", "backup_scope_changed"]
+      guard keys == ["status", "errorCode"], status == 0 || (400...599).contains(status), codes.contains(code) else {
         throw IosPairingFailure.native("outcome_unknown")
       }
       throw IosPairingFailure.native(code)
     }
-    guard status == 200, Set(value.keys) == fields.union(["status"]) else { throw IosPairingFailure.native("outcome_unknown") }
+    guard status == 200, keys == fields.union(["status"]) else { throw IosPairingFailure.native("outcome_unknown") }
     return value
   }
   static func ack(_ value: [String: Any], job: IosFilesJob) throws -> IosFileAck {

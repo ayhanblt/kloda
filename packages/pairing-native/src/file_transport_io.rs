@@ -1,94 +1,24 @@
 use crate::error::{PairingError, Result};
 use crate::key::Spki;
+#[cfg(not(target_os = "android"))]
+use crate::remote_stream::DataChannelStream;
 use rustls::Connection;
-use std::io::{self, Read, Write};
-use std::net::{IpAddr, Shutdown, TcpStream};
+use std::io::{self, ErrorKind, Read, Write};
+use std::net::TcpStream;
 use std::pin::Pin;
-use std::sync::{
-    atomic::{AtomicBool, AtomicU64, Ordering},
-    Arc, Mutex,
-};
+#[cfg(not(target_os = "android"))]
+use std::sync::{atomic::AtomicBool, Arc};
 use std::task::{Context, Poll};
-use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
-#[derive(Clone)]
-pub(crate) struct Evidence {
-    pub(crate) peer: Spki,
-    pub(crate) ip: IpAddr,
-    state: Arc<LiveState>,
-}
-impl std::fmt::Debug for Evidence {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("NativeFilePeer")
-            .field("ip", &self.ip)
-            .finish_non_exhaustive()
-    }
-}
-struct LiveState {
-    live: AtomicBool,
-    socket: TcpStream,
-    last_progress: Mutex<Instant>,
-    progress_seq: AtomicU64,
-}
-const INACTIVITY: Duration = Duration::from_secs(60);
-impl Evidence {
-    pub(crate) fn check_live(&self) -> Result<()> {
-        let expired = self
-            .state
-            .last_progress
-            .lock()
-            .map(|progress| progress.elapsed() >= INACTIVITY)
-            .unwrap_or(true);
-        if expired {
-            self.close();
-        }
-        if !self.state.live.load(Ordering::Acquire) {
-            return Err(PairingError::ConnectionClosed);
-        }
-        let mut byte = [0];
-        match self.state.socket.peek(&mut byte) {
-            Ok(0) => {
-                self.close();
-                Err(PairingError::ConnectionClosed)
-            }
-            Ok(_) => Ok(()),
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(()),
-            Err(_) => Err(PairingError::ConnectionClosed),
-        }
-    }
-    pub(crate) fn close(&self) {
-        self.state.live.store(false, Ordering::Release);
-        let _ = self.state.socket.shutdown(Shutdown::Both);
-    }
-    pub(crate) fn same_channel(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.state, &other.state)
-    }
-    #[cfg_attr(target_os = "android", allow(dead_code))]
-    pub(crate) fn progress_seq(&self) -> u64 {
-        self.state.progress_seq.load(Ordering::Relaxed)
-    }
-    fn note_progress(&self) -> io::Result<()> {
-        let mut progress = self
-            .state
-            .last_progress
-            .lock()
-            .map_err(|_| io::ErrorKind::BrokenPipe)?;
-        if progress.elapsed() >= INACTIVITY || !self.state.live.load(Ordering::Acquire) {
-            drop(progress);
-            self.close();
-            return Err(io::ErrorKind::TimedOut.into());
-        }
-        *progress = Instant::now();
-        self.state.progress_seq.fetch_add(1, Ordering::Relaxed);
-        Ok(())
-    }
-}
+#[path = "file_transport_peer.rs"]
+mod peer;
+pub(crate) use peer::{Evidence, PeerOrigin, PeerStream};
+use peer::PollIo;
 
 /// Only an already completed full native FILE handshake can create this stream.
 pub(crate) struct TlsIo {
-    socket: tokio::net::TcpStream,
+    stream: PeerStream,
     connection: Connection,
     evidence: Evidence,
 }
@@ -109,59 +39,48 @@ impl TlsIo {
             tokio::net::TcpStream::from_std(socket).map_err(|_| PairingError::ConnectionClosed)?;
         connection.set_buffer_limit(Some(crate::file_protocol::CHUNK_LIMIT + 8192));
         Ok(Self {
-            socket,
+            stream: PeerStream::Lan(socket),
             connection,
-            evidence: Evidence {
-                peer,
-                ip,
-                state: Arc::new(LiveState {
-                    live: AtomicBool::new(true),
-                    socket: probe,
-                    last_progress: Mutex::new(Instant::now()),
-                    progress_seq: AtomicU64::new(0),
-                }),
-            },
+            evidence: Evidence::lan(peer, ip, probe),
         })
+    }
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn new_remote(
+        stream: DataChannelStream,
+        remote_live: Arc<AtomicBool>,
+        mut connection: Connection,
+        peer: Spki,
+        pair_id: [u8; 16],
+        relay: bool,
+    ) -> Self {
+        connection.set_buffer_limit(Some(crate::file_protocol::CHUNK_LIMIT + 8192));
+        Self {
+            stream: PeerStream::Remote(stream),
+            connection,
+            evidence: Evidence::remote(peer, pair_id, relay, remote_live),
+        }
     }
     pub(crate) fn evidence(&self) -> Evidence {
         self.evidence.clone()
     }
     fn flush_tls(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         if self.evidence.check_live().is_err() {
-            return Poll::Ready(Err(io::ErrorKind::BrokenPipe.into()));
+            return Poll::Ready(Err(ErrorKind::BrokenPipe.into()));
         }
         while self.connection.wants_write() {
-            match self.connection.write_tls(&mut SocketIo(&self.socket)) {
-                Ok(0) => return Poll::Ready(Err(io::ErrorKind::BrokenPipe.into())),
+            let mut io = PollIo(&mut self.stream, cx);
+            match self.connection.write_tls(&mut io) {
+                Ok(0) => return Poll::Ready(Err(ErrorKind::BrokenPipe.into())),
                 Ok(_) => {
                     if let Err(error) = self.evidence.note_progress() {
                         return Poll::Ready(Err(error));
                     }
                 }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                    match self.socket.poll_write_ready(cx) {
-                        Poll::Ready(Ok(())) => continue,
-                        other => return other,
-                    }
-                }
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return Poll::Pending,
                 Err(e) => return Poll::Ready(Err(e)),
             }
         }
         Poll::Ready(Ok(()))
-    }
-}
-struct SocketIo<'a>(&'a tokio::net::TcpStream);
-impl Read for SocketIo<'_> {
-    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        self.0.try_read(bytes)
-    }
-}
-impl Write for SocketIo<'_> {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.try_write(bytes)
-    }
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
     }
 }
 impl AsyncRead for TlsIo {
@@ -172,7 +91,7 @@ impl AsyncRead for TlsIo {
     ) -> Poll<io::Result<()>> {
         let this = self.get_mut();
         if this.evidence.check_live().is_err() {
-            return Poll::Ready(Err(io::ErrorKind::BrokenPipe.into()));
+            return Poll::Ready(Err(ErrorKind::BrokenPipe.into()));
         }
         if output.remaining() == 0 {
             return Poll::Ready(Ok(()));
@@ -183,16 +102,20 @@ impl AsyncRead for TlsIo {
                     output.advance(n);
                     return Poll::Ready(Ok(()));
                 }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => (),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => (),
                 Err(e) => return Poll::Ready(Err(e)),
             }
             if let Poll::Ready(Err(e)) = this.flush_tls(cx) {
                 return Poll::Ready(Err(e));
             }
-            match this.connection.read_tls(&mut SocketIo(&this.socket)) {
+            let read_res = {
+                let mut io = PollIo(&mut this.stream, cx);
+                this.connection.read_tls(&mut io)
+            };
+            match read_res {
                 Ok(0) => {
                     this.evidence.close();
-                    return Poll::Ready(Err(io::ErrorKind::UnexpectedEof.into()));
+                    return Poll::Ready(Err(ErrorKind::UnexpectedEof.into()));
                 }
                 Ok(_) => {
                     if let Err(error) = this.evidence.note_progress() {
@@ -210,12 +133,7 @@ impl AsyncRead for TlsIo {
                         }
                     }
                 }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                    match this.socket.poll_read_ready(cx) {
-                        Poll::Ready(Ok(())) => continue,
-                        other => return other,
-                    }
-                }
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return Poll::Pending,
                 Err(e) => {
                     this.evidence.close();
                     return Poll::Ready(Err(e));
@@ -256,43 +174,5 @@ impl AsyncWrite for TlsIo {
 impl Drop for TlsIo {
     fn drop(&mut self) {
         self.evidence.close();
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    fn progress(evidence: &Evidence) -> std::sync::MutexGuard<'_, Instant> {
-        match evidence.state.last_progress.lock() {
-            Ok(progress) => progress,
-            Err(_) => panic!("inactivity fixture progress poisoned"),
-        }
-    }
-    #[test]
-    fn real_socket_inactivity_expires_without_commands_extending_it() {
-        let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let _peer = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
-        let (socket, address) = listener.accept().unwrap();
-        socket.set_nonblocking(true).unwrap();
-        let evidence = Evidence {
-            peer: crate::state::test_support::key("phone"),
-            ip: address.ip(),
-            state: Arc::new(LiveState {
-                live: AtomicBool::new(true),
-                socket,
-                last_progress: Mutex::new(Instant::now()),
-                progress_seq: AtomicU64::new(0),
-            }),
-        };
-        assert!(evidence.same_channel(&evidence.clone()));
-        let previous = Instant::now() - Duration::from_secs(5);
-        *progress(&evidence) = previous;
-        evidence.check_live().unwrap();
-        assert_eq!(*progress(&evidence), previous);
-        evidence.note_progress().unwrap();
-        assert!(*progress(&evidence) > previous);
-        *progress(&evidence) = Instant::now() - INACTIVITY;
-        assert_eq!(evidence.check_live(), Err(PairingError::ConnectionClosed));
-        assert!(evidence.note_progress().is_err());
     }
 }

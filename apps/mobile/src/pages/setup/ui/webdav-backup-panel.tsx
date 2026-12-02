@@ -1,3 +1,4 @@
+import { Alert } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Text } from '../../../shared/ui/text';
 import { MobilePanel } from '../../../widgets/mobile-surface/ui';
@@ -5,11 +6,15 @@ import { PairingButton } from '../../../features/pairing/ui/pairing-button';
 import { useWebDavBackup } from '../../../features/backup-setup/model/use-webdav-backup';
 import { RecoveryCodePanel } from '../../../features/recovery-code/ui/recovery-code-panel';
 
-export function WebDavBackupPanel({ tested, testing }: { tested: boolean; testing: boolean }) {
+export function WebDavBackupPanel({ tested, testing, saved, onRemoved }: { tested: boolean; testing: boolean; saved?: boolean; onRemoved?: () => void }) {
   const { t } = useTranslation();
   const model = useWebDavBackup();
   const { status, working } = model;
   if (model.needsRecovery) return <RecoveryCodePanel onCancel={model.closeRecovery} onConfirmed={() => { void model.action('enable'); }} />;
+  const confirmRemove = () => Alert.alert(t('ui.conn.removeTitle'), t('ui.conn.removeBody'), [
+    { text: t('ui.conn.cancel'), style: 'cancel' },
+    { text: t('ui.conn.remove'), style: 'destructive', onPress: () => { void model.action('remove').then((ok) => { if (ok) onRemoved?.(); }); } },
+  ], { cancelable: true });
   return <MobilePanel>
     <Text className="text-base font-inter-semibold text-primary-text">{t('destinations.webdav')}</Text>
     <Text className="font-sans text-sm text-secondary-text">{t('destinations.optInHint')}</Text>
@@ -19,6 +24,8 @@ export function WebDavBackupPanel({ tested, testing }: { tested: boolean; testin
       onPress={() => { void model.action(status?.enabled ? 'disable' : 'enable'); }} />
     {status?.enabled && <PairingButton label={t(status.running ? 'destinations.pauseRun' : 'destinations.runWebdav')}
       disabled={working || testing} variant="secondary" onPress={() => { void model.action(status.running ? 'pause' : 'run'); }} />}
+    {(status?.configured || saved || tested) && <PairingButton label={t('ui.conn.remove')}
+      disabled={working || testing} variant="destructive" onPress={confirmRemove} />}
     {status?.run && <>
       <Text accessibilityLiveRegion="polite" className="font-sans text-sm text-secondary-text">{t(`destinations.states.${status.run.state}`)}</Text>
       <Text className="font-sans text-sm text-secondary-text">{t('destinations.itemCounts', { files: status.run.counts.completedFiles, totalFiles: status.run.counts.files, photos: status.run.counts.completedPhotos, totalPhotos: status.run.counts.photos })}</Text>

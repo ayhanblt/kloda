@@ -64,8 +64,9 @@ enum IosWebDavVault {
     guard status == errSecSuccess else { throw failure(status) }
     guard try read(slot: slot) == profile else { throw IosWebDavFailure.code("webdav_storage") }
   }
-  // Removes one added DAV destination's custody; the original WebDAV entry is never deleted here.
-  static func delete(slot: String) throws {
+  // Removes one added DAV destination's custody, or the original WebDAV entry when allowLegacy=true.
+  static func delete(slot: String? = nil, allowLegacy: Bool = false) throws {
+    if slot == nil && !allowLegacy { throw IosWebDavFailure.code("invalid_request") }
     let status = SecItemDelete(try query(slot) as CFDictionary)
     guard status == errSecSuccess || status == errSecItemNotFound else { throw failure(status) }
   }

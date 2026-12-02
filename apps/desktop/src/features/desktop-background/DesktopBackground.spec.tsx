@@ -202,3 +202,14 @@ it('does not let an older status reply undo the observed explicit login-start ch
   await act(async () => { finish(initial); });
   expect(checkbox).toBeChecked();
 });
+
+it('shows remote receiver status and treats remoteTransfers as active', async () => {
+  vi.useFakeTimers();
+  const { update } = fixture({ ...initial, receiver: { available: true, activeTransfers: 0, remoteAvailable: true, remoteTransfers: 0 } });
+  await act(async () => { render(<DesktopBackground mode="receiver" />); });
+  expect(screen.getByText(i18n.t('receiver.remoteReady'))).toBeInTheDocument();
+  update({ ...initial, receiver: { available: true, activeTransfers: 0, remoteAvailable: true, remoteTransfers: 2 } });
+  await tick();
+  expect(screen.getByText(i18n.t('receiver.remoteActive', { count: 2 }))).toBeInTheDocument();
+  expect(screen.getByText(i18n.t('background.active'))).toBeInTheDocument();
+});

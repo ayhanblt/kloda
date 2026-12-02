@@ -34,7 +34,7 @@ final class IosS3Client: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     self.maximum = maximum; sink = receive
     let config = URLSessionConfiguration.ephemeral
     config.httpCookieStorage = nil; config.httpShouldSetCookies = false; config.urlCredentialStorage = nil; config.urlCache = nil
-    config.allowsCellularAccess = false; config.waitsForConnectivity = false
+    config.allowsCellularAccess = UserDefaults.standard.bool(forKey: "kloda.sync.allowCellularBackup"); config.waitsForConnectivity = false
     config.timeoutIntervalForRequest = 60; config.timeoutIntervalForResource = 180
     let queue = OperationQueue(); queue.maxConcurrentOperationCount = 1
     let session = URLSession(configuration: config, delegate: self, delegateQueue: queue)

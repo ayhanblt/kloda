@@ -1,16 +1,22 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 import '../../../shared/i18n';
 import i18n from 'i18next';
 import { SettingsPage } from './settings-page';
 import { ThemeProvider } from '../../../shared/theme/theme-provider';
 import { gallery } from '../../../shared/api/gallery';
 import { fileTransfer } from '../../../shared/api/file-transfer';
+import { loadCellularBackup, saveCellularBackup } from '../../../shared/api/network-policy';
 import { configuredAppVersion, parseConfiguredVersion } from '../../../shared/config/app-version';
 
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(async () => null), setItemAsync: jest.fn(async () => undefined) }));
 jest.mock('nativewind', () => ({ ...jest.requireActual('nativewind'), useColorScheme: () => ({ setColorScheme: jest.fn() }) }));
 jest.mock('../../../shared/api/gallery');
 jest.mock('../../../shared/api/file-transfer');
+jest.mock('../../../shared/api/network-policy', () => ({
+  loadCellularBackup: jest.fn(async () => false),
+  saveCellularBackup: jest.fn(async () => undefined),
+}));
 jest.mock('../../../shared/config/app-version', () => {
   const actual = jest.requireActual('../../../shared/config/app-version');
   return { ...actual, configuredAppVersion: jest.fn(actual.configuredAppVersion) };
@@ -18,23 +24,37 @@ jest.mock('../../../shared/config/app-version', () => {
 
 const actualVersion = jest.requireActual('../../../shared/config/app-version').configuredAppVersion as () => string | null;
 const t = (key: string) => i18n.t(key);
-const show = async (navigate = jest.fn()) => ({ navigate, view: await render(<ThemeProvider><SettingsPage navigate={navigate} /></ThemeProvider>) });
+const show = async (navigate = jest.fn()) => {
+  const view = await render(<ThemeProvider><SettingsPage navigate={navigate} /></ThemeProvider>);
+  await act(async () => {});
+  return { navigate, view };
+};
 const sideEffectCalls = () => [...Object.values(gallery), ...Object.values(fileTransfer)].flatMap(fn => (fn as jest.Mock).mock.calls);
 
 beforeEach(async () => {
   jest.mocked(configuredAppVersion).mockImplementation(actualVersion);
+  jest.mocked(loadCellularBackup).mockResolvedValue(false);
+  jest.mocked(saveCellularBackup).mockClear();
   await i18n.changeLanguage('en');
 });
 
-test('G456-01 cellular is a visible, disabled, unchecked switch with no side effect', async () => {
+test('G456-01 cellular switch defaults off, prompts before enabling, and disables without prompt', async () => {
+  const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const { navigate } = await show();
   const cellular = screen.getByRole('switch', { name: 'Cellular backup' });
-  expect(cellular.props.accessibilityState).toMatchObject({ checked: false, disabled: true });
-  expect(cellular.props['aria-checked']).toBe(false);
-  expect(screen.getByText('This version has no cellular backup option.')).toBeTruthy();
+  expect(cellular.props.accessibilityState).toMatchObject({ checked: false, disabled: false });
   await fireEvent.press(cellular);
+  expect(alertSpy).toHaveBeenCalledTimes(1);
+  expect(saveCellularBackup).not.toHaveBeenCalled();
+  const buttons = alertSpy.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
+  await act(async () => { buttons[1]?.onPress?.(); });
+  expect(saveCellularBackup).toHaveBeenCalledWith(true);
+  expect(screen.getByRole('switch', { name: 'Cellular backup' }).props.accessibilityState).toMatchObject({ checked: true });
+  await fireEvent.press(screen.getByRole('switch', { name: 'Cellular backup' }));
+  expect(saveCellularBackup).toHaveBeenLastCalledWith(false);
   expect(navigate).not.toHaveBeenCalled();
   expect(sideEffectCalls()).toHaveLength(0);
+  alertSpy.mockRestore();
 });
 
 test('G456-02 photo access has no status pill and only navigates to sources once', async () => {
@@ -88,14 +108,14 @@ test('G456-05 keeps theme/language selection and every existing navigation targe
   expect(sideEffectCalls()).toHaveLength(0);
 });
 
-test.each(['tr', 'en', 'de'])('G456-07 renders all groups in %s with no missing keys and an accessible disabled switch', async (lng) => {
+test.each(['tr', 'en', 'de'])('G456-07 renders all groups in %s with no missing keys and an accessible cellular switch', async (lng) => {
   await i18n.changeLanguage(lng);
   await show();
   expect(JSON.stringify(screen.toJSON())).not.toMatch(/ui\.settings\.|statusUi\./);
   for (const key of ['backup', 'privacy', 'about', 'background']) expect(screen.getByText(t(`ui.settings.${key}`))).toBeTruthy();
   const cellular = screen.getByRole('switch', { name: t('ui.settings.cellular') });
   expect(cellular.props.accessible).toBe(true);
-  expect(cellular.props.accessibilityState).toMatchObject({ checked: false, disabled: true });
+  expect(cellular.props.accessibilityState).toMatchObject({ checked: false, disabled: false });
   expect(screen.getByText(t('ui.settings.cellularDesc'))).toBeTruthy();
   expect(screen.getByText('1.0.0')).toBeTruthy();
 });

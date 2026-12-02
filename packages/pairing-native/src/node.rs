@@ -39,6 +39,11 @@ pub fn set_device_name(name: String) {
     crate::device_name::set_local_name(&name);
 }
 
+#[napi]
+pub fn set_remote_signaling_url(url: Option<String>) {
+    crate::remote_config::set_signaling_url(url);
+}
+
 pub struct RequestTask {
     owner: Arc<PairingOwner>,
     action: Option<Action>,

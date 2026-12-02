@@ -44,6 +44,16 @@ mod qr_ip;
 mod qr_json;
 #[cfg(not(target_os = "android"))]
 mod receiver_activity;
+mod remote_config;
+mod remote_crypto;
+#[cfg(not(target_os = "android"))]
+mod remote_pc;
+mod remote_phone;
+mod remote_signal;
+mod remote_stream;
+#[cfg(all(test, not(target_os = "android")))]
+mod remote_tests;
+mod remote_webrtc;
 mod route;
 mod runtime;
 mod startup_diagnostics;

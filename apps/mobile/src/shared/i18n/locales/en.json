@@ -29,7 +29,7 @@
       "emptyLimited": "No matching records among the returned jobs. Older records may still exist.",
       "limited": "Only {{shown}} returned jobs out of {{count}} were checked; this is not the full journal."
     },
-    "pause": "Pause Syncing",
+    "pause": "Pause",
     "syncNow": "Sync Now",
     "backups": {
       "title": "Your completed PC backups",
@@ -141,13 +141,16 @@
       "recovery_lock_required": "To show the recovery code, first set a screen lock (PIN, pattern, password or fingerprint) on this phone.",
       "recovery_auth_failed": "The phone lock could not be verified. Try again.",
       "recovery_mismatch": "The groups you entered don't match the code. Show the code again and check.",
-      "recovery_code_invalid": "This recovery code isn't valid. There may be a typo; check every group."
+      "recovery_code_invalid": "This recovery code isn't valid. There may be a typo; check every group.",
+      "cellular_disabled": "Mobile data backups are disabled. Connect to Wi-Fi or allow cellular backup in Settings.",
+      "remote_unavailable": "The paired computer could not be reached over local Wi-Fi or remote connection.",
+      "turn_quota_exceeded": "Monthly remote relay limit reached. Falling back to direct Wi-Fi/P2P connections."
     },
     "rebackup": "Back up this version again",
     "rebackupConfirm": "Explicitly send this unchanged source version again to the currently paired computer? The computer must approve file access.",
     "notificationsDisabled": "Notifications are off. You may miss transfer and error notifications; check backup status on this screen.",
     "automaticPaused": "Automatic backup is paused. It will stay paused until you explicitly continue.",
-    "continueAutomatic": "Continue automatic backup",
+    "continueAutomatic": "Resume",
     "pauseExplanation": "Pause stops the current transfer and automatic backup. Sync now starts one run only; it does not enable automatic backup.",
     "retryWaiting": "Waiting to retry",
     "runAttempt": "Access attempt {{attempt}} / 5",
@@ -160,7 +163,12 @@
       "needs_attention": "Scan finished with items needing attention; backup is not fully successful.",
       "failed": "Work stopped. Review the error; unfinished backups are retained."
     },
-    "unknownBytes": "—"
+    "unknownBytes": "—",
+    "transport": {
+      "lan": "Local Wi-Fi (LAN)",
+      "remote_p2p": "Remote direct (P2P)",
+      "remote_relay": "Remote relay (TURN)"
+    }
   },
   "onboarding": {
     "live": "Live — first available opportunity",
@@ -343,7 +351,10 @@
       "connection_closed": "Connection closed. Make sure Kloda is open on your computer and try again.",
       "outcome_unknown": "Pairing outcome unclear. Refresh and try again.",
       "cancelled": "Operation cancelled.",
-      "revoked": "This pairing was removed. Scan a new QR code to reconnect."
+      "revoked": "This pairing was removed. Scan a new QR code to reconnect.",
+      "cellular_disabled": "Mobile data backups are disabled. Connect to Wi-Fi or allow cellular backup in Settings.",
+      "remote_unavailable": "The paired computer could not be reached over local Wi-Fi or remote connection.",
+      "turn_quota_exceeded": "Monthly remote relay limit reached. Falling back to direct Wi-Fi/P2P connections."
     }
   },
   "computer": {
@@ -485,7 +496,7 @@
       "rerunSetup": "Run setup again",
       "background": "Background operation",
       "cellular": "Cellular backup",
-      "cellularDesc": "This version has no cellular backup option.",
+      "cellularDesc": "Back up over mobile data when off Wi-Fi.",
       "privacy": "Privacy",
       "photoAccess": "Photo access",
       "photoAccessDesc": "Manage photo source selection in Sources.",
@@ -493,7 +504,11 @@
       "notificationsDesc": "Backup notifications are requested within the existing transfer flow; open Activity.",
       "about": "About",
       "configVersion": "Configuration version",
-      "versionUnknown": "Unknown"
+      "versionUnknown": "Unknown",
+      "cellularWarningTitle": "Allow mobile data?",
+      "cellularWarningBody": "Photos and files can consume a large amount of mobile data across Remote PC, WebDAV, and cloud backups.",
+      "cellularWarningConfirm": "Allow mobile data",
+      "cellularWarningCancel": "Cancel"
     },
     "tray": {},
     "dialogs": {},

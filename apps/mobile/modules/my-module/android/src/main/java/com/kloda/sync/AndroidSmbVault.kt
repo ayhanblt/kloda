@@ -70,6 +70,14 @@ internal class AndroidSmbVault(private val context: Context) {
     } catch (error: SmbFailure) { throw error }
     catch (_: Exception) { throw SmbFailure("storage_failure") }
   }
+  fun delete() = synchronized(AndroidSyncJournal.sourceLock) {
+    try {
+      file.delete()
+      val directory = android.system.Os.open(context.noBackupFilesDir.path, android.system.OsConstants.O_RDONLY or android.system.OsConstants.O_NOFOLLOW, 0)
+      try { android.system.Os.fsync(directory) } finally { android.system.Os.close(directory) }
+      KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
+    } catch (_: Exception) { throw SmbFailure("storage_failure") }
+  }
   private fun java.io.InputStream.readBytesBounded(): ByteArray {
     val output = java.io.ByteArrayOutputStream()
     val buffer = ByteArray(4096)

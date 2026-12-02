@@ -53,7 +53,7 @@ export interface BackupMutationResult {
 }
 
 export interface BackgroundStatus {
-  receiver: { available: boolean; activeTransfers: number; errorCode?: PairingErrorCode };
+  receiver: { available: boolean; activeTransfers: number; remoteAvailable?: boolean; remoteTransfers?: number; errorCode?: PairingErrorCode };
   backup: { active: boolean; failed: boolean };
   autostart: { enabled: boolean; supported: boolean; reason?: string };
   autostartChoice: boolean | null;

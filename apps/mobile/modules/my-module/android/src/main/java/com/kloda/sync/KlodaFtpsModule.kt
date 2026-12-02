@@ -63,6 +63,7 @@ class KlodaFtpsModule : Module() {
     } }
     AsyncFunction("enableFtps") { guarded { checkUi(); queue().enable(); AndroidFtpsScheduler.reconcileAsync(context()); queue().status() } }
     AsyncFunction("disableFtps") { guarded { checkUi(); cancelRestore(); reviews?.cancel(); queue().disable(); AndroidFtpsScheduler.reconcileAsync(context()); queue().status() } }
+    AsyncFunction("removeFtps") { guarded { checkUi(); cancelRestore(); reviews?.cancel(); queue().remove(); AndroidFtpsScheduler.reconcileAsync(context()); queue().status() + mapOf("supported" to AndroidFtpsRuntime.supported()) } }
     AsyncFunction("runFtps") { guarded {
       checkUi(); queue().start()
     } }

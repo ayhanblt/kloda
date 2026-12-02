@@ -119,7 +119,7 @@ export function DesktopBackground({
     );
   }
 
-  const receiverActive = Boolean(status && (status.backup.active || status.receiver.activeTransfers > 0));
+  const receiverActive = Boolean(status && (status.backup.active || status.receiver.activeTransfers > 0 || (status.receiver.remoteTransfers ?? 0) > 0));
   const receiverError = Boolean(status && (status.receiver.errorCode || status.backup.failed || status.shutdownError));
   const receiverTone = unknown || receiverError ? 'danger' : !status ? 'pending' : status.receiver.available ? (receiverActive ? 'syncing' : 'synced') : 'review';
 
@@ -148,9 +148,16 @@ export function DesktopBackground({
         ) : status ? (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-2/50 p-3">
-              <StatusPill role="status" tone={receiverTone}>
-                {t(status.receiver.available ? 'background.listening' : 'background.unavailable')}
-              </StatusPill>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusPill role="status" tone={receiverTone}>
+                  {t(status.receiver.available ? 'background.listening' : 'background.unavailable')}
+                </StatusPill>
+                {(status.receiver.remoteTransfers ?? 0) > 0 ? (
+                  <StatusPill tone="syncing">{t('receiver.remoteActive', { count: status.receiver.remoteTransfers })}</StatusPill>
+                ) : status.receiver.remoteAvailable ? (
+                  <StatusPill tone="synced">{t('receiver.remoteReady')}</StatusPill>
+                ) : null}
+              </div>
               <StatusPill tone={receiverActive ? 'syncing' : 'neutral'}>{t(receiverActive ? 'background.active' : 'background.idle')}</StatusPill>
             </div>
 

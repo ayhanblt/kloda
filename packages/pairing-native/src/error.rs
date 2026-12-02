@@ -27,6 +27,9 @@ pub enum PairingError {
     BackupPermissionDenied,
     BackupPathRejected,
     BackupScopeChanged,
+    CellularDisabled,
+    RemoteUnavailable,
+    TurnQuotaExceeded,
 }
 
 impl PairingError {
@@ -57,6 +60,9 @@ impl PairingError {
             Self::BackupBusy => "backup_busy",
             Self::BackupPathRejected => "backup_path_rejected",
             Self::BackupScopeChanged => "backup_scope_changed",
+            Self::CellularDisabled => "cellular_disabled",
+            Self::RemoteUnavailable => "remote_unavailable",
+            Self::TurnQuotaExceeded => "turn_quota_exceeded",
         }
     }
 }

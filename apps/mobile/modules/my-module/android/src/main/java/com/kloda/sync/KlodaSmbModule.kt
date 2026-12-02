@@ -63,6 +63,7 @@ class KlodaSmbModule : Module() {
     } }
     AsyncFunction("enableSmb") { guarded { checkUi(); queue().enable(); AndroidSmbScheduler.reconcileAsync(context()); queue().status() } }
     AsyncFunction("disableSmb") { guarded { checkUi(); cancelRestore(); reviews?.cancel(); queue().disable(); AndroidSmbScheduler.reconcileAsync(context()); queue().status() } }
+    AsyncFunction("removeSmb") { guarded { checkUi(); cancelRestore(); reviews?.cancel(); queue().remove(); AndroidSmbScheduler.reconcileAsync(context()); queue().status() + mapOf("supported" to AndroidSmbRuntime.supported()) } }
     AsyncFunction("runSmb") { guarded {
       checkUi(); queue().start()
     } }

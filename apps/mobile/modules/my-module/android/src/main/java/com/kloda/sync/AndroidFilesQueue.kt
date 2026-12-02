@@ -14,6 +14,7 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
   private val manifests = AndroidPhotoManifestPublisher(context, journal, snapshots, { checkPaused() }, { sources() })
   @Volatile private var worker: Thread? = null
   @Volatile private var errorCode: String? = null
+  @Volatile private var transportMode: String? = null
   @Volatile private var activeRun: String? = null
   @Volatile private var activeRecord: String? = null
   @Volatile private var activeContext: FilesRunContext? = null
@@ -32,7 +33,7 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
       runs.begin(record, rebackup, snapshot.binding).also { activeContext = snapshot }
     }
     activeRun = run.id
-    stopped.set(false); pauseCode = "paused"; errorCode = null; activeRecord = record
+    stopped.set(false); pauseCode = "paused"; errorCode = null; transportMode = null; activeRecord = record
     if (rebackup == null) runCatching { AndroidBackupScheduler.clearExecutionError(context) }
     val observed = status()
     worker = Thread({ AndroidFilesRunWorker(runs, journal, ::checkPaused, ::failureCode,
@@ -56,6 +57,7 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
       activeRecord = null
       activeRun = null
       errorCode = null
+      transportMode = null
     }
   }
 
@@ -74,7 +76,9 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
     val acknowledgedBytes = (files["acknowledgedBytes"] as String).toLong() + manifestAck
     val totalBytes = (files["totalBytes"] as String).toLong() + manifestTotal
     val run = currentRecord?.let { runs.latest(it)?.takeIf { r -> r.visibleFor(binding) }?.view(running) }
-    return files + (if (run == null) emptyMap() else mapOf("run" to run)) + mapOf(
+    val mode = if (currentRecord != null || running) transportMode else null
+    return files + (if (run == null) emptyMap() else mapOf("run" to run)) +
+      (if (mode == null) emptyMap() else mapOf("transportMode" to mode)) + mapOf(
       "jobs" to jobs,
       "totalJobs" to total.toString(),
       "completedJobs" to completedJobs.toString(),
@@ -119,10 +123,13 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
   private fun run(record: String, owner: Long, rebackup: String?) {
     snapshots.recover(journal)
     manifests.recover()
-    val transfer = AndroidFilesTransfer { command, descriptor ->
-      checkPaused()
-      KlodaPairingJni.transfer(owner, record, command, descriptor)
-    }
+    val transfer = AndroidFilesTransfer(
+      send = { command, descriptor ->
+        checkPaused()
+        KlodaPairingJni.transfer(owner, record, command, descriptor)
+      },
+      onTransportMode = { transportMode = it }
+    )
     if (rebackup != null) rebackup(record, rebackup, transfer)
     prepare(record, transfer)
   }

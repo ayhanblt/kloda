@@ -49,6 +49,7 @@ public class KlodaSyncRuntimeModule: Module {
   private let storageEndpointKey = "kloda.sync.storageEndpoint"
   private let storageTargetPathKey = "kloda.sync.storageTargetPath"
   private let storageUsernameKey = "kloda.sync.storageUsername"
+  private let cellularKey = "kloda.sync.allowCellularBackup"
   private let directoryPicker = DirectoryPickerDelegate()
 
   // The picker and the current view controller are UIKit state: main actor only (an async function runs off main).
@@ -184,6 +185,16 @@ public class KlodaSyncRuntimeModule: Module {
       UserDefaults.standard.set(localTime, forKey: self.timeKey)
       }
       IosAutomaticCoordinator.shared.settingsChanged()
+    }
+
+    AsyncFunction("loadCellularBackup") { () -> Bool in
+      UserDefaults.standard.bool(forKey: self.cellularKey)
+    }
+
+    AsyncFunction("saveCellularBackup") { (enabled: Bool) in
+      UserDefaults.standard.set(enabled, forKey: self.cellularKey)
+      IosAutomaticCoordinator.shared.session.setCellularAllowed(enabled)
+      IosWebDavAutomaticCoordinator.shared.reconcile(allowForeground: true)
     }
   }
 

@@ -42,6 +42,22 @@ internal class AndroidWebDavQueue(private val context: Context, private val mayR
     try { locked { disableFlags(); ended = detach("settings_changed", null) } }
     finally { deliver(ended) }
   }
+  fun remove() {
+    var ended: Execution? = null
+    try {
+      locked {
+        helper.writableDatabase.execSQL("DELETE FROM backup_destination WHERE kind='webdav'")
+        if (!context.getSharedPreferences("kloda-sync", 0).edit()
+            .remove("storageEndpoint").remove("storageTargetPath").remove("storageUsername")
+            .putString("backupContextRevision", UUID.randomUUID().toString()).commit()) {
+          throw FilesFailure("storage_failure")
+        }
+        ended = detach("settings_changed", null)
+        AndroidWebDavVault(context).delete(allowLegacy = true)
+        lastError = null
+      }
+    } finally { deliver(ended) }
+  }
   private fun detach(code: String, expected: UUID?): Execution? {
     if (expected != null && active?.token != expected) return null
     val value = active; active = null

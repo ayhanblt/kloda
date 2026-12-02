@@ -85,3 +85,7 @@ impl Route {
         self.check_base()
     }
 }
+
+pub(super) fn network_class() -> crate::remote_config::NetworkClass {
+    query::network_class()
+}

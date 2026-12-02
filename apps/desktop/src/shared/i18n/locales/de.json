@@ -225,7 +225,10 @@
       "backup_permission_denied": "Zugriff auf den Backup-Ordner wurde verweigert. Lokale Berechtigungen prüfen oder Ordner erneut auswählen.",
       "backup_path_rejected": "Der ausgewählte Backup-Ordner wurde abgelehnt. Wähle einen anderen Ordner.",
       "backup_scope_changed": "Der genehmigte Ordner hat sich geändert. Erneut auswählen und ausdrücklich genehmigen; Kopplung nicht zurücksetzen und Dateien nicht löschen.",
-      "revoked": "Lokales Kopplungsvertrauen wurde widerrufen. Verspätete Antworten können es nicht wiederherstellen."
+      "revoked": "Lokales Kopplungsvertrauen wurde widerrufen. Verspätete Antworten können es nicht wiederherstellen.",
+      "cellular_disabled": "Sicherungen über Mobilfunk sind deaktiviert. Verbinden Sie sich mit einem WLAN oder erlauben Sie mobile Daten in den Einstellungen.",
+      "remote_unavailable": "Der gekoppelte Computer ist weder lokal noch per Fernzugriff erreichbar.",
+      "turn_quota_exceeded": "Monatliches Relay-Kontingent erreicht. Nur direkte WLAN-/P2P-Verbindungen verfügbar."
     }
   },
   "background": {
@@ -352,7 +355,10 @@
     "advancedNavigation": "Quellen & Zeitplan",
     "advancedDescription": "Erweitertes WebDAV sendet ausgewählte Dateien dieses Computers an ein separates Ziel. Einrichtung und Ergebnisse sind unabhängig von eingehenden Telefonsicherungen.",
     "backupsTitle": "Sicherungen und Papierkorb",
-    "backupsDescription": "Sicherungsversionen verwalten; innerhalb von 30 Tagen wiederherstellen."
+    "backupsDescription": "Sicherungsversionen verwalten; innerhalb von 30 Tagen wiederherstellen.",
+    "remoteReady": "Fernzugriff bereit (außerhalb des lokalen WLANs)",
+    "remoteActive": "Aktive Fernübertragung ({{count}})",
+    "remoteOffline": "Fernzugriff inaktiv"
   },
   "backups": {
     "navigation": "Sicherungen",

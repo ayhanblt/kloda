@@ -69,3 +69,13 @@ export async function enableSavedWebDavBackup(current: () => boolean): Promise<W
     return await backupDestinations.enable(profile.storage);
   } finally { busy = false; }
 }
+
+export async function removeWebDavSettings(): Promise<WebDavBackupStatus> {
+  if (busy) throw new Error('webdav_busy');
+  busy = true;
+  try {
+    const status = await backupDestinations.remove();
+    await SecureStore.deleteItemAsync(key, options);
+    return status;
+  } finally { busy = false; }
+}

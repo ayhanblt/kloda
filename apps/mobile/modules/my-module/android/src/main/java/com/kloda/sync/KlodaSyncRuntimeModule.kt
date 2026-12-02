@@ -166,6 +166,25 @@ class KlodaSyncRuntimeModule : Module() {
       }
       reconcileSources()
     }
+
+    AsyncFunction("loadCellularBackup") {
+      preferences().getBoolean("allowCellularBackup", false)
+    }
+
+    AsyncFunction("saveCellularBackup") { enabled: Boolean ->
+      if (!preferences().edit().putBoolean("allowCellularBackup", enabled).commit()) {
+        throw FilesFailure("storage_failure")
+      }
+      if (enabled) {
+        appContext.reactContext?.applicationContext?.let { ctx ->
+          if (AndroidBackupScheduler.error(ctx) == "cellular_disabled") {
+            AndroidBackupScheduler.clearExecutionError(ctx)
+          }
+        }
+      }
+      runCatching { KlodaPairingJni.setCellularAllowed(enabled) }
+      reconcileSources()
+    }
   }
 
   private fun reconcileSources() { appContext.reactContext?.applicationContext?.let {

@@ -166,10 +166,20 @@ export function useBackupSetup() {
   };
 
   const leaveStorage = () => { storageVersion.current += 1; storageAbort.current?.abort(); setStorageTested(false); setStorageDiagnostic(null); };
+  const clearStorage = () => {
+    storageVersion.current += 1;
+    storageAbort.current?.abort();
+    setStorage({ endpoint: '', targetPath: '', username: '', password: '' });
+    setSavedStorage(null);
+    setStorageTested(false);
+    setStorageWarning(false);
+    setStorageDiagnostic(null);
+    setMessage(null);
+  };
   return { backupMode, setBackupMode, intervalHours, setIntervalHours, localTime, setLocalTime,
     sources, message, photoAlbums, sourceAccess, storage, storageTested, storageWarning, storageDiagnostic, storageTesting, savedStorage,
     sourceAction, selectDirectory, selectPhotoLibrary, removeSource, loadPhotoAlbums, selectPhotoAlbum,
-    saveSchedule, editStorage, testStorage, leaveStorage,
+    saveSchedule, editStorage, testStorage, leaveStorage, clearStorage,
     supportsLive: !!runtime?.saveLiveSchedule, supportsPhotos: !!runtime?.selectPhotoLibrary,
     supportsAlbums: !!runtime?.loadPhotoAlbums };
 }

@@ -22,12 +22,15 @@ internal data class WebDavReply(val status: Int, val size: Long, val sha256: Str
 
 // `profile` is null for REST destinations (Dropbox), which use `call` with their own authorization.
 internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavProfile?, private val check: () -> Unit) {
+  private val allowCellular = NativeLanRoutes.allowCellular(context)
   private val connectivity = context.getSystemService(ConnectivityManager::class.java)
-  private val network = connectivity.activeNetwork ?: throw FilesFailure("wifi_required")
+  private val network = connectivity.activeNetwork ?: throw FilesFailure(if (allowCellular) "connection_unavailable" else "wifi_required")
   private fun currentNetwork() {
     check()
     val capabilities = connectivity.getNetworkCapabilities(network)
-    if (connectivity.activeNetwork != network || capabilities == null || NativeLanRoutes.transport(capabilities) == null) throw FilesFailure("wifi_required")
+    if (connectivity.activeNetwork != network || capabilities == null || NativeLanRoutes.internetTransport(capabilities, allowCellular) == null) {
+      throw FilesFailure(if (allowCellular) "connection_unavailable" else "wifi_required")
+    }
   }
   private val active = AtomicReference<Call?>()
   private val client = OkHttpClientProvider.createClientBuilder()
@@ -101,7 +104,11 @@ internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavP
     var registered = false
     try {
       currentNetwork()
-      connectivity.registerNetworkCallback(NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET).build(), callback)
+      val requestBuilder = NetworkRequest.Builder()
+        .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+        .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+      if (allowCellular) requestBuilder.addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+      connectivity.registerNetworkCallback(requestBuilder.build(), callback)
       registered = true
       currentNetwork()
       call.execute().use { response ->

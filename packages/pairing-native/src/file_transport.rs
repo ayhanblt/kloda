@@ -99,11 +99,31 @@ impl Managed {
     pub(crate) fn check_routes(&mut self, route: &crate::route::Route) -> Result<()> {
         route.check_local()?;
         for peer in &self.peers {
-            if route.check(peer.ip).is_err() {
-                peer.close();
+            if let crate::file_transport_io::PeerOrigin::Lan(ip) = peer.origin {
+                if route.check(ip).is_err() {
+                    peer.close();
+                }
             }
         }
         Ok(())
+    }
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn close_lan_peers(&mut self) {
+        self.peers.retain(|peer| {
+            if matches!(peer.origin, crate::file_transport_io::PeerOrigin::Lan(_)) {
+                peer.close();
+                false
+            } else {
+                true
+            }
+        });
+    }
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn remote_count(&self) -> usize {
+        self.peers
+            .iter()
+            .filter(|peer| matches!(peer.origin, crate::file_transport_io::PeerOrigin::Remote { .. }))
+            .count()
     }
     pub(crate) fn poll(&mut self) {
         if let Some(runtime) = &self.runtime {

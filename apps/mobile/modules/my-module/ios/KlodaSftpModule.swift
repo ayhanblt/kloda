@@ -51,6 +51,9 @@ public final class KlodaSftpModule: Module {
     AsyncFunction("disableSftp") { (promise: Promise) in
       self.reply(promise) { try self.checkUi(); self.review.cancel(); self.restore.cancel(); self.photosRestore.cancel(); self.restoreRequest = nil; try IosSftpQueue.shared.disable(); IosSftpAutomaticCoordinator.shared.reconcile(); return try IosSftpQueue.shared.status() }
     }.runOnQueue(.main)
+    AsyncFunction("removeSftp") { (promise: Promise) in
+      self.reply(promise) { try self.checkUi(); self.review.cancel(); self.restore.cancel(); self.photosRestore.cancel(); self.restoreRequest = nil; try IosSftpQueue.shared.remove(); IosSftpAutomaticCoordinator.shared.reconcile(); var value = try IosSftpQueue.shared.status(); value["supported"] = true; return value }
+    }.runOnQueue(.main)
     AsyncFunction("runSftp") { (promise: Promise) in
       self.refresh(); self.reply(promise) { try self.checkUi(); return try IosSftpQueue.shared.start() }
     }.runOnQueue(.main)

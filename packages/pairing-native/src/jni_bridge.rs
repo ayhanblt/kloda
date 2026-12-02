@@ -281,6 +281,15 @@ pub extern "system" fn Java_com_kloda_sync_KlodaPairingJni_setDeviceName(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_kloda_sync_KlodaPairingJni_setCellularAllowed(
+    _: JNIEnv<'_>,
+    _: JClass<'_>,
+    allowed: jboolean,
+) {
+    crate::remote_config::set_cellular_allowed(allowed != 0);
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_kloda_sync_KlodaPairingJni_close(
     mut env: JNIEnv<'_>,
     _: JClass<'_>,

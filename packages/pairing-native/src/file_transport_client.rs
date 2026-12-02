@@ -23,22 +23,26 @@ pub(crate) async fn revoke(
     route: &Route,
 ) -> Result<()> {
     let hint = record.hint.as_ref().ok_or(PairingError::LanUnavailable)?;
-    revoke_checked(socket, key, record, || route.check(hint.ip)).await
+    let channel =
+        crate::file_sender::Channel::connect(socket, key, record, &|| route.check(hint.ip))
+            .await?;
+    revoke_channel(channel, record, || route.check(hint.ip)).await
 }
 
-async fn revoke_checked(
-    socket: TcpStream,
-    key: Arc<CertifiedKey>,
+pub(crate) async fn revoke_channel(
+    mut channel: crate::file_sender::Channel,
     record: &Record,
     check_route: impl Fn() -> Result<()>,
 ) -> Result<()> {
-    let hint = record.hint.as_ref().ok_or(PairingError::LanUnavailable)?;
-    let mut channel =
-        crate::file_sender::Channel::connect(socket, key, record, &check_route).await?;
+    let host = record
+        .hint
+        .as_ref()
+        .map(|h| h.ip.to_string())
+        .unwrap_or_else(|| "kloda.remote".to_owned());
     let request = Request::builder()
         .method("POST")
         .uri("/v1/pair/revoke")
-        .header("host", hint.ip.to_string())
+        .header("host", host)
         .header("x-kloda-pair", crate::qr_base64::encode(&record.sid))
         .header("content-length", "0")
         .body(Body::empty())
@@ -66,5 +70,7 @@ pub(crate) async fn revoke_loopback_fixture(
     record: &Record,
 ) -> Result<()> {
     // Synthetic loopback is not production route or custody evidence.
-    revoke_checked(socket, key, record, || Ok(())).await
+    let channel =
+        crate::file_sender::Channel::connect(socket, key, record, &|| Ok(())).await?;
+    revoke_channel(channel, record, || Ok(())).await
 }

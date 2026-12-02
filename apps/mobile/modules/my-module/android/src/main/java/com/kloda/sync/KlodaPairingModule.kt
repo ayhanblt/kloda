@@ -366,6 +366,7 @@ class KlodaPairingModule : Module() {
 internal object KlodaPairingJni {
     init { System.loadLibrary("kloda_pairing_native") }
     @JvmStatic external fun setDeviceName(name: String)
+    @JvmStatic external fun setCellularAllowed(allowed: Boolean)
     @JvmStatic external fun open(platform: KlodaPairingPlatform): Long
     @JvmStatic external fun setForeground(owner: Long, active: Boolean)
     @JvmStatic external fun status(owner: Long): String

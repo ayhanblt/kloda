@@ -226,7 +226,7 @@ final class IosOAuthLogin: NSObject, URLSessionTaskDelegate, @unchecked Sendable
     let config = URLSessionConfiguration.ephemeral
     config.httpCookieStorage = nil; config.httpShouldSetCookies = false
     config.urlCredentialStorage = nil; config.urlCache = nil
-    config.allowsCellularAccess = false
+    config.allowsCellularAccess = UserDefaults.standard.bool(forKey: "kloda.sync.allowCellularBackup")
     let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
     defer { session.finishTasksAndInvalidate() }
     var request = original

@@ -74,6 +74,19 @@ internal class AndroidSmbQueue(private val app: Context, val journal: AndroidSmb
       } finally { journal.database.endTransaction() }
     }
   }
+  fun remove() {
+    pause("settings_changed")
+    locked {
+      journal.database.beginTransaction()
+      try {
+        journal.invalidate()
+        journal.database.execSQL("DELETE FROM smb_enabled")
+        journal.database.execSQL("DELETE FROM smb_profile")
+        journal.database.setTransactionSuccessful()
+      } finally { journal.database.endTransaction() }
+      AndroidSmbVault(app).delete()
+    }
+  }
   fun available() = locked { active == null && foregroundWork == null }
   fun beginReview(ticket: UUID) = locked {
     if (active != null || foregroundWork != null) throw FilesFailure("backup_busy")

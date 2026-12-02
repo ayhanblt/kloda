@@ -12,7 +12,7 @@ export function trayState(status: BackgroundStatus | null, unknown: boolean): Tr
   if (unknown) return 'unknown';
   if (!status) return 'checking';
   if (status.receiver.errorCode || status.backup.failed || status.shutdownError) return 'error';
-  if (status.backup.active || status.receiver.activeTransfers > 0) return 'active';
+  if (status.backup.active || status.receiver.activeTransfers > 0 || (status.receiver.remoteTransfers ?? 0) > 0) return 'active';
   return status.receiver.available ? 'listening' : 'unavailable';
 }
 
@@ -48,7 +48,7 @@ export function DesktopTray({ status, unknown, onOpen, onQuit, quitDisabled }: D
     <p className="px-2 pb-2 text-xs text-secondary-text">
       {/* Activity is an independent observation; error priority only selects the pill. */}
       {state === 'unknown' ? t('background.unknown')
-        : status && t(status.backup.active || status.receiver.activeTransfers > 0 ? 'background.active' : 'background.idle')}
+        : status && t(status.backup.active || status.receiver.activeTransfers > 0 || (status.receiver.remoteTransfers ?? 0) > 0 ? 'background.active' : 'background.idle')}
     </p>
     {errors.map((text) => <p className="px-2 pb-2 text-xs text-danger-text" key={text as string} role="alert">{text}</p>)}
     <div className="border-t border-border-subtle py-1 text-sm">

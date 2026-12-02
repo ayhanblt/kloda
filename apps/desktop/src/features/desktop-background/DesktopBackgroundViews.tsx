@@ -99,6 +99,11 @@ export function DesktopReceiverSummary({
               )}
               <div className="flex flex-wrap items-center gap-2 text-sm text-secondary-text">
                 <StatusPill tone={receiverActive ? 'syncing' : 'neutral'}>{t(receiverActive ? 'background.active' : 'background.idle')}</StatusPill>
+                {(status.receiver.remoteTransfers ?? 0) > 0 ? (
+                  <StatusPill tone="syncing">{t('receiver.remoteActive', { count: status.receiver.remoteTransfers })}</StatusPill>
+                ) : status.receiver.remoteAvailable ? (
+                  <StatusPill tone="synced">{t('receiver.remoteReady')}</StatusPill>
+                ) : null}
               </div>
               {status.receiver.errorCode && (
                 <Notice role="alert" tone="danger">

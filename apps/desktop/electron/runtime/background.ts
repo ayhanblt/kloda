@@ -4,7 +4,7 @@ import type { DesktopAutostart } from './autostart.js';
 import type { DesktopSyncJournal } from './journal.js';
 import type { DesktopSyncRuntime } from './runtime.js';
 
-interface ReceiverState { available: boolean; activeTransfers: number; errorCode?: string }
+interface ReceiverState { available: boolean; activeTransfers: number; remoteAvailable?: boolean; remoteTransfers?: number; errorCode?: string }
 interface BackgroundOptions {
   showWindow(): BrowserWindow;
   window(): BrowserWindow | null;
@@ -137,7 +137,8 @@ export class DesktopBackground {
     }
     const receiver = this.receiver.errorCode ? `Alıcı: ${this.errorText(this.receiver.errorCode)}`
       : this.receiver.available ? 'Alıcı dinliyor (erişilebilirlik garantisi değil)' : 'Alıcı durumu doğrulanmadı';
-    const backup = this.backup.active || this.receiver.activeTransfers > 0 ? 'Etkin yedekleme/bağlantı var'
+    const totalTransfers = this.receiver.activeTransfers + (this.receiver.remoteTransfers ?? 0);
+    const backup = this.backup.active || totalTransfers > 0 ? 'Etkin yedekleme/bağlantı var'
       : this.backup.failed ? 'Son WebDAV yedeklemesi tamamlanmadı' : 'Etkin yedekleme yok';
     this.tray.setToolTip(`${error ? '! ' : ''}Kloda — ${receiver} — ${backup}`);
     this.tray.setContextMenu(Menu.buildFromTemplate([
@@ -156,6 +157,8 @@ export class DesktopBackground {
       backup_unavailable: 'yedekleme klasörü kullanılamıyor', backup_permission_denied: 'klasör erişimi reddedildi',
       backup_busy: 'yedekleme klasörü kilitli', backup_scope_changed: 'onaylanan klasör değişti',
       acl_busy: 'izin deposu meşgul', acl_unavailable: 'izin deposu kullanılamıyor',
+      cellular_disabled: 'mobil veri yedeklemesi kapalı', remote_unavailable: 'uzaktan bağlantı kullanılamıyor',
+      turn_quota_exceeded: 'aylık uzaktan aktarım sınırı doldu',
     };
     return errors[code] ?? 'yerel alıcı hatası; ayrıntılar için pencereyi açın';
   }
@@ -164,7 +167,7 @@ export class DesktopBackground {
     try {
       await this.refresh();
       const window = this.options.showWindow();
-      const active = this.backup.active || this.receiver.activeTransfers > 0;
+      const active = this.backup.active || this.receiver.activeTransfers > 0 || (this.receiver.remoteTransfers ?? 0) > 0;
       const answer = await dialog.showMessageBox(window, {
         type: 'warning', title: 'Kloda’dan çık',
         message: 'Kloda’dan çıkarsanız bu bilgisayara yedekleme yapılamaz. Yedeklemelerin devam etmesi için Kloda’yı yeniden açmanız gerekir.',
