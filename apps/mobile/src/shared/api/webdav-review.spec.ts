@@ -8,6 +8,7 @@ it('rejects path escape, forged action readiness, duplicate IDs and false pagina
   expect(webDavIssuesFromNative({ items: [issue], hasMore: false }).items[0].canKeepBoth).toBe(true);
   for (const value of [
     { items: [{ ...issue, relativePath: `${id}/../escape` }], hasMore: false },
+    { items: [{ ...issue, relativePath: 'Files/../escape' }], hasMore: false },
     { items: [{ ...issue, publishedPath: `${id}/other/photo.png` }], hasMore: false },
     { items: [{ ...issue, skipped: true }], hasMore: false },
     { items: [{ ...issue, phase: 'completed' }], hasMore: false },
@@ -15,6 +16,8 @@ it('rejects path escape, forged action readiness, duplicate IDs and false pagina
     { items: [issue, issue], hasMore: false },
     { items: [issue], hasMore: true, nextCursor: id },
   ]) expect(() => webDavIssuesFromNative(value)).toThrow('outcome_unknown');
+  expect(webDavIssuesFromNative({ items: [{ ...issue, relativePath: 'Files/doc.pdf' }], hasMore: false }).items[0].relativePath).toBe('Files/doc.pdf');
+  expect(webDavIssuesFromNative({ items: [{ ...issue, relativePath: 'Photos/IMG_001.jpg' }], hasMore: false }).items[0].relativePath).toBe('Photos/IMG_001.jpg');
 });
 it('keeps skip distinct from completion and binds cancellation to its own request', async () => {
   mockNative.reviewWebDav.mockResolvedValueOnce({ state: 'completed' });

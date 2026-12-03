@@ -24,7 +24,8 @@ function controls(value: string): boolean { return Array.from(value).some((char)
 function path(value: unknown): string {
   if (typeof value !== 'string' || value.length > 8192 || (value.includes('\\') || controls(value))) return invalid();
   const parts = value.split('/');
-  if (!uuid.test(parts[0]) || parts.length < 2 || parts.some((item) => !item || item === '.' || item === '..')) return invalid();
+  const validRoot = uuid.test(parts[0]) || parts[0] === 'Files' || parts[0] === 'Photos';
+  if (!validRoot || parts.length < 2 || parts.some((item) => !item || item === '.' || item === '..')) return invalid();
   return value;
 }
 function native(): NativeReview {
@@ -43,7 +44,8 @@ export function webDavIssuesFromNative(value: unknown): WebDavIssues {
       || typeof raw.name !== 'string' || !raw.name.length || raw.name.length > 255 || (raw.name.includes('/') || raw.name.includes('\\') || controls(raw.name))) return invalid();
     const sourceId = text(raw.sourceId, uuid), relativePath = path(raw.relativePath);
     const publishedPath = raw.publishedPath === undefined ? undefined : path(raw.publishedPath);
-    if (!relativePath.startsWith(`${sourceId}/`) || (publishedPath && publishedPath.split('/').slice(0, -1).join('/') !== relativePath.split('/').slice(0, -1).join('/'))
+    const validPrefix = relativePath.startsWith(`${sourceId}/`) || relativePath.startsWith('Files/') || relativePath.startsWith('Photos/');
+    if (!validPrefix || (publishedPath && publishedPath.split('/').slice(0, -1).join('/') !== relativePath.split('/').slice(0, -1).join('/'))
       || (raw.requiresAuthorization && !raw.canRecheck)
       || (raw.skipped && (raw.canRecheck || raw.canKeepBoth))
       || (raw.canKeepBoth && (!raw.canRecheck || raw.errorCode !== 'conflict' || !['uploaded', 'moving'].includes(raw.phase as string)))) return invalid();

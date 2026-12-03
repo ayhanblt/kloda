@@ -1,60 +1,79 @@
-/** Vector hero: phone → sync ring → computer, with floating photo tiles. Decorative. */
+/** Vector hero: phone → animated sync ring → computer/NAS/cloud (no wave backdrop). Decorative. */
 export function WelcomeIllustration({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 360 300" fill="none" className={className} aria-hidden>
-      {/* orbit rings */}
-      <circle cx="180" cy="150" r="128" stroke="var(--illus-line)" strokeWidth="1.5" strokeDasharray="2 10" />
-      <circle cx="180" cy="150" r="96" stroke="var(--illus-line)" strokeWidth="1" />
-      <circle cx="180" cy="150" r="70" fill="var(--brand-base)" opacity="0.15" className="welcome-halo" />
+    <svg viewBox="0 0 358 200" fill="none" className={className} aria-hidden>
+      {/* outer orbit */}
+      <circle cx="179" cy="100" r="88" stroke="var(--illus-line)" strokeWidth="1" strokeDasharray="1 5" strokeLinecap="round" />
 
-      {/* data path */}
-      <path d="M78 170 C 120 100, 240 100, 282 170" stroke="var(--brand-base)" strokeWidth="2.5" strokeLinecap="round" className="welcome-dash" />
+      {/* ripple rings */}
+      <circle cx="179" cy="100" r="32" stroke="var(--brand-line)" strokeWidth="1.25" className="welcome-ripple" />
+      <circle cx="179" cy="100" r="32" stroke="var(--brand-line)" strokeWidth="1.25" className="welcome-ripple welcome-ripple-delay" />
+
+      {/* curved data paths */}
+      <path d="M98 100 Q121 76 145 100" stroke="var(--illus-line)" strokeWidth="1.5" strokeDasharray="1 6" />
+      <path d="M213 100 Q233 76 252 96" stroke="var(--illus-line)" strokeWidth="1.5" strokeDasharray="1 6" />
 
       {/* phone */}
-      <g >
-        <rect x="46" y="128" width="64" height="112" rx="14" fill="var(--illus-body)" stroke="var(--illus-line)" strokeWidth="2" />
-        <rect x="54" y="140" width="48" height="80" rx="6" fill="var(--illus-screen)" />
-        <rect x="58" y="146" width="18" height="18" rx="3" fill="var(--illus-photo-2)" opacity="0.7" />
-        <rect x="80" y="146" width="18" height="18" rx="3" fill="var(--brand-base)" opacity="0.7" />
-        <rect x="58" y="168" width="18" height="18" rx="3" fill="var(--illus-photo-4)" opacity="0.6" />
-        <rect x="80" y="168" width="18" height="18" rx="3" fill="var(--illus-photo-3)" opacity="0.5" />
-        <rect x="58" y="190" width="40" height="6" rx="3" fill="var(--illus-line)" />
-        <rect x="68" y="228" width="20" height="4" rx="2" fill="var(--illus-line)" />
-      </g>
-
-      {/* laptop */}
-      <g >
-        <rect x="238" y="136" width="96" height="66" rx="8" fill="var(--illus-body)" stroke="var(--illus-line)" strokeWidth="2" />
-        <rect x="246" y="144" width="80" height="50" rx="4" fill="var(--illus-screen)" />
-        <rect x="252" y="150" width="30" height="5" rx="2.5" fill="var(--text-primary)" opacity="0.7" />
-        <rect x="252" y="160" width="50" height="4" rx="2" fill="var(--illus-line)" />
-        <rect x="252" y="170" width="68" height="6" rx="3" fill="var(--brand-subtle)" />
-        <rect x="252" y="170" width="44" height="6" rx="3" fill="var(--brand-base)" />
-        <path d="M226 206 H346 L338 214 H234 Z" fill="var(--illus-line)" />
-      </g>
-
-      {/* center app icon */}
       <g>
-        <rect x="140" y="86" width="80" height="80" rx="20" fill="var(--tile)" />
-        <circle cx="180" cy="126" r="20" stroke="var(--tile-ring)" strokeWidth="7" strokeLinecap="round" transform="rotate(-90 180 126)" strokeDasharray="94 32" />
-        <circle cx="180" cy="126" r="5.5" fill="var(--brand-base)" />
+        <rect x="40" y="52" width="54" height="96" rx="11" fill="var(--illus-body)" stroke="var(--illus-line)" strokeWidth="1.5" />
+        <rect x="45" y="60" width="44" height="80" rx="6" fill="var(--illus-screen)" />
+        {(['1', '2', '3', '4', '5', '6'] as const).map((n, i) => (
+          <rect
+            key={n}
+            x={49 + (i % 2) * 19}
+            y={65 + Math.floor(i / 2) * 24}
+            width="17"
+            height="21"
+            rx="3"
+            fill={`var(--illus-photo-${n})`}
+            stroke={i >= 4 ? 'var(--brand-base)' : undefined}
+            strokeWidth={i >= 4 ? 1.5 : 0}
+          />
+        ))}
       </g>
 
-      {/* floating tiles */}
-      <g className="welcome-float">
-        <rect x="128" y="36" width="34" height="34" rx="8" fill="var(--illus-body)" stroke="var(--illus-line)" strokeWidth="1.5" />
-        <circle cx="138" cy="47" r="4" fill="var(--illus-photo-2)" />
-        <path d="M132 64 L142 54 L150 61 L156 56 L160 64 Z" fill="var(--brand-base)" opacity="0.8" />
+      {/* center app ring */}
+      <g>
+        <circle cx="179" cy="100" r="14" stroke="var(--tile-ring)" strokeWidth="5" opacity="0.25" />
+        <circle
+          cx="179"
+          cy="100"
+          r="14"
+          stroke="var(--brand-base)"
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray="58 88"
+          transform="rotate(-90 179 100)"
+        />
+        <circle cx="179" cy="100" r="4.5" fill="var(--brand-base)" className="welcome-pulse-dot" />
       </g>
-      <g className="welcome-float-slow">
-        <rect x="214" y="30" width="28" height="28" rx="7" fill="var(--illus-body)" stroke="var(--illus-line)" strokeWidth="1.5" />
-        <path d="M221 44 l5 5 l9 -10" stroke="var(--brand-base)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+
+      {/* secondary destinations (NAS / Cloud) */}
+      <g transform="translate(282 38) scale(0.68)" opacity="0.55">
+        <rect x="6" y="2" width="80" height="54" rx="5" fill="var(--illus-body)" stroke="var(--illus-line)" strokeWidth="1.5" />
       </g>
-      <g className="welcome-float">
-        <rect x="160" y="236" width="40" height="22" rx="11" fill="var(--illus-body)" stroke="var(--illus-line)" strokeWidth="1.5" />
-        <circle cx="172" cy="247" r="3.5" fill="var(--brand-base)" />
-        <rect x="179" y="245" width="14" height="4" rx="2" fill="var(--illus-line)" />
+      <g transform="translate(300 30) scale(0.62)" opacity="0.45">
+        <rect x="6" y="2" width="80" height="54" rx="5" fill="var(--illus-body)" stroke="var(--illus-line)" strokeWidth="1.5" />
       </g>
+
+      {/* primary computer / laptop */}
+      <g transform="translate(250 56)">
+        <rect x="10" y="6" width="76" height="52" rx="5" fill="var(--illus-body)" stroke="var(--illus-line)" strokeWidth="1.5" />
+        <rect x="15" y="11" width="66" height="42" rx="2" fill="var(--illus-screen)" />
+        <rect x="20" y="16" width="20" height="13" rx="2" fill="var(--illus-photo-2)" />
+        <path d="M46 19h22M46 25h14" stroke="var(--illus-line)" strokeWidth="1.5" />
+        <rect x="20" y="34" width="11" height="9" rx="1.5" fill="var(--illus-photo-1)" />
+        <rect x="34" y="34" width="11" height="9" rx="1.5" fill="var(--illus-photo-3)" />
+        <path d="M2 62h92l-5 6H7z" fill="var(--illus-body)" stroke="var(--illus-line)" strokeWidth="1.5" />
+      </g>
+
+      {/* traveling dots */}
+      {[0, 530, 1060].map((delay) => (
+        <circle key={`l-${delay}`} r="3" fill="var(--brand-base)" className="welcome-dot-left" style={{ animationDelay: `${delay}ms` }} />
+      ))}
+      {[250, 780, 1310].map((delay) => (
+        <circle key={`r-${delay}`} r="3" fill="var(--brand-base)" className="welcome-dot-right" style={{ animationDelay: `${delay}ms` }} />
+      ))}
     </svg>
   );
 }

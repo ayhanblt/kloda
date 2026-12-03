@@ -109,7 +109,9 @@
       "source_changed": "A source changed during the test.",
       "unknown": "The connection test failed."
     },
-    "startError": "Backup could not start."
+    "startError": "Backup could not start.",
+    "removeSource": "Remove folder {{name}}",
+    "removeSourceError": "Could not remove the folder."
   },
   "pairing": {
     "navigationLabel": "Kloda navigation",
@@ -287,10 +289,10 @@
     "pending": "Incomplete. The recorded phase proves neither live work, success nor automatic recovery; continuation or retry may be needed.",
     "stalePending": "Incomplete. Showing the last recorded offset and phase; current transfer or completion is not verified.",
     "states": {
-      "receiving": "Receiving phase — incomplete",
-      "validating": "Content validation phase — incomplete",
-      "publishing": "Durable publication outcome uncertain — incomplete",
-      "completed": "Completed in journal"
+      "receiving": "Receiving",
+      "validating": "Verifying",
+      "publishing": "Saving",
+      "completed": "Completed"
     }
   },
   "devices": {
@@ -343,9 +345,9 @@
     "pairDescription": "Create a local QR invitation and explicitly approve the phone. Pairing establishes trust; it does not give file access.",
     "pairAction": "Pair with QR",
     "accessTitle": "Choose an area and allow access",
-    "accessDescription": "After pairing, select the device’s separate backup folder and explicitly confirm file access. Existing devices can be managed here.",
+    "accessDescription": "Choose and approve a dedicated backup folder for each paired device.",
     "accessAction": "Choose backup area and permission",
-    "trustBoundary": "No folder or explicit approval means no file access. A pairing confirmation or a successful WebDAV test does not complete receiver setup.",
+    "trustBoundary": "No device gets file access until you choose a folder and approve it.",
     "devicesTitle": "Devices and permissions",
     "devicesDescription": "Review actual peer identities, trust, backup areas and file permissions.",
     "incomingTitle": "Incoming transfers",
@@ -391,9 +393,9 @@
       "photos": "Photos backup version"
     },
     "states": {
-      "active": "Retained completed backup",
-      "trash": "In recoverable trash",
-      "unavailable": "File identity or backup scope could not be verified; actions are unavailable."
+      "active": "Protected",
+      "trash": "In trash",
+      "unavailable": "Unavailable"
     },
     "errors": {
       "outcome_unknown": "Completion was not verified. Check the current state before retrying.",
@@ -409,7 +411,7 @@
   },
   "ui": {
     "localComputer": "This computer",
-    "skipDescription": "Open the home screen without adding sources or connections. This grants no pairing trust or file access.",
+    "skipDescription": "You can skip setup for now and open the home screen.",
     "notImplemented": "Not available yet",
     "existingWebdav": "Existing WebDAV flow",
     "noConnections": "No connection configured",
@@ -452,7 +454,7 @@
       "de": "Deutsch"
     },
     "welcomeTitle": "Make this computer a receiver",
-    "welcomeDescription": "Backups from your phones are stored here, in the folder you choose.",
+    "welcomeDescription": "Photos and files from your phones are stored safely in the folder you choose.",
     "startSetup": "Start setup",
     "skipSetup": "Skip for now",
     "addConnection": "Add connection",
@@ -503,7 +505,22 @@
       "prefix": "Prefix",
       "serverAddress": "Server address",
       "account": "Account"
-    }
+    },
+    "removeConnection": "Remove connection",
+    "removeConnectionConfirm": "Remove the saved WebDAV connection and password from this computer?",
+    "removeConnectionFailed": "Could not remove the connection.",
+    "statsAvailableProviders": "Supported providers",
+    "viewAll": "View all",
+    "detailsToggle": "Technical details",
+    "homeTransfersTitle": "Transfer status",
+    "homeTransfersActive": "{{count}} transferring · {{name}}",
+    "homeTransfersDone": "Recent transfers · {{count}} received",
+    "support": "Support & Help",
+    "privacyPolicy": "Privacy Policy",
+    "termsOfService": "Terms of Service",
+    "licenses": "Open-Source Licenses",
+    "licensesTitle": "Open-Source Licenses",
+    "close": "Close"
   },
   "appearance": {
     "general": "General",

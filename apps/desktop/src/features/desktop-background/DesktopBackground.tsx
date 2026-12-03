@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { getDesktopBridge, type BackgroundStatus } from '../../shared/api/desktop';
 import { Notice, StatusPill } from '../../shared/ui/Kit';
 import { DesktopReceiverSummary, DesktopTraySection, SettingsQuitButton } from './DesktopBackgroundViews';
+import { LegalSection } from './LegalSection';
 
 export interface ReceiverSummary {
   devicesTotal: number | null;
@@ -126,8 +127,6 @@ export function DesktopBackground({
   if (activeMode === 'receiver') {
     return (
       <DesktopReceiverSummary
-        onQuit={() => void quit()}
-        quitDisabled={!bridge}
         receiverActive={receiverActive}
         receiverSummary={receiverSummary}
         receiverTone={receiverTone}
@@ -239,6 +238,7 @@ export function DesktopBackground({
           <dt className="font-semibold text-primary-text">{t('background.version')}</dt>
           <dd className="text-secondary-text tabular-nums">{!unknown && status?.appVersion ? status.appVersion : t('background.versionUnknown')}</dd>
         </dl>
+        <LegalSection />
       </section>
       <div className="settings-quit">
         <SettingsQuitButton disabled={!bridge} onQuit={() => void quit()} />

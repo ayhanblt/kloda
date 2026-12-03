@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, powerMonitor, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, powerMonitor, screen, shell } from 'electron';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -74,6 +74,8 @@ function assertTrustedSender(url: string): void {
   throw new Error('Untrusted renderer request.');
 }
 
+const allowedExternalUrls = new Set(['https://kloda.app/privacy', 'https://kloda.app/terms', 'https://kloda.app/support']);
+
 function registerHandlers(): void {
   const handle = <T>(channel: string, action: () => Promise<T>) => {
     ipcMain.handle(channel, (event) => {
@@ -84,6 +86,17 @@ function registerHandlers(): void {
   handle('kloda:get-draft', () => runtime.getDraft());
   handle('kloda:get-progress', () => runtime.getProgress());
   handle('kloda:pick-sources', () => runtime.pickSources());
+  ipcMain.handle('kloda:remove-source', (event, id: unknown) => {
+    assertTrustedSender(event.senderFrame?.url ?? '');
+    if (typeof id !== 'string' || id.length === 0) throw new Error('Invalid source identifier.');
+    return runtime.removeSource(id);
+  });
+  handle('kloda:clear-storage', () => runtime.clearStorage());
+  ipcMain.handle('kloda:open-external', (event, url: unknown) => {
+    assertTrustedSender(event.senderFrame?.url ?? '');
+    if (typeof url !== 'string' || !allowedExternalUrls.has(url)) throw new Error('Blocked external URL.');
+    return shell.openExternal(url);
+  });
   ipcMain.handle('kloda:save-schedule', (event, intervalHours: unknown, localTime: unknown) => {
     assertTrustedSender(event.senderFrame?.url ?? '');
     if ((intervalHours !== 12 && intervalHours !== 24) || typeof localTime !== 'string') throw new Error('Invalid schedule payload.');

@@ -109,7 +109,9 @@
       "source_changed": "Eine Quelle hat sich während des Tests geändert.",
       "unknown": "Der Verbindungstest ist fehlgeschlagen."
     },
-    "startError": "Backup konnte nicht gestartet werden."
+    "startError": "Backup konnte nicht gestartet werden.",
+    "removeSource": "Ordner {{name}} entfernen",
+    "removeSourceError": "Ordner konnte nicht entfernt werden."
   },
   "pairing": {
     "navigationLabel": "Kloda-Navigation",
@@ -287,10 +289,10 @@
     "pending": "Nicht abgeschlossen. Die gespeicherte Phase belegt weder aktive Arbeit, Erfolg noch automatische Wiederherstellung; Fortsetzen oder Wiederholen kann nötig sein.",
     "stalePending": "Nicht abgeschlossen. Letzter gespeicherter Offset und Phase; aktuelle Übertragung oder Abschluss nicht bestätigt.",
     "states": {
-      "receiving": "Empfangsphase — nicht abgeschlossen",
-      "validating": "Inhaltsprüfung — nicht abgeschlossen",
-      "publishing": "Dauerhafte Veröffentlichung unklar — nicht abgeschlossen",
-      "completed": "Im Journal abgeschlossen"
+      "receiving": "Wird empfangen",
+      "validating": "Wird geprüft",
+      "publishing": "Wird gespeichert",
+      "completed": "Abgeschlossen"
     }
   },
   "devices": {
@@ -343,9 +345,9 @@
     "pairDescription": "Erstellen Sie eine lokale QR-Einladung und bestätigen Sie das Telefon ausdrücklich. Kopplung schafft Vertrauen, aber keinen Dateizugriff.",
     "pairAction": "Mit QR koppeln",
     "accessTitle": "Bereich wählen und Zugriff erlauben",
-    "accessDescription": "Wählen Sie nach der Kopplung den separaten Sicherungsordner des Geräts und bestätigen Sie den Dateizugriff ausdrücklich. Hier verwalten Sie auch bestehende Geräte.",
+    "accessDescription": "Wähle und bestätige für jedes gekoppelte Gerät einen eigenen Sicherungsordner.",
     "accessAction": "Sicherungsbereich und Berechtigung wählen",
-    "trustBoundary": "Ohne Ordnerauswahl und ausdrückliche Bestätigung gibt es keinen Dateizugriff. Eine Kopplung oder ein erfolgreicher WebDAV-Test schließt die Empfängereinrichtung nicht ab.",
+    "trustBoundary": "Ohne Ordnerauswahl und Freigabe erhält kein Gerät Dateizugriff.",
     "devicesTitle": "Geräte und Berechtigungen",
     "devicesDescription": "Tatsächliche Geräteidentitäten, Vertrauen, Sicherungsbereiche und Dateiberechtigungen prüfen.",
     "incomingTitle": "Eingehende Übertragungen",
@@ -391,9 +393,9 @@
       "photos": "Photos-Sicherungsversion"
     },
     "states": {
-      "active": "Erhaltene abgeschlossene Sicherung",
-      "trash": "Im wiederherstellbaren Papierkorb",
-      "unavailable": "Dateiidentität oder Sicherungsbereich nicht bestätigt; Aktionen gesperrt."
+      "active": "Geschützt",
+      "trash": "Im Papierkorb",
+      "unavailable": "Nicht verfügbar"
     },
     "errors": {
       "outcome_unknown": "Der Abschluss wurde nicht bestätigt. Vor einem erneuten Versuch den aktuellen Status prüfen.",
@@ -409,7 +411,7 @@
   },
   "ui": {
     "localComputer": "Dieser Computer",
-    "skipDescription": "Die Startseite ohne Quellen oder Verbindungen öffnen. Dadurch werden weder Gerätevertrauen noch Dateizugriff gewährt.",
+    "skipDescription": "Du kannst die Einrichtung vorerst überspringen und direkt starten.",
     "notImplemented": "Noch nicht verfügbar",
     "existingWebdav": "Vorhandener WebDAV-Ablauf",
     "noConnections": "Keine Verbindung eingerichtet",
@@ -452,7 +454,7 @@
       "de": "Deutsch"
     },
     "welcomeTitle": "Diesen Computer zum Empfänger machen",
-    "welcomeDescription": "Sicherungen deiner Telefone werden hier im gewählten Ordner gespeichert.",
+    "welcomeDescription": "Fotos und Dateien deiner Telefone werden sicher im gewählten Ordner gespeichert.",
     "startSetup": "Einrichtung starten",
     "skipSetup": "Vorerst überspringen",
     "addConnection": "Verbindung hinzufügen",
@@ -503,7 +505,22 @@
       "prefix": "Präfix",
       "serverAddress": "Serveradresse",
       "account": "Konto"
-    }
+    },
+    "removeConnection": "Verbindung entfernen",
+    "removeConnectionConfirm": "Gespeicherte WebDAV-Verbindung und das Passwort von diesem Computer entfernen?",
+    "removeConnectionFailed": "Verbindung konnte nicht entfernt werden.",
+    "statsAvailableProviders": "Unterstützte Anbieter",
+    "viewAll": "Alle ansehen",
+    "detailsToggle": "Technische Details",
+    "homeTransfersTitle": "Übertragungsstatus",
+    "homeTransfersActive": "{{count}} in Übertragung · {{name}}",
+    "homeTransfersDone": "Letzte Übertragungen · {{count}} empfangen",
+    "support": "Support & Hilfe",
+    "privacyPolicy": "Datenschutzerklärung",
+    "termsOfService": "Nutzungsbedingungen",
+    "licenses": "Open-Source-Lizenzen",
+    "licensesTitle": "Open-Source-Lizenzen",
+    "close": "Schließen"
   },
   "appearance": {
     "general": "Allgemein",

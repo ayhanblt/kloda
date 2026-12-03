@@ -64,10 +64,11 @@ it('uses a distinct explicit authorization action for an old context', async () 
   await waitFor(() => expect(webDavReview.act).toHaveBeenCalledWith(id, 'authorize_recheck', expect.any(String)));
 });
 
-it('hides the review panel when WebDAV is not configured and there are no items', async () => {
+it('hides the review panel and skips polling when WebDAV is not configured', async () => {
   jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() });
-  jest.mocked(webDavReview.items).mockResolvedValue({ items: [], hasMore: false });
+  jest.mocked(webDavReview.items).mockRejectedValue(new Error('outcome_unknown'));
   const surface = await render(<WebDavReviewPanel configured={false} />);
-  await waitFor(() => expect(webDavReview.items).toHaveBeenCalled());
+  expect(webDavReview.items).not.toHaveBeenCalled();
   expect(surface.queryByText(i18n.t('destinations.review.title'))).toBeNull();
+  expect(surface.queryByText(i18n.t('destinations.review.stale'))).toBeNull();
 });

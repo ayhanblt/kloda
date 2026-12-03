@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, CalendarClock, Check, Folder, FolderPlus } from 'lucide-react';
+import { CalendarClock, Folder, FolderPlus, X } from 'lucide-react';
 
+import { BackupStorageStep } from './BackupStorageStep';
 import { WebDavActivity } from './WebDavActivity';
 
 import { getDesktopBridge, type BackupDraft, type SyncProgress } from '../../shared/api/desktop';
@@ -61,6 +62,19 @@ export function BackupSetup({ visible, showActivity = false }: { visible: boolea
   }, []);
 
   useEffect(() => {
+    const onCleared = () => {
+      storageVersion.current += 1;
+      setDraft((current) => ({ ...current, storage: null, storageTested: false }));
+      setStorage({ endpoint: '', password: '', targetPath: 'Kloda', username: '' });
+      setProgress(null);
+      setDiagnostic(null);
+      setError(null);
+    };
+    window.addEventListener('kloda:storage-cleared', onCleared);
+    return () => window.removeEventListener('kloda:storage-cleared', onCleared);
+  }, []);
+
+  useEffect(() => {
     if (step !== 'activity' || !visible) return;
     let active = true;
     let pending = false;
@@ -92,6 +106,18 @@ export function BackupSetup({ visible, showActivity = false }: { visible: boolea
       setError(null);
     } catch {
       setError(t('onboarding.selectError'));
+    }
+  };
+
+  const removeSource = async (id: string) => {
+    const removeFn = window.kloda?.removeSource;
+    if (!removeFn) return;
+    try {
+      const sources = await removeFn(id);
+      setDraft((current) => ({ ...current, sources }));
+      setError(null);
+    } catch {
+      setError(t('onboarding.removeSourceError'));
     }
   };
 
@@ -178,9 +204,21 @@ export function BackupSetup({ visible, showActivity = false }: { visible: boolea
               {draft.sources.length > 0 && (
                 <ul className="divide-y divide-border-subtle">
                   {draft.sources.map((source) => (
-                    <li className="flex items-center gap-3 px-2 py-3 text-sm font-medium text-primary-text" key={source.id}>
-                      <Folder aria-hidden="true" className="shrink-0 text-secondary-text" size={18} strokeWidth={1.75} />
-                      <span className="min-w-0 truncate">{source.displayName}</span>
+                    <li className="flex items-center justify-between gap-2 px-2 py-2.5 text-sm font-medium text-primary-text" key={source.id}>
+                      <span className="flex min-w-0 items-center gap-3">
+                        <Folder aria-hidden="true" className="shrink-0 text-secondary-text" size={18} strokeWidth={1.75} />
+                        <span className="min-w-0 truncate">{source.displayName}</span>
+                      </span>
+                      {window.kloda?.removeSource && (
+                        <button
+                          aria-label={t('onboarding.removeSource', { name: source.displayName })}
+                          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-secondary-text hover:bg-surface-2 hover:text-danger-text"
+                          onClick={() => void removeSource(source.id)}
+                          type="button"
+                        >
+                          <X aria-hidden="true" size={16} />
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -246,54 +284,14 @@ export function BackupSetup({ visible, showActivity = false }: { visible: boolea
           </div>
         </div>
       ) : (
-        <section className="pairing-card max-w-2xl space-y-5">
-          <div>
-            <h2 className="text-xl font-semibold text-primary-text">{t('onboarding.storageTitle')}</h2>
-            <p className="mt-1 text-sm text-secondary-text">{t('onboarding.storageDescription')}</p>
-          </div>
-
-          <div className="grid gap-4">
-            {(['endpoint', 'targetPath', 'username', 'password'] as const).map((field) => (
-              <label className="grid gap-1.5 text-sm font-medium text-primary-text" key={field}>
-                {t(`onboarding.${field}`)}
-                <input
-                  aria-describedby={field === 'endpoint' || field === 'targetPath' ? `desktop-webdav-hint-${field}` : undefined}
-                  aria-label={t(`onboarding.${field}`)}
-                  className="min-h-11 rounded-xl border border-border-subtle bg-surface-2/50 px-3 py-2 text-primary-text"
-                  onChange={(event) => editStorage(field, event.target.value)}
-                  type={field === 'password' ? 'password' : 'text'}
-                  value={storage[field]}
-                />
-                {(field === 'endpoint' || field === 'targetPath') && (
-                  <span className="text-xs font-normal text-secondary-text" id={`desktop-webdav-hint-${field}`}>
-                    {t(`onboarding.webdavHints.${field}`)}
-                  </span>
-                )}
-              </label>
-            ))}
-          </div>
-
-          <Notice>{t('onboarding.webdavHints.security')}</Notice>
-
-          {draft.storageTested && (
-            <Notice icon={Check} role="status" tone="ok">
-              {t('onboarding.verified')}
-            </Notice>
-          )}
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button className="pairing-button" onClick={() => void testStorage()} type="button">
-              {t('onboarding.testConnection')}
-            </button>
-            <button className="pairing-button pairing-button-primary" disabled={!draft.storageTested} onClick={() => void startSync()} type="button">
-              {t('onboarding.startBackup')}
-            </button>
-            <button className="pairing-button pairing-button-quiet" onClick={() => setStep('sources')} type="button">
-              <ArrowLeft aria-hidden="true" size={16} />
-              {t('onboarding.back')}
-            </button>
-          </div>
-        </section>
+        <BackupStorageStep
+          onBack={() => setStep('sources')}
+          onEdit={editStorage}
+          onStart={() => void startSync()}
+          onTest={() => void testStorage()}
+          storage={storage}
+          storageTested={draft.storageTested}
+        />
       )}
 
       {error && (

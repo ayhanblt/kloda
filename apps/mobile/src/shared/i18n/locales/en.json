@@ -168,7 +168,9 @@
       "lan": "Local Wi-Fi (LAN)",
       "remote_p2p": "Remote direct (P2P)",
       "remote_relay": "Remote relay (TURN)"
-    }
+    },
+    "showAll": "Show all ({{count}})",
+    "showLess": "Show less"
   },
   "onboarding": {
     "live": "Live — first available opportunity",
@@ -243,7 +245,7 @@
   "pairing": {
     "brand": "Kloda: Secure Photos & Sync",
     "open": "Pair with your computer",
-    "back": "Back to setup",
+    "back": "Back",
     "title": "Pair your computer",
     "description": "Connect both devices to the same Wi-Fi network and scan the QR code on your computer.",
     "startScan": "Scan QR code",
@@ -416,15 +418,15 @@
       ]
     },
     "setup": {
-      "introTitle": "Your memories, only in your hands.",
-      "introBody": "Privately back up your photos to your own computer, NAS or the cloud you choose. No middleman account.",
+      "introTitle": "Your memories and files stay safe, under your control.",
+      "introBody": "No account needed. Back up your photos and files directly to your computer, NAS, or chosen cloud without storing them on intermediary servers.",
       "introStart": "Get started",
-      "m1Title": "Your photos, on your computer.",
-      "m1Body": "Kloda backs up your files and photos to your own computer or the storage you choose. No central account required.",
+      "m1Title": "Backups stored directly on your own devices",
+      "m1Body": "Back up safely without creating an account or relying on intermediary servers.",
       "m1Points": [
-        "You pick source folders and albums",
-        "You pair with your computer via QR",
-        "You grant the backup folder separately on the computer"
+        "Choose which photos and folders to back up",
+        "Pair your computer with a QR code or add a destination",
+        "Let automatic backups run safely in the background"
       ],
       "start": "Start setup"
     },
@@ -508,7 +510,13 @@
       "cellularWarningTitle": "Allow mobile data?",
       "cellularWarningBody": "Photos and files can consume a large amount of mobile data across Remote PC, WebDAV, and cloud backups.",
       "cellularWarningConfirm": "Allow mobile data",
-      "cellularWarningCancel": "Cancel"
+      "cellularWarningCancel": "Cancel",
+      "support": "Support & Help",
+      "privacyPolicy": "Privacy Policy",
+      "termsOfService": "Terms of Service",
+      "licenses": "Open-Source Licenses",
+      "licensesTitle": "Open-Source Licenses",
+      "close": "Close"
     },
     "tray": {},
     "dialogs": {},

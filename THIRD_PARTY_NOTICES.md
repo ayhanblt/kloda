@@ -28,4 +28,5 @@ Complete resolved Rust crate dependency licenses and full upstream texts are inc
 - **cap-std** — Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 - **russh** / **russh-sftp** — Apache-2.0 (see `packages/sftp-native/THIRD_PARTY_NOTICES.md`)
 - **suppaftp** & **p256** / **aes-gcm** / **argon2** — Apache-2.0 OR MIT (see `packages/ftps-native/THIRD_PARTY_NOTICES.md`)
+- **webrtc** (`webrtc`, `crypto-ring`) — MIT OR Apache-2.0
 - **zeroize**, **serde**, **serde_json**, **jni**, **napi-derive** — Apache-2.0 OR MIT

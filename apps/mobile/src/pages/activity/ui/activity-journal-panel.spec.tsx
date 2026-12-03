@@ -121,6 +121,8 @@ it('G1-03 marks a truncated window as limited instead of claiming an empty Histo
   const window = Array.from({ length: 100 }, (_, index) => job(`j-${index}`, 'queued'));
   jest.mocked(fileTransfer.status).mockResolvedValue(queueOf(window, { totalJobs: '101', hasMore: true }));
   const surface = await render(<ActivityPage onBack={() => undefined} />);
+  await waitFor(() => expect(names(surface)).toHaveLength(10));
+  await fireEvent.press(surface.getByRole('button', { name: i18n.t('transfer.showAll', { count: 100 }) }));
   await waitFor(() => expect(names(surface)).toHaveLength(100));
   await fireEvent.press(tab(surface, 'past'));
   for (const key of ['All', 'Done', 'Issues'] as const) {

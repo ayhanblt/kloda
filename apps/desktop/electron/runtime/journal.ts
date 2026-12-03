@@ -104,6 +104,13 @@ export class DesktopSyncJournal {
     }[];
   }
 
+  removeSource(id: string): void {
+    this.database.transaction(() => {
+      const result = this.database.prepare('DELETE FROM source WHERE id = ?').run(id);
+      if (result.changes > 0) this.bumpWorkRevision();
+    })();
+  }
+
   saveSchedule(intervalHours: 12 | 24, localTime: string): void {
     const value = JSON.stringify({ intervalHours, localTime });
     this.database.transaction(() => {
@@ -138,6 +145,15 @@ export class DesktopSyncJournal {
   }
 
   setStorageTested(): void { this.setSetting('storageTested', 'true'); }
+
+  clearStorage(): void {
+    this.database.transaction(() => {
+      this.database.prepare("DELETE FROM setting WHERE key IN ('storage', 'storageTested', 'scheduleDue')").run();
+      this.database.prepare('DELETE FROM sync_progress').run();
+      this.database.prepare('DELETE FROM pending_upload').run();
+      this.bumpWorkRevision();
+    })();
+  }
 
   getAutostartChoice(): boolean | undefined {
     const value = this.getSetting('autostartChoice');

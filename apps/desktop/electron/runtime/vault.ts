@@ -20,6 +20,10 @@ export class ElectronCredentialVault {
     return row ? safeStorage.decryptString(Buffer.from(row.value, 'base64')) : null;
   }
 
+  clear(): void {
+    this.journal.database.prepare('DELETE FROM setting WHERE key = ?').run(credentialKey);
+  }
+
   private usesInsecureLinuxStorage(): boolean {
     return process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text';
   }

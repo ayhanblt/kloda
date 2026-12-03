@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import '../../../shared/i18n';
 import i18n from 'i18next';
 import { SettingsPage } from './settings-page';
@@ -118,4 +118,23 @@ test.each(['tr', 'en', 'de'])('G456-07 renders all groups in %s with no missing 
   expect(cellular.props.accessibilityState).toMatchObject({ checked: false, disabled: false });
   expect(screen.getByText(t('ui.settings.cellularDesc'))).toBeTruthy();
   expect(screen.getByText('1.0.0')).toBeTruthy();
+});
+
+test('opens kloda.app legal links and displays offline open-source licenses modal', async () => {
+  const openUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  try {
+    await show();
+    await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.privacyPolicy') }));
+    expect(openUrl).toHaveBeenCalledWith('https://kloda.app/privacy');
+    await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.support') }));
+    expect(openUrl).toHaveBeenCalledWith('https://kloda.app/support');
+    await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.termsOfService') }));
+    expect(openUrl).toHaveBeenCalledWith('https://kloda.app/terms');
+    await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.licenses') }));
+    expect(screen.getByRole('header', { name: t('ui.settings.licensesTitle') })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.close') }));
+    expect(screen.queryByRole('header', { name: t('ui.settings.licensesTitle') })).toBeNull();
+  } finally {
+    openUrl.mockRestore();
+  }
 });

@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bell, Clock3, Folder, HardDrive, Image as ImageIcon, Info, KeyRound, Languages, RotateCcw, ShieldCheck, Signal } from 'lucide-react-native';
-import { Alert, Platform, Pressable, View } from 'react-native';
+import { Bell, Clock3, ExternalLink, FileText, Folder, HardDrive, Image as ImageIcon, Info, KeyRound, Languages, LifeBuoy, RotateCcw, Scale, Shield, ShieldCheck, Signal } from 'lucide-react-native';
+import { Alert, Linking, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
 import type { NavigateMobile } from '../../../shared/model/mobile-navigation';
 import { IconTile, ListRow, PillSegmented, RichCard, SectionLabel } from '../../../shared/ui/rich';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
 import { loadCellularBackup, saveCellularBackup } from '../../../shared/api/network-policy';
 import { configuredAppVersion } from '../../../shared/config/app-version';
+import { LEGAL_URLS, OPEN_SOURCE_NOTICES } from '../../../shared/config/legal';
 import { useTheme, type ThemePreference, useThemeColors } from '../../../shared/theme/theme-provider';
 import { MobileSurface } from '../../../widgets/mobile-surface/ui';
 
@@ -17,6 +18,8 @@ export function SettingsPage({ navigate }: { navigate: NavigateMobile }) {
   const theme = useTheme();
   const activeLanguage = i18n.resolvedLanguage?.split('-')[0] ?? 'tr';
   const [cellular, setCellular] = useState(false);
+  const [licensesOpen, setLicensesOpen] = useState(false);
+  const openLegalUrl = (url: string) => { void Linking.openURL(url).catch(() => undefined); };
 
   useEffect(() => {
     let alive = true;
@@ -137,17 +140,61 @@ export function SettingsPage({ navigate }: { navigate: NavigateMobile }) {
       />
 
       <SectionLabel title={t('ui.settings.about')} />
-      <RichCard className="p-3">
+      <RichCard className="p-1">
+        <ListRow
+          icon={<LifeBuoy size={19} color={colors['text-primary']} />}
+          title={t('ui.settings.support')}
+          trailing={<ExternalLink size={16} color={colors['text-tertiary']} />}
+          onPress={() => openLegalUrl(LEGAL_URLS.support)}
+        />
+        <ListRow
+          divider
+          icon={<Shield size={19} color={colors['text-primary']} />}
+          title={t('ui.settings.privacyPolicy')}
+          trailing={<ExternalLink size={16} color={colors['text-tertiary']} />}
+          onPress={() => openLegalUrl(LEGAL_URLS.privacy)}
+        />
+        <ListRow
+          divider
+          icon={<FileText size={19} color={colors['text-primary']} />}
+          title={t('ui.settings.termsOfService')}
+          trailing={<ExternalLink size={16} color={colors['text-tertiary']} />}
+          onPress={() => openLegalUrl(LEGAL_URLS.terms)}
+        />
+        <ListRow
+          divider
+          icon={<Scale size={19} color={colors['text-primary']} />}
+          title={t('ui.settings.licenses')}
+          onPress={() => setLicensesOpen(true)}
+        />
         <View
           accessible
           accessibilityLabel={`${t('ui.settings.configVersion')}: ${configuredAppVersion() ?? t('ui.settings.versionUnknown')}`}
-          className="min-h-12 flex-row items-center gap-3"
+          className="min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-2.5 py-2.5"
         >
           <IconTile><Info size={19} color={colors['text-primary']} /></IconTile>
           <Text className="flex-1 font-inter-medium text-base text-primary-text">{t('ui.settings.configVersion')}</Text>
           <Text className="font-sans text-sm text-secondary-text">{configuredAppVersion() ?? t('ui.settings.versionUnknown')}</Text>
         </View>
       </RichCard>
+
+      {licensesOpen && (
+        <Modal animationType="slide" visible onRequestClose={() => setLicensesOpen(false)}>
+          <View className="flex-1 bg-background px-5 pb-8 pt-12">
+            <View className="mb-4 flex-row items-center justify-between gap-3">
+              <Text accessibilityRole="header" className="text-xl font-inter-semibold text-primary-text">
+                {t('ui.settings.licensesTitle')}
+              </Text>
+              <PairingButton size="sm" variant="secondary" label={t('ui.settings.close')} onPress={() => setLicensesOpen(false)} />
+            </View>
+            <ScrollView className="flex-1 rounded-2xl border border-border-subtle bg-surface-1 p-4">
+              <Text selectable className="font-sans text-xs leading-5 text-secondary-text">
+                {OPEN_SOURCE_NOTICES}
+              </Text>
+            </ScrollView>
+          </View>
+        </Modal>
+      )}
     </MobileSurface>
   );
 }

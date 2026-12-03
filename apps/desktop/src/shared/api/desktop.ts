@@ -136,6 +136,9 @@ declare global {
       getDraft(): Promise<BackupDraft>;
       getProgress(): Promise<SyncProgress | null>;
       pickSources(): Promise<readonly DesktopSource[]>;
+      removeSource?(id: string): Promise<readonly DesktopSource[]>;
+      clearStorage?(): Promise<BackupDraft>;
+      openExternal?(url: string): Promise<void>;
       saveSchedule(intervalHours: 12 | 24, localTime: string): Promise<void>;
       saveStorage(storage: { endpoint: string; password: string; targetPath: string; username: string }): Promise<void>;
       startSync(): Promise<SyncProgress>;

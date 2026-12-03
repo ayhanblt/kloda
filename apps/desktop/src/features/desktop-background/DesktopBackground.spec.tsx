@@ -213,3 +213,17 @@ it('shows remote receiver status and treats remoteTransfers as active', async ()
   expect(screen.getByText(i18n.t('receiver.remoteActive', { count: 2 }))).toBeInTheDocument();
   expect(screen.getByText(i18n.t('background.active'))).toBeInTheDocument();
 });
+
+it('opens external legal links and shows in-app open-source licenses dialog in settings', async () => {
+  const openExternal = vi.fn().mockResolvedValue(undefined);
+  fixture(initial);
+  window.kloda!.openExternal = openExternal;
+  render(<DesktopBackground settings />);
+  await screen.findByText(i18n.t('ui.support'));
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('ui.privacyPolicy') }));
+  expect(openExternal).toHaveBeenCalledWith('https://kloda.app/privacy');
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('ui.licenses') }));
+  expect(screen.getByRole('dialog', { name: i18n.t('ui.licensesTitle') })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('ui.close') }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});

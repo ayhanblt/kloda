@@ -166,3 +166,18 @@ it('opens the dedicated trash route with a native trash read and reports tab nav
   expect(trash).not.toHaveBeenCalled();
   expect(restore).not.toHaveBeenCalled();
 });
+
+it('keeps action buttons enabled during silent 5s background polling', async () => {
+  vi.useFakeTimers();
+  const { list } = fixture();
+  await act(async () => { render(<BackupVersions />); });
+  const deleteBtn = screen.getByRole('button', { name: i18n.t('backups.deleteOne') });
+  expect(deleteBtn).toBeEnabled();
+  let resolvePoll!: (page: BackupVersionPage) => void;
+  list.mockReturnValueOnce(new Promise((resolve) => { resolvePoll = resolve; }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+  expect(list).toHaveBeenCalledTimes(2);
+  expect(deleteBtn).toBeEnabled();
+  await act(async () => { resolvePoll({ items: [version] }); });
+  expect(deleteBtn).toBeEnabled();
+});

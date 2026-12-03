@@ -2,6 +2,8 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { nativeRuntime, restoreNativeRuntime } from './native-runtime.fixture';
 import { App } from './App';
 import { i18n } from '../shared/i18n';
+import { loadIntroSeen } from '../shared/model/intro-storage';
+import { smb } from '../shared/api/smb';
 
 jest.mock('../shared/model/intro-storage', () => ({
   loadIntroSeen: jest.fn().mockResolvedValue(true),
@@ -28,6 +30,16 @@ describe('App navigation stack', () => {
     await waitFor(() => expect(surface.getByText(i18n.t('ui.conn.clouds'))).toBeTruthy());
     await fireEvent.press(surface.getByText(i18n.t('ui.common.back')));
     await waitFor(() => expect(surface.getByText(i18n.t('ui.conn.computers'))).toBeTruthy());
+    await surface.unmount();
+  });
+
+  it('skips intro and setup to open home directly when a backup destination is configured', async () => {
+    jest.mocked(loadIntroSeen).mockResolvedValueOnce(false);
+    jest.spyOn(smb, 'status').mockResolvedValueOnce({ supported: true, configured: true, enabled: true, running: false });
+    const surface = await render(<App />);
+    await waitFor(() => expect(surface.getByRole('tab', { name: i18n.t('statusUi.title') }).props.accessibilityState.selected).toBe(true));
+    expect(surface.queryByRole('header', { name: i18n.t('ui.setup.introTitle') })).toBeNull();
+    expect(surface.queryByText(i18n.t('ui.setup.start'))).toBeNull();
     await surface.unmount();
   });
 });

@@ -27,6 +27,7 @@ export function App() {
     document.documentElement.lang = i18n.resolvedLanguage ?? 'tr';
   }, [i18n.resolvedLanguage]);
   const [location, setLocation] = useState<DesktopLocation>(currentDesktopLocation);
+  const [startupReady, setStartupReady] = useState(() => Boolean(window.location.hash.slice(2)) || !window.kloda);
   const route = location.page;
   const protectedDecision = useRef(false);
   const content = useRef<HTMLDivElement>(null);
@@ -38,6 +39,27 @@ export function App() {
     devicesGranted: 0,
     incomingCount: null,
   });
+
+  useEffect(() => {
+    if (startupReady) return;
+    let alive = true;
+    const kloda = window.kloda;
+    void Promise.allSettled([
+      kloda?.devices?.list ? kloda.devices.list() : Promise.resolve(null),
+      kloda?.getDraft ? kloda.getDraft() : Promise.resolve(null),
+    ]).then(([devicesRes, draftRes]) => {
+      if (!alive) return;
+      const devices = devicesRes.status === 'fulfilled' ? devicesRes.value : null;
+      const draft = draftRes.status === 'fulfilled' ? draftRes.value : null;
+      const hasConnection = (devices?.items.length ?? 0) > 0 || Boolean(draft?.storage || (draft?.sources.length ?? 0) > 0);
+      if (hasConnection && !window.location.hash.slice(2)) {
+        window.history.replaceState(window.history.state, '', '#/receiver');
+        setLocation({ page: 'receiver' });
+      }
+      setStartupReady(true);
+    });
+    return () => { alive = false; };
+  }, [startupReady]);
 
   const onProtectedDecisionChange = useCallback((protectedByNativeStatus: boolean) => {
     // This only protects presentation; native candidate/commit validation owns trust.
@@ -92,7 +114,7 @@ export function App() {
     <>
       <DesktopShell bgFailed={bgState.failed} bgStatus={bgState.status} blocked={navigationBlocked} location={location} onNavigate={navigate}>
         <div className="desktop-content" ref={content}>
-          {route === 'welcome' && (
+          {route === 'welcome' && startupReady && (
             <DesktopWelcome
               autostartEnabled={bgState.status?.autostart.enabled}
               autostartReason={bgState.status?.autostart.reason}

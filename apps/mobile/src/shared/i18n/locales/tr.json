@@ -168,7 +168,9 @@
       "lan": "Yerel ağ (LAN)",
       "remote_p2p": "Uzaktan doğrudan (P2P)",
       "remote_relay": "Uzaktan aktarım (TURN)"
-    }
+    },
+    "showAll": "Tümünü göster ({{count}})",
+    "showLess": "Daha az göster"
   },
   "onboarding": {
     "live": "Live — ilk uygun fırsatta",
@@ -243,7 +245,7 @@
   "pairing": {
     "brand": "Kloda: Secure Photos & Sync",
     "open": "Bilgisayarınızla eşleştirin",
-    "back": "Kuruluma dön",
+    "back": "Geri",
     "title": "Bilgisayarla eşleştir",
     "description": "İki cihazı aynı Wi-Fi ağına bağla ve bilgisayardaki QR kodu tara.",
     "startScan": "QR kodu tara",
@@ -416,15 +418,15 @@
       ]
     },
     "setup": {
-      "introTitle": "Anıların, yalnızca senin elinde.",
-      "introBody": "Fotoğraflarını kendi bilgisayarına, NAS’ına ya da seçtiğin buluta özel olarak yedekle. Aracı hesap yok.",
+      "introTitle": "Anıların ve dosyaların güvende, kontrol sende.",
+      "introBody": "Hesap oluşturmana gerek yok. Fotoğraflarını ve dosyalarını aracı sunucularda saklamadan bilgisayarına, NAS cihazına veya seçtiğin buluta güvenle yedekle.",
       "introStart": "Başla",
-      "m1Title": "Fotoğrafların, senin bilgisayarında.",
-      "m1Body": "Kloda dosya ve fotoğraflarını kendi bilgisayarına ya da seçtiğin depolamaya yedekler. Merkezi hesap gerekmez.",
+      "m1Title": "Yedeklerin doğrudan kendi cihazında",
+      "m1Body": "Hesap oluşturmadan, aracı sunuculara bırakmadan güvenle yedekle.",
       "m1Points": [
-        "Kaynak klasörleri ve albümleri sen seçersin",
-        "Bilgisayarınla QR ile eşleşirsin",
-        "Bilgisayarda yedek klasörüne ayrıca izin verirsin"
+        "Yedeklenecek fotoğraf ve klasörleri seç",
+        "Bilgisayarını QR ile eşleştir veya hedef ekle",
+        "Otomatik yedekleme arka planda güvenle çalışsın"
       ],
       "start": "Kuruluma başla"
     },
@@ -508,7 +510,13 @@
       "cellularWarningTitle": "Mobil veriye izin verilsin mi?",
       "cellularWarningBody": "Fotoğraf ve dosya yedeklemeleri Uzaktan PC, WebDAV ve bulut hedeflerinde yüksek miktarda mobil veri tüketebilir.",
       "cellularWarningConfirm": "İzin ver",
-      "cellularWarningCancel": "Vazgeç"
+      "cellularWarningCancel": "Vazgeç",
+      "support": "Destek ve Yardım",
+      "privacyPolicy": "Gizlilik Politikası",
+      "termsOfService": "Kullanım Koşulları",
+      "licenses": "Açık Kaynak Lisansları",
+      "licensesTitle": "Açık Kaynak Lisansları",
+      "close": "Kapat"
     },
     "tray": {},
     "dialogs": {},

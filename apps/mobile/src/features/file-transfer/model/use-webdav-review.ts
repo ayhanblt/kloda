@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 import { uuid } from 'expo-modules-core';
 import { webDavReview, type WebDavIssue, type WebDavIssues } from '../../../shared/api/webdav-review';
 
-export function useWebDavReview() {
+export function useWebDavReview(enabled = true) {
   const [page, setPage] = useState<WebDavIssues | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -35,6 +35,22 @@ export function useWebDavReview() {
     } finally { if (reading.current === ticket) reading.current = null; }
   };
   useEffect(() => {
+    if (!enabled) {
+      mounted.current = false;
+      active.current = false;
+      epoch.current += 1;
+      reading.current = null;
+      cancel();
+      snapshot.current = null;
+      expanded.current = false;
+      setPage(null);
+      setError(null);
+      setActionError(null);
+      setNotice(null);
+      setWorking(false);
+      setVerified(false);
+      return;
+    }
     mounted.current = true; active.current = AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
     const listener = AppState.addEventListener('change', (state) => {
       active.current = state === 'active'; epoch.current += 1; reading.current = null; cancel(); setWorking(false); setVerified(false);
@@ -43,7 +59,7 @@ export function useWebDavReview() {
     void load();
     const timer = setInterval(() => { if (!expanded.current) void load(); }, 1500);
     return () => { mounted.current = false; active.current = false; epoch.current += 1; cancel(); clearInterval(timer); listener.remove(); };
-  }, []);
+  }, [enabled]);
   const act = async (item: WebDavIssue, action: 'recheck' | 'keep_both' | 'skip') => {
     if (!active.current || !verified || busy.current || item.skipped || (action === 'recheck' && !item.canRecheck) || (action === 'keep_both' && !item.canKeepBoth)) return;
     const nonce = uuid.v4(), version = ++epoch.current;

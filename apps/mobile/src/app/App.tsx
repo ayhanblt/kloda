@@ -4,7 +4,8 @@ import type { DestinationProviderId } from '@kloda/sync-core';
 import { providerLabel, type CloudProvider } from '../shared/api/cloud-destinations';
 import '../shared/i18n';
 import type { MobilePage } from '../shared/model/mobile-navigation';
-import { loadIntroSeen, saveIntroSeen } from '../shared/model/intro-storage';
+import { saveIntroSeen } from '../shared/model/intro-storage';
+import { resolveMobileStartupRoute } from '../shared/model/startup-route';
 import { useBackupSetup } from '../features/backup-setup/model/use-backup-setup';
 import { MobileShell } from '../widgets/mobile-shell/ui';
 import { IntroPage } from '../pages/intro/ui/intro-page';
@@ -58,9 +59,9 @@ export function App({ initialIntroSeen }: { initialIntroSeen?: boolean } = {}) {
   useEffect(() => {
     if (initialIntroSeen !== undefined) return;
     let active = true;
-    void loadIntroSeen().then((seen) => {
+    void resolveMobileStartupRoute().then((route) => {
       if (!active) return;
-      if (!seen) setHistory(['intro']);
+      setHistory([route]);
       setIntroReady(true);
     });
     return () => { active = false; };

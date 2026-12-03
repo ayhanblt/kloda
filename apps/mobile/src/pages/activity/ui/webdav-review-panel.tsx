@@ -6,9 +6,10 @@ import { Text } from '../../../shared/ui/text';
 
 export function WebDavReviewPanel({ configured = true }: { configured?: boolean }) {
   const { t } = useTranslation();
-  const model = useWebDavReview();
+  const model = useWebDavReview(configured);
+  if (!configured) return null;
   if (!model.page && (!model.error || model.error === 'native_unsupported')) return null;
-  if ((!configured || model.verified) && (model.page?.items.length ?? 0) === 0 && (!model.error || model.error === 'native_unsupported') && !model.notice) return null;
+  if (model.verified && (model.page?.items.length ?? 0) === 0 && (!model.error || model.error === 'native_unsupported') && !model.notice) return null;
   return <View className="gap-3 rounded-2xl border border-border-subtle bg-surface-1 p-5">
     <Text accessibilityRole="header" className="text-lg font-inter-semibold text-primary-text">{t('destinations.review.title')}</Text>
     <Text className="font-sans text-sm text-secondary-text">{t('destinations.review.hint')}</Text>

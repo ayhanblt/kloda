@@ -67,10 +67,28 @@ export class DesktopSyncRuntime implements DesktopBridge {
     const parent = this.parentWindow();
     const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
     if (result.canceled || result.filePaths.length === 0) return this.journal.getDraft().sources;
-    const sources = result.filePaths.map((path) => ({ displayName: basename(path), path }));
-    this.journal.replaceSources(sources);
+    const existing = this.journal.getSourcePaths().map(({ path, displayName }) => ({ path, displayName }));
+    const picked = result.filePaths.map((path) => ({ displayName: basename(path), path }));
+    this.journal.replaceSources([...existing, ...picked]);
     this.wakeRetry?.(); this.wakeTest?.();
     return this.journal.getDraft().sources;
+  }
+
+  removeSource(id: string): Promise<readonly DesktopSource[]> {
+    this.journal.removeSource(id);
+    this.wakeRetry?.(); this.wakeTest?.();
+    return Promise.resolve(this.journal.getDraft().sources);
+  }
+
+  clearStorage(): Promise<BackupDraft> {
+    this.storageGeneration += 1;
+    this.lastFailure = false;
+    this.journal.database.transaction(() => {
+      this.vault.clear();
+      this.journal.clearStorage();
+    })();
+    this.wakeRetry?.(); this.wakeTest?.();
+    return Promise.resolve(this.journal.getDraft());
   }
 
   saveSchedule(intervalHours: 12 | 24, localTime: string): Promise<void> {

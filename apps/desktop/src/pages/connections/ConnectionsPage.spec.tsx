@@ -43,3 +43,22 @@ it('marks the stored WebDAV profile as historical and discards it after a failed
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(i18n.t('ui.connectionsUnavailable')));
   expect(screen.queryByText('https://fixture.example')).not.toBeInTheDocument();
 });
+
+it('navigates from summary cards and removes saved WebDAV connection via clearStorage', async () => {
+  const getDraft = vi.fn().mockResolvedValue({ ...emptyDraft, storage: { endpoint: 'https://fixture.example', targetPath: 'backup', username: 'fixture' }, storageTested: true });
+  const clearStorage = vi.fn().mockResolvedValue(emptyDraft);
+  const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  const onNavigate = vi.fn();
+  window.kloda = { getDraft, clearStorage } as unknown as Window['kloda'];
+  try {
+    render(<ConnectionsPage location={{ page: 'connections' }} onNavigate={onNavigate} />);
+    await screen.findByText('https://fixture.example');
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(i18n.t('ui.statsAvailableProviders')) }));
+    expect(onNavigate).toHaveBeenCalledWith({ page: 'connection-add' });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('ui.removeConnection') }));
+    await waitFor(() => expect(clearStorage).toHaveBeenCalledOnce());
+    expect(screen.queryByText('https://fixture.example')).not.toBeInTheDocument();
+  } finally {
+    confirmSpy.mockRestore();
+  }
+});

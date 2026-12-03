@@ -109,7 +109,9 @@
       "source_changed": "Test sırasında bir kaynak değişti.",
       "unknown": "Bağlantı testi başarısız oldu."
     },
-    "startError": "Yedekleme başlatılamadı."
+    "startError": "Yedekleme başlatılamadı.",
+    "removeSource": "{{name}} klasörünü kaldır",
+    "removeSourceError": "Klasör kaldırılamadı."
   },
   "pairing": {
     "navigationLabel": "Kloda gezinme",
@@ -287,10 +289,10 @@
     "pending": "Tamamlanmadı. Kayıtlı aşama canlı çalışma, başarı veya otomatik toparlanma kanıtı değildir; devam/yeniden deneme gerekebilir.",
     "stalePending": "Tamamlanmadı. Son kayıtlı ofset ve aşama gösteriliyor; güncel aktarım veya tamamlanma doğrulanmadı.",
     "states": {
-      "receiving": "Alım aşaması — tamamlanmadı",
-      "validating": "İçerik doğrulama aşaması — tamamlanmadı",
-      "publishing": "Kalıcı yayımlama sonucu belirsiz — tamamlanmadı",
-      "completed": "Günlükte tamamlandı"
+      "receiving": "Alınıyor",
+      "validating": "Doğrulanıyor",
+      "publishing": "Kaydediliyor",
+      "completed": "Tamamlandı"
     }
   },
   "devices": {
@@ -343,9 +345,9 @@
     "pairDescription": "Yerel QR daveti oluşturun ve telefonu açıkça onaylayın. Eşleşme güven ilişkisi kurar; dosya erişimi vermez.",
     "pairAction": "QR ile eşleştir",
     "accessTitle": "Alan seçin ve erişimi onaylayın",
-    "accessDescription": "Eşleşmeden sonra cihazın ayrı yedek klasörünü seçin ve dosya erişimini açıkça onaylayın. Mevcut cihazları da buradan yönetebilirsiniz.",
+    "accessDescription": "Eşleşen her cihaz için yedek klasörünü buradan seçip onaylayabilirsin.",
     "accessAction": "Yedekleme alanı ve izin seç",
-    "trustBoundary": "Klasör seçimi ve açık onay olmadan dosya erişimi verilmez. Eşleşme onayı veya başarılı WebDAV testi alıcı kurulumunu tamamlamaz.",
+    "trustBoundary": "Sen klasör seçip onaylamadan hiçbir cihaz dosya erişimi alamaz.",
     "devicesTitle": "Cihazlar ve izinler",
     "devicesDescription": "Gerçek cihaz kimliklerini, güveni, yedekleme alanlarını ve dosya izinlerini inceleyin.",
     "incomingTitle": "Gelen aktarımlar",
@@ -391,9 +393,9 @@
       "photos": "Photos yedek sürümü"
     },
     "states": {
-      "active": "Korunan tamamlanmış yedek",
-      "trash": "Geri alınabilir çöp kutusunda",
-      "unavailable": "Dosya kimliği veya yedek kapsamı doğrulanamadı; işlem yapılamaz."
+      "active": "Korunuyor",
+      "trash": "Çöp kutusunda",
+      "unavailable": "Kullanılamıyor"
     },
     "errors": {
       "outcome_unknown": "İşlemin tamamlandığı doğrulanamadı. Güncel durumu kontrol edip tekrar deneyin.",
@@ -409,7 +411,7 @@
   },
   "ui": {
     "localComputer": "Bu bilgisayar",
-    "skipDescription": "Kaynak ve bağlantı eklemeden ana sayfayı açabilirsiniz. Eşleşme veya dosya izni verilmez.",
+    "skipDescription": "Kurulumu şimdilik atlayıp ana ekrana geçebilirsin.",
     "notImplemented": "Henüz kullanılamıyor",
     "existingWebdav": "Mevcut WebDAV akışı",
     "noConnections": "Henüz bağlantı kurulmadı",
@@ -452,7 +454,7 @@
       "de": "Deutsch"
     },
     "welcomeTitle": "Bu bilgisayarı alıcı yap",
-    "welcomeDescription": "Telefonlarından gelen yedekler burada, seçtiğin klasörde saklanır.",
+    "welcomeDescription": "Telefonlarından gelen fotoğraf ve dosyalar doğrudan seçtiğin klasörde güvenle saklanır.",
     "startSetup": "Kuruluma başla",
     "skipSetup": "Şimdilik atla",
     "addConnection": "Bağlantı ekle",
@@ -503,7 +505,22 @@
       "prefix": "Prefix",
       "serverAddress": "Sunucu adresi",
       "account": "Hesap"
-    }
+    },
+    "removeConnection": "Bağlantıyı kaldır",
+    "removeConnectionConfirm": "Kayıtlı WebDAV bağlantısı ve parolası bu bilgisayardan kaldırılsın mı?",
+    "removeConnectionFailed": "Bağlantı kaldırılamadı.",
+    "statsAvailableProviders": "Desteklenen sağlayıcılar",
+    "viewAll": "Tümünü gör",
+    "detailsToggle": "Teknik ayrıntılar",
+    "homeTransfersTitle": "Aktarım durumu",
+    "homeTransfersActive": "{{count}} dosya aktarılıyor · {{name}}",
+    "homeTransfersDone": "Son aktarımlar · {{count}} dosya alındı",
+    "support": "Destek ve Yardım",
+    "privacyPolicy": "Gizlilik Politikası",
+    "termsOfService": "Kullanım Koşulları",
+    "licenses": "Açık Kaynak Lisansları",
+    "licensesTitle": "Açık Kaynak Lisansları",
+    "close": "Kapat"
   },
   "appearance": {
     "general": "Genel",

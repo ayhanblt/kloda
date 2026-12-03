@@ -275,4 +275,23 @@ describe('DesktopSyncJournal source selection', () => {
     ])).toThrow();
     expect(journal.getSourcePaths()).toEqual(before);
   });
+
+  it('removes a single source and clears WebDAV storage state while bumping workRevision', () => {
+    journal.replaceSources([{ path: '/fixture/a', displayName: 'a' }, { path: '/fixture/b', displayName: 'b' }]);
+    const firstRev = journal.getWorkRevision();
+    const a = journal.getSourcePaths().find(s => s.displayName === 'a')!;
+    journal.removeSource(a.id);
+    expect(journal.getSourcePaths().map(s => s.displayName)).toEqual(['b']);
+    expect(journal.getWorkRevision()).not.toBe(firstRev);
+
+    journal.saveStorage({ endpoint: 'https://fixture.example/webdav/', targetPath: 'Kloda', username: 'user' });
+    journal.setStorageTested();
+    journal.saveProgress({ id: 'run-1', status: 'failed', bytesTransferred: 0, bytesTotal: 10, completedFiles: 0, totalFiles: 1 });
+    const preClearRev = journal.getWorkRevision();
+    journal.clearStorage();
+    expect(journal.getDraft().storage).toBeNull();
+    expect(journal.getDraft().storageTested).toBe(false);
+    expect(journal.getLatestProgress()).toBeNull();
+    expect(journal.getWorkRevision()).not.toBe(preClearRev);
+  });
 });

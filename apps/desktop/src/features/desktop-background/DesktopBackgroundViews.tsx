@@ -46,17 +46,15 @@ export function DesktopReceiverSummary({
   unknown,
   receiverTone,
   receiverActive,
-  quitDisabled,
   receiverSummary,
-  onQuit,
 }: {
   status: BackgroundStatus | null;
   unknown: boolean;
   receiverTone: StatusTone;
   receiverActive: boolean;
-  quitDisabled: boolean;
+  quitDisabled?: boolean;
   receiverSummary?: ReceiverSummary;
-  onQuit(): void;
+  onQuit?: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -75,9 +73,6 @@ export function DesktopReceiverSummary({
               </StatusPill>
             ) : null}
           </div>
-          <button className="pairing-button !min-h-9 !px-3 !py-1.5 !text-xs" disabled={quitDisabled} onClick={onQuit} type="button">
-            {t('background.quit')}
-          </button>
         </div>
 
         {unknown ? (

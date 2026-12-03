@@ -41,6 +41,8 @@ export interface DesktopBridge {
   getDraft(): Promise<BackupDraft>;
   getProgress(): Promise<SyncProgress | null>;
   pickSources(): Promise<readonly DesktopSource[]>;
+  removeSource(id: string): Promise<readonly DesktopSource[]>;
+  clearStorage(): Promise<BackupDraft>;
   saveSchedule(intervalHours: 12 | 24, localTime: string): Promise<void>;
   saveStorage(storage: StorageForm): Promise<void>;
   startSync(): Promise<SyncProgress>;

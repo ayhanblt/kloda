@@ -5,7 +5,6 @@ import { FolderLock } from 'lucide-react';
 import type { BackgroundStatus } from '../../shared/api/desktop';
 import { WelcomeIllustration } from '../../shared/ui/WelcomeIllustration';
 import { Brand } from '../../shared/ui/Brand';
-import { Notice } from '../../shared/ui/Kit';
 
 export function DesktopWelcome({
   autostartEnabled = false,
@@ -55,18 +54,20 @@ export function DesktopWelcome({
         <p>{t('ui.welcomeDescription')}</p>
         <WelcomeIllustration className="welcome-illustration" />
       </section>
-      <section className="pairing-card welcome-actions !p-6" aria-label={t('ui.setup')}>
-        <p className="text-sm font-semibold text-primary-text">{t('receiver.accessTitle')}</p>
-        <button className="pairing-button w-full" onClick={onAccess} type="button">
-          <FolderLock aria-hidden="true" size={18} />
-          {t('receiver.accessAction')}
-        </button>
-        <p className="text-xs leading-relaxed text-secondary-text">{t('receiver.accessDescription')}</p>
+      <section className="pairing-card welcome-actions !gap-3.5 !p-6" aria-label={t('ui.setup')}>
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-primary-text">{t('receiver.accessTitle')}</p>
+          <button className="pairing-button w-full" onClick={onAccess} type="button">
+            <FolderLock aria-hidden="true" size={18} />
+            {t('receiver.accessAction')}
+          </button>
+          <p className="text-[11px] leading-4 text-tertiary-text">{t('receiver.accessDescription')}</p>
+        </div>
 
-        <label className="relative flex min-h-12 cursor-pointer items-center justify-between gap-3 border-y border-border-subtle py-3">
+        <label className="relative flex min-h-12 cursor-pointer items-center justify-between gap-3 border-y border-border-subtle py-2.5">
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-medium text-primary-text">{t('background.loginLabel')}</span>
-            <span className="block text-xs text-secondary-text">
+            <span className="block text-[11px] leading-4 text-tertiary-text">
               {t(checked ? 'background.loginEnabled' : 'background.loginDisabled')}
             </span>
           </span>
@@ -85,18 +86,19 @@ export function DesktopWelcome({
           </span>
         </label>
 
-        {toggleNotApplied && <Notice tone="warn">{t('background.loginNotApplied')}</Notice>}
-        {effectiveReason && <Notice tone="warn">{t(`background.loginReasons.${effectiveReason}`)}</Notice>}
+        {toggleNotApplied && <p className="text-[11px] leading-4 text-attention-text">{t('background.loginNotApplied')}</p>}
+        {effectiveReason && <p className="text-[11px] leading-4 text-attention-text">{t(`background.loginReasons.${effectiveReason}`)}</p>}
 
-        <Notice>{t('receiver.trustBoundary')}</Notice>
-
-        <button className="pairing-button pairing-button-primary !min-h-[52px] w-full" onClick={onStart} type="button">
-          {t('ui.startSetup')}
-        </button>
-        <button className="pairing-button pairing-button-quiet w-full" onClick={onSkip} type="button">
-          {t('ui.skipSetup')}
-        </button>
-        <p className="text-center text-xs leading-relaxed text-secondary-text">{t('ui.skipDescription')}</p>
+        <div className="space-y-2 pt-1">
+          <button className="pairing-button pairing-button-primary !min-h-[48px] w-full" onClick={onStart} type="button">
+            {t('ui.startSetup')}
+          </button>
+          <button className="pairing-button pairing-button-quiet !min-h-10 w-full !text-sm" onClick={onSkip} type="button">
+            {t('ui.skipSetup')}
+          </button>
+        </div>
+        <p className="text-center text-[11px] leading-4 text-tertiary-text">{t('receiver.trustBoundary')}</p>
+        <p className="text-center text-[11px] leading-4 text-tertiary-text">{t('ui.skipDescription')}</p>
       </section>
     </main>
   );

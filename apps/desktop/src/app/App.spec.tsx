@@ -209,4 +209,17 @@ describe('App', () => {
     expect(window.location.hash).toBe('#/backup');
     await waitFor(() => expect(pairing.close).toHaveBeenCalledOnce());
   });
+
+  it('skips welcome and opens receiver directly when hash is empty and a paired device or storage exists', async () => {
+    window.history.replaceState(null, '', '/');
+    window.kloda = {
+      devices: { list: vi.fn().mockResolvedValue({ items: [{ recordId: 'rec-1', peerFingerprint: 'fp-1', trust: 'complete', backupScope: { state: 'approved' } }] }), approveBackup: vi.fn(), revokeBackup: vi.fn() },
+      getDraft: vi.fn().mockResolvedValue({ intervalHours: 12, localTime: '12:00', sources: [], storage: null, storageTested: false }),
+      getProgress: vi.fn().mockResolvedValue(null),
+      pickSources: vi.fn(), saveSchedule: vi.fn(), saveStorage: vi.fn(), startSync: vi.fn(), testStorage: vi.fn(),
+    };
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('receiver.title') })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/receiver');
+  });
 });

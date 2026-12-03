@@ -75,7 +75,7 @@ it('shows unknown instead of a successful setup when the native bridge is absent
   render(<App />);
   expect(screen.getByText(i18n.t('background.unknown'))).toHaveAttribute('role', 'alert');
   expect(screen.queryByText(i18n.t('background.listening'))).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: i18n.t('background.quit') })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: i18n.t('background.quit') })).not.toBeInTheDocument();
 });
 
 
@@ -95,7 +95,7 @@ it('lets setup be skipped without manufacturing pairing, permissions or autostar
   const { pairing, devices, background } = fixture();
   window.history.replaceState(null, '', '/');
   render(<App />);
-  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(i18n.t('ui.welcomeTitle'));
+  expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(i18n.t('ui.welcomeTitle'));
   fireEvent.click(screen.getByRole('button', { name: i18n.t('ui.skipSetup') }));
   expect(window.location.hash).toBe('#/receiver');
   expect(await screen.findByText(i18n.t('background.listening'))).toBeVisible();

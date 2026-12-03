@@ -168,7 +168,9 @@
       "lan": "Lokales WLAN (LAN)",
       "remote_p2p": "Fernzugriff direkt (P2P)",
       "remote_relay": "Fernzugriff (Relay)"
-    }
+    },
+    "showAll": "Alle anzeigen ({{count}})",
+    "showLess": "Weniger anzeigen"
   },
   "onboarding": {
     "live": "Live — bei der ersten Gelegenheit",
@@ -243,7 +245,7 @@
   "pairing": {
     "brand": "Kloda: Secure Photos & Sync",
     "open": "Mit deinem Computer koppeln",
-    "back": "Zurück zur Einrichtung",
+    "back": "Zurück",
     "title": "Mit Computer koppeln",
     "description": "Verbinde beide Geräte mit demselben WLAN und scanne den QR-Code auf dem Computer.",
     "startScan": "QR-Code scannen",
@@ -416,15 +418,15 @@
       ]
     },
     "setup": {
-      "introTitle": "Deine Erinnerungen, nur in deiner Hand.",
-      "introBody": "Sichere deine Fotos privat auf deinem eigenen Computer, NAS oder in der Cloud deiner Wahl. Kein Zwischenkonto.",
+      "introTitle": "Deine Erinnerungen und Dateien bleiben sicher — unter deiner Kontrolle.",
+      "introBody": "Kein Konto nötig. Sichere deine Fotos und Dateien direkt auf deinem Computer, deinem NAS oder deiner gewählten Cloud – ohne Zwischenserver.",
       "introStart": "Los geht’s",
-      "m1Title": "Deine Fotos, auf deinem Computer.",
-      "m1Body": "Kloda sichert Dateien und Fotos auf deinem eigenen Computer oder dem Speicher deiner Wahl. Kein zentrales Konto nötig.",
+      "m1Title": "Backups direkt auf deinen eigenen Geräten",
+      "m1Body": "Sichere zuverlässig ohne Kontoerstellung und ohne Zwischenserver.",
       "m1Points": [
-        "Du wählst Quellordner und Alben",
-        "Du koppelst per QR mit deinem Computer",
-        "Den Sicherungsordner gibst du am Computer separat frei"
+        "Wähle Fotos und Ordner für die Sicherung aus",
+        "Kopple deinen Computer per QR-Code oder füge ein Ziel hinzu",
+        "Lass automatische Backups sicher im Hintergrund laufen"
       ],
       "start": "Einrichtung starten"
     },
@@ -508,7 +510,13 @@
       "cellularWarningTitle": "Mobile Daten erlauben?",
       "cellularWarningBody": "Foto- und Dateisicherungen können bei PC-Fernzugriff, WebDAV und Cloud-Zielen viel mobiles Datenvolumen verbrauchen.",
       "cellularWarningConfirm": "Erlauben",
-      "cellularWarningCancel": "Abbrechen"
+      "cellularWarningCancel": "Abbrechen",
+      "support": "Support & Hilfe",
+      "privacyPolicy": "Datenschutzerklärung",
+      "termsOfService": "Nutzungsbedingungen",
+      "licenses": "Open-Source-Lizenzen",
+      "licensesTitle": "Open-Source-Lizenzen",
+      "close": "Schließen"
     },
     "tray": {},
     "dialogs": {},

@@ -203,3 +203,13 @@ describe('G24-R1: leaving or hiding storage fences a pending test', () => {
     expect(await screen.findByText(summary('put', 'access_denied', 403))).toBeInTheDocument();
   });
 });
+
+it('removes an added source folder when removeSource is invoked', async () => {
+  const removeSource = vi.fn().mockResolvedValue([]);
+  bridge({ removeSource });
+  render(<BackupSetup visible />);
+  await screen.findByText('Documents');
+  fireEvent.click(screen.getByRole('button', { name: i18n.t('onboarding.removeSource', { name: 'Documents' }) }));
+  await waitFor(() => expect(removeSource).toHaveBeenCalledWith('source-1'));
+  expect(screen.queryByText('Documents')).not.toBeInTheDocument();
+});
