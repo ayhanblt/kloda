@@ -34,11 +34,11 @@ try:
  metadata=json.loads(Path('/tmp/kloda-sftp16b-release/aarch64-linux-android/artifact-check.json').read_text())
  library=Path(metadata['artifact']); assert metadata['target']=='aarch64-linux-android' and metadata['release']
  assert hashlib.sha256(library.read_bytes()).hexdigest()==metadata['sha256'] and all(v>=16384 for v in metadata['alignments'])
- assets=repo/'apps/mobile/modules/my-module/android/src/androidTest/assets/kloda-sftp16'; assets.mkdir(exist_ok=True)
+ assets=repo/'apps/mobile/modules/native/android/src/androidTest/assets/kloda-sftp16'; assets.mkdir(exist_ok=True)
  shutil.copyfile(library,assets/library.name)
  (assets/'sha256.txt').write_text(metadata['sha256']+'\n'); (assets/'fingerprint.txt').write_text(pin+'\n')
- subprocess.run(['./gradlew',':my-module:assembleDebugAndroidTest','-PklodaSftpNative=true','-x','buildSftpNative','--console=plain'],cwd=repo/'apps/mobile/android',env={**os.environ,'ANDROID_HOME':str(sdk),'ANDROID_SDK_ROOT':str(sdk)},check=True)
- outputs=repo/'apps/mobile/modules/my-module/android/build/outputs/apk/androidTest/debug'
+ subprocess.run(['./gradlew',':native:assembleDebugAndroidTest','-PklodaSftpNative=true','-x','buildSftpNative','--console=plain'],cwd=repo/'apps/mobile/android',env={**os.environ,'ANDROID_HOME':str(sdk),'ANDROID_SDK_ROOT':str(sdk)},check=True)
+ outputs=repo/'apps/mobile/modules/native/android/build/outputs/apk/androidTest/debug'
  apk_info=json.loads((outputs/'output-metadata.json').read_text()); assert apk_info['applicationId']=='com.kloda.sync.test' and len(apk_info['elements'])==1
  apk=outputs/apk_info['elements'][0]['outputFile']; assert apk.is_file() and apk.parent==outputs
  subprocess.run(adb+['install','-r','-t',str(apk)],check=True)

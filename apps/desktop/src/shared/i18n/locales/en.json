@@ -246,6 +246,9 @@
     "environmentLimited": "Tray/menu control is unverified in this session. The window stays visible with a Quit button. On Linux, first reopen the window using the Kloda tray menu.",
     "loginQuestion": "Start Kloda automatically when you log in to this computer?",
     "loginLabel": "Start Kloda at login",
+    "remotePcAccessLabel": "Remote PC Access (Cloudflare / TURN)",
+    "remotePcAccessEnabled": "Enabled — Uses encrypted signaling/relay outside your local network (cross-border transfer).",
+    "remotePcAccessDisabled": "Disabled — Local network (LAN) connections only.",
     "loginEnabled": "The operating system login-start entry is enabled.",
     "loginDisabled": "Login start is not enabled.",
     "loginNotApplied": "Your enabled preference is not active in the operating system. Check system startup settings.",
@@ -544,5 +547,13 @@
       "listening": "Listening",
       "unavailable": "Unavailable"
     }
+  },
+  "crashReport": {
+    "title": "Send Error Report",
+    "description": "Something went wrong. You can review and send the sanitized diagnostic summary below to the developer.",
+    "privacyNote": "Personal files, credentials, IP addresses, and user paths are automatically redacted.",
+    "sendEmail": "Send via Email",
+    "openGithub": "Open GitHub Issue",
+    "dismiss": "Dismiss"
   }
 }

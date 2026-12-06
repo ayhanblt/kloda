@@ -246,6 +246,9 @@
     "environmentLimited": "Die Tray-/Menüsteuerung wurde in dieser Sitzung nicht bestätigt. Das Fenster bleibt mit einer Beenden-Schaltfläche sichtbar. Öffne unter Linux das Fenster zuerst über das Kloda-Traymenü.",
     "loginQuestion": "Soll Kloda bei der Anmeldung an diesem Computer automatisch starten?",
     "loginLabel": "Kloda bei der Anmeldung starten",
+    "remotePcAccessLabel": "Remote-PC-Zugriff (Cloudflare / TURN)",
+    "remotePcAccessEnabled": "Aktiviert — Nutzt verschlüsselte Signalisierung/Relay außerhalb des LANs (grenzüberschreitende Übertragung).",
+    "remotePcAccessDisabled": "Deaktiviert — Nur lokale Netzwerkverbindungen (LAN).",
     "loginEnabled": "Der Autostarteintrag im Betriebssystem ist aktiviert.",
     "loginDisabled": "Autostart ist nicht aktiviert.",
     "loginNotApplied": "Dein aktivierter Wunsch ist im Betriebssystem nicht aktiv. Prüfe die Autostarteinstellungen.",
@@ -544,5 +547,13 @@
       "listening": "Empfangsbereit",
       "unavailable": "Nicht verfügbar"
     }
+  },
+  "crashReport": {
+    "title": "Fehlerbericht senden",
+    "description": "Ein Fehler ist aufgetreten. Sie können die bereinigte Diagnosezusammenfassung unten prüfen und an den Entwickler senden.",
+    "privacyNote": "Persönliche Dateien, Zugangsdaten, IP-Adressen und Benutzerpfade werden automatisch entfernt.",
+    "sendEmail": "Per E-Mail senden",
+    "openGithub": "GitHub-Issue öffnen",
+    "dismiss": "Schließen"
   }
 }

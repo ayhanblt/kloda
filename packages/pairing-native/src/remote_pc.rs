@@ -1,7 +1,7 @@
 use crate::error::{PairingError, Result};
 use crate::file_transport_io::TlsIo;
 use crate::key::Spki;
-use crate::remote_config::signaling_url;
+use crate::remote_config::{remote_enabled, signaling_url};
 use crate::remote_crypto::{open_sdp, pair_tag, seal_sdp};
 use crate::remote_signal::{poll_offers, post_answer, IceServerInfo, PolledOffer};
 use crate::remote_webrtc::{accept_offer, wait_open};
@@ -87,7 +87,7 @@ impl RemotePc {
     }
 
     pub(crate) fn is_enabled(&self) -> bool {
-        self.enabled
+        self.enabled && remote_enabled()
     }
 
     pub(crate) fn try_accept(&mut self) -> Option<TlsIo> {
@@ -135,7 +135,25 @@ async fn poll_loop(
             }
             continue;
         }
+        if !remote_enabled() {
+            tokio::select! {
+                _ = tokio::time::sleep(POLL_IDLE) => {}
+                changed = targets_rx.changed() => {
+                    if changed.is_err() { break; }
+                }
+            }
+            continue;
+        }
         let base = signaling_url();
+        if base.is_empty() {
+            tokio::select! {
+                _ = tokio::time::sleep(POLL_IDLE) => {}
+                changed = targets_rx.changed() => {
+                    if changed.is_err() { break; }
+                }
+            }
+            continue;
+        }
         for target in &targets {
             let Ok(offers) = poll_offers(&base, &target.pair_tag, &local_spki, &signing_key).await
             else {

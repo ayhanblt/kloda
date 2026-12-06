@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { smb } from '../../../shared/api/smb';
 import { smbBackups, type SmbItem, type SmbPage } from '../../../shared/api/smb-backups';
+import { maybeShowInterstitial } from '../../../shared/ads/interstitial-manager';
 
 export function useSmbItems(issues: boolean) {
   const [page,setPage] = useState<SmbPage | null>(null), [error,setError] = useState<string | null>(null), [notice,setNotice] = useState<string | null>(null);
@@ -39,7 +40,10 @@ export function useSmbItems(issues: boolean) {
     request.current = ticket; choosing.current = !issues && item.kind === 'file'; busy.current = true; setWorking(true); setError(null); setNotice(null);
     try {
       const result = issues ? await smbBackups.copy(item.id,ticket) : await smbBackups.restore(item,ticket);
-      if (mounted.current && active.current && epoch.current === version) setNotice(result);
+      if (mounted.current && active.current && epoch.current === version) {
+        setNotice(result);
+        if (!issues) void maybeShowInterstitial('restore_complete');
+      }
     } catch (cause) { if (mounted.current && epoch.current === version) setError(cause instanceof Error ? cause.message : 'outcome_unknown'); }
     finally { if (request.current === ticket) { request.current = null; choosing.current = false; busy.current = false; if (mounted.current) { setWorking(false); if (issues && active.current) void load(); } } }
   };

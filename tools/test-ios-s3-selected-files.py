@@ -35,7 +35,7 @@ if not args.runs:
     assert ready["ca"] == hashlib.sha256((wire / "ca.der").read_bytes()).hexdigest()
     before_counts = json.loads((wire / "counts.json").read_text())
     assert before_counts["dropped"] == 1 and (before_counts["complete"] >= 3 if (args.diagnostic or args.abort) else before_counts["complete"] == 2), "Owned host readiness mismatch"
-native = repo / "apps/mobile/modules/my-module/ios"
+native = repo / "apps/mobile/modules/native/ios"
 sources = [native / (name + ".swift") for name in ["IosSyncJournal", "IosS3Journal", "IosS3Catalog", "IosS3Profile", "IosS3Vault", "IosS3Profiles", "IosS3Bridge", "IosS3Client", "IosS3Publisher", "IosS3Sources", "IosS3Files", "IosS3Download", "IosS3RestoreJournal", "IosS3FilesRestore", "IosFilesSource", "IosFilesSnapshot", "IosSourceScanner", "IosFilesRestoreJournal", "IosLocalRestorePublication", "IosRestoreDestination", "IosWebDavContext"]]
 sources += [repo / ("packages/s3-native/apple/tests/IosS3RunApp.swift" if args.runs else "packages/s3-native/apple/tests/IosS3AbortApp.swift" if args.abort else "packages/s3-native/apple/tests/IosS3DiagnosticApp.swift" if args.diagnostic else "packages/s3-native/apple/tests/IosS3SelectedFilesApp.swift"), repo / "packages/s3-native/apple/tests/IosS3FilesFixtureSupport.swift"]
 sources += [native / name for name in ["IosS3Runs.swift", "IosS3Queue.swift", "IosS3Copy.swift", "IosS3PhotoManifest.swift", "IosS3Photos.swift", "IosS3PhotosState.swift", "IosPhotoJson.swift", "IosPhotoManifest.swift", "IosPhotosSource.swift"]]

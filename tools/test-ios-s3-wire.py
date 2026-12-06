@@ -22,7 +22,7 @@ ready = json.loads((wire / "setup-success.json").read_text())
 assert ready["ports"] == json.loads((wire / "ports.json").read_text())
 assert ready["ca"] == hashlib.sha256((wire / "ca.der").read_bytes()).hexdigest()
 assert json.loads((wire / "counts.json").read_text())["complete"] == 0, "Use a fresh ready owned host"
-native = repo / "apps/mobile/modules/my-module/ios"
+native = repo / "apps/mobile/modules/native/ios"
 sources = [native / (name + ".swift") for name in ["IosSyncJournal", "IosS3Journal", "IosS3Catalog", "IosS3Profile", "IosS3Vault", "IosS3Profiles", "IosS3Bridge", "IosS3Client", "IosS3Publisher"]]
 sources += [repo / "packages/s3-native/apple/tests/IosS3WireApp.swift"]
 inputs = sources + [Path(__file__).resolve(), repo / "packages/s3-native/target/aarch64-apple-ios-sim/aarch64-apple-ios-sim/debug/libkloda_s3_native.a", Path("/tmp/kloda-s3-step17/native-wire/ca.der")]

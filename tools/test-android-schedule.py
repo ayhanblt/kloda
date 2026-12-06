@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = ROOT / 'apps/mobile/modules/my-module/android/src/main/java/com/kloda/sync'
+BASE = ROOT / 'apps/mobile/modules/native/android/src/main/java/com/kloda/sync'
 SOURCE = (BASE / 'AndroidScheduleJournal.kt').read_text()
 
 

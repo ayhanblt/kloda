@@ -14,20 +14,20 @@ for (const target of targets) run(process.execPath, ['tools/check-s3-native.mjs'
 const artifacts = targets.map(target => JSON.parse(readFileSync(join(output, target, 'artifact-check.json'), 'utf8')));
 if (platform === 'android') {
   const abis = ['arm64-v8a','armeabi-v7a','x86_64','x86'];
-  artifacts.forEach((artifact, i) => packageLibrary(artifact.artifact, join(root, 'apps/mobile/modules/my-module/android/src/main/jniLibs', abis[i], 'libkloda_s3_native.so')));
+  artifacts.forEach((artifact, i) => packageLibrary(artifact.artifact, join(root, 'apps/mobile/modules/native/android/src/main/jniLibs', abis[i], 'libkloda_s3_native.so')));
 } else {
   const staging = mkdtempSync(join(output, 's3-package-'));
   const framework = join(staging, 'KlodaS3Native.xcframework');
   const args = ['-create-xcframework'];
   for (const artifact of artifacts) args.push('-library', artifact.artifact, '-headers', join(root, 'packages/s3-native/include'));
   args.push('-output', framework); run('xcodebuild', args);
-  const destination = join(root, 'apps/mobile/modules/my-module/ios/NativeS3/KlodaS3Native.xcframework');
+  const destination = join(root, 'apps/mobile/modules/native/ios/NativeS3/KlodaS3Native.xcframework');
   // Only replace the generated package after both real slices/export checks succeeded.
   if (existsSync(destination)) {
     const previous = join(staging, 'previous-package'); cpSync(destination, previous, { recursive: true });
     rmSync(destination, { recursive: true });
   }
   cpSync(framework, destination, { recursive: true });
-  copyFileSync(join(root, 'packages/s3-native/include/kloda_s3.h'), join(root, 'apps/mobile/modules/my-module/ios/NativeS3/kloda_s3.h'));
+  copyFileSync(join(root, 'packages/s3-native/include/kloda_s3.h'), join(root, 'apps/mobile/modules/native/ios/NativeS3/kloda_s3.h'));
 }
 console.log('S3_NATIVE_PACKAGE_PASS ' + platform);

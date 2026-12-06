@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 repo = Path(__file__).resolve().parent.parent
-native = repo / "apps/mobile/modules/my-module/ios"
+native = repo / "apps/mobile/modules/native/ios"
 root = Path(tempfile.mkdtemp(prefix="kloda-ftps-sources16-"))
 print("Evidence: " + str(root), flush=True)
 stub = root / "UnrelatedJournalTables.swift"

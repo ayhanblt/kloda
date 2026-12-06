@@ -1,10 +1,11 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { cssInterop } from 'nativewind';
-import { Camera, RotateCcw, X } from 'lucide-react-native';
+import { Camera, RotateCcw, Settings, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Linking, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
+import { IconTile, RichCard } from '../../../shared/ui/rich';
 
 import { useThemeColors } from '../../../shared/theme/theme-provider';
 import { PairingButton } from './pairing-button';
@@ -49,13 +50,33 @@ export function QrScanner({ foreground, onScan, onStop }: Props) {
       {!permission && !permissionError && <ActivityIndicator accessibilityLabel={t('pairing.loadingCamera')} color={colors['text-primary']} />}
       {permissionError && <Text accessibilityRole="alert" className="font-sans text-sm leading-5 text-danger-text">{t('pairing.cameraError')}</Text>}
       {permission && !permission.granted && (
-        <View className="gap-3">
-          <Camera color={colors['text-secondary']} size={32} />
-          <Text className="font-sans text-sm leading-5 text-secondary-text">{t(permission.status === 'denied' ? 'pairing.cameraDenied' : 'pairing.cameraPermission')}</Text>
-          <PairingButton disabled={requesting} label={t(permission.canAskAgain ? 'pairing.allowCamera' : 'pairing.openSettings')} onPress={() => void request()} />
-        </View>
+        <RichCard className="gap-4 p-4">
+          <View className="flex-row items-start gap-3">
+            <IconTile tone="neutral">
+              <Camera color={colors['text-secondary']} size={20} />
+            </IconTile>
+            <Text className="min-w-0 flex-1 font-sans text-sm leading-5 text-secondary-text">
+              {t(permission.status === 'denied' ? 'pairing.cameraDenied' : 'pairing.cameraPermission')}
+            </Text>
+          </View>
+          <PairingButton
+            disabled={requesting}
+            icon={permission.canAskAgain
+              ? <Camera color={colors['on-action']} size={20} />
+              : <Settings color={colors['on-action']} size={20} />}
+            label={t(permission.canAskAgain ? 'pairing.allowCamera' : 'pairing.openSettings')}
+            onPress={() => void request()}
+          />
+        </RichCard>
       )}
-      {permissionError && !permission && <PairingButton label={t('pairing.allowCamera')} onPress={() => void request()} disabled={requesting} />}
+      {permissionError && !permission && (
+        <PairingButton
+          icon={<Camera color={colors['on-action']} size={20} />}
+          label={t('pairing.allowCamera')}
+          onPress={() => void request()}
+          disabled={requesting}
+        />
+      )}
       {permission?.granted && !failed && foreground && (
         <View className="h-[300px] items-center justify-center overflow-hidden rounded-2xl bg-action">
           <NativeCamera

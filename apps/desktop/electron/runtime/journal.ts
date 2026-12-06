@@ -162,6 +162,13 @@ export class DesktopSyncJournal {
 
   saveAutostartChoice(enabled: boolean): void { this.setSetting('autostartChoice', String(enabled)); }
 
+  getRemotePcAccess(): boolean {
+    const value = this.getSetting('remotePcAccess');
+    return value === undefined ? true : value === 'true';
+  }
+
+  saveRemotePcAccess(enabled: boolean): void { this.setSetting('remotePcAccess', String(enabled)); }
+
   saveProgress(progress: SyncProgress): void {
     const { id, status, bytesTransferred, bytesTotal, completedFiles, totalFiles, ...detail } = progress;
     this.database.prepare(`INSERT OR REPLACE INTO sync_progress

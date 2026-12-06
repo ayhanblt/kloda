@@ -14,7 +14,7 @@ import { resolveDesktopDeviceName } from './device-name.js';
 import type { NativePairingOwner } from './native-pairing-owner.js';
 import { deviceScope, scopeSnapshot } from './pairing-scope.js';
 
-interface NativeAddon { openPairing(directory: string): Promise<NativePairingOwner>; setDeviceName?(name: string): void; setRemoteSignalingUrl?(url?: string | null): void }
+interface NativeAddon { openPairing(directory: string): Promise<NativePairingOwner>; setDeviceName?(name: string): void; setRemoteSignalingUrl?(url?: string | null): void; setRemoteEnabled?(enabled: boolean): void }
 const require = createRequire(import.meta.url);
 const errorCodes: Record<string, true> = {
   invalid_qr: true, unsupported_version: true, lan_unavailable: true, cellular_disabled: true,
@@ -71,6 +71,14 @@ async function nativeOwner(event: IpcMainInvokeEvent, window: () => BrowserWindo
   return native;
 }
 
+let loadedAddon: NativeAddon | null = null;
+let initialRemoteEnabled = true;
+
+export function setDesktopRemoteEnabled(enabled: boolean): void {
+  initialRemoteEnabled = enabled;
+  loadedAddon?.setRemoteEnabled?.(enabled);
+}
+
 export async function startNativeReceiver(): Promise<void> {
   if (closing || closeFailed) throw new Error('outcome_unknown');
   if (!owner) {
@@ -79,7 +87,9 @@ export async function startNativeReceiver(): Promise<void> {
       try { addon = require(fileURLToPath(new URL('../../native/kloda_pairing.node', import.meta.url))) as NativeAddon; }
       catch { throw Object.assign(new Error('native_unsupported'), { code: 'native_unsupported' }); }
       if (typeof addon.openPairing !== 'function') throw Object.assign(new Error('native_unsupported'), { code: 'native_unsupported' });
+      loadedAddon = addon;
       if (typeof addon.setDeviceName === 'function') addon.setDeviceName(resolveDesktopDeviceName());
+      if (typeof addon.setRemoteEnabled === 'function') addon.setRemoteEnabled(initialRemoteEnabled);
       const sig = process.env.KLODA_SIGNALING_URL?.trim();
       if (sig && typeof addon.setRemoteSignalingUrl === 'function') addon.setRemoteSignalingUrl(sig);
       const native = await addon.openPairing(join(app.getPath('userData'), 'pairing'));

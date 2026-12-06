@@ -25,7 +25,7 @@ output.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(prefix="kloda-live-activity-capture-") as scratch:
     bundle = Path(scratch)
     sources = [targets / name for name in ["KlodaLiveActivityViews.swift", "KlodaLiveActivityCopy.swift", "KlodaLiveActivityIntents.swift"]]
-    sources += [repo / "apps/mobile/modules/my-module/ios/KlodaBackupAttributes.swift", generated / "KlodaLiveActivityTheme.swift",
+    sources += [repo / "apps/mobile/modules/native/ios/KlodaBackupAttributes.swift", generated / "KlodaLiveActivityTheme.swift",
         repo / "packages/pairing-native/apple/tests/IosLiveActivityCapture.swift"]
     subprocess.run(["xcrun", "-sdk", "iphonesimulator", "swiftc", "-swift-version", "5", "-parse-as-library",
         "-target", "arm64-apple-ios17.0-simulator", *map(str, sources), "-o", str(bundle / "capture")], check=True)

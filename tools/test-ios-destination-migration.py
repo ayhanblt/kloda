@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 repo = Path(__file__).resolve().parent.parent
-native = repo / "apps/mobile/modules/my-module/ios"
+native = repo / "apps/mobile/modules/native/ios"
 with tempfile.TemporaryDirectory(prefix="kloda-destination-") as scratch:
     root = Path(scratch)
     # Same isolation as tools/test-ios-webdav-journal.py: real journal, unrelated PC table initializers stubbed.

@@ -81,3 +81,15 @@ export async function saveTurnUsage(db: D1Database, row: TurnUsageRow): Promise<
     .bind(row.month_key, row.reported_bytes, row.issued_tickets, row.updated_at)
     .run();
 }
+
+export async function cleanupExpiredRecords(
+  db: D1Database,
+  nowSec: number,
+): Promise<{ deletedSignals: number; deletedRateLimits: number }> {
+  const sigRes = await db.prepare('DELETE FROM signals WHERE expires_at <= ?1').bind(nowSec).run();
+  const rlRes = await db.prepare('DELETE FROM rate_limits WHERE reset_at <= ?1').bind(nowSec).run();
+  return {
+    deletedSignals: Number(sigRes.meta?.changes ?? 0),
+    deletedRateLimits: Number(rlRes.meta?.changes ?? 0),
+  };
+}

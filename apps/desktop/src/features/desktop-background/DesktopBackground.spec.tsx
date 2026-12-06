@@ -48,14 +48,14 @@ it('shows unsupported Linux controls and real errors, then observes external log
     receiver: { available: false, activeTransfers: 0, errorCode: 'native_unsupported' },
     autostartChoice: true, autostart: { enabled: false, supported: false, reason: 'unsupported' } });
   await act(async () => { render(<DesktopBackground />); });
-  expect(screen.getByRole('checkbox')).toBeDisabled();
+  expect(screen.getByRole('checkbox', { name: i18n.t('background.loginLabel') })).toBeDisabled();
   expect(screen.getByText(i18n.t('background.environmentLimited'))).toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent(i18n.t('pairing.errors.native_unsupported'));
   expect(screen.getByText(i18n.t('background.loginNotApplied'))).toBeInTheDocument();
   update({ ...initial, autostartChoice: true });
   await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  expect(screen.getByRole('checkbox', { name: i18n.t('background.loginLabel') })).not.toBeChecked();
   expect(screen.getByText(i18n.t('background.loginNotApplied'))).toBeInTheDocument();
 });
 
@@ -164,7 +164,7 @@ it('G23-05 shows the main-process version and read-only close behavior, unknown 
   expect(screen.getByText(i18n.t('background.closeHides'))).toBeInTheDocument();
   expect(screen.getByText(i18n.t('background.closeAutomatic'))).toBeInTheDocument();
   expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+  expect(screen.getAllByRole('checkbox')).toHaveLength(2);
   update({ ...initial, appVersion: '0.0.0', canHide: false, environmentLimited: true }); await tick();
   expect(screen.getByText(i18n.t('background.closeStaysVisible'))).toBeInTheDocument();
   background.status.mockRejectedValueOnce(new Error('bridge failed')); await tick();
@@ -196,7 +196,7 @@ it('does not let an older status reply undo the observed explicit login-start ch
   let finish!: (status: BackgroundStatus) => void;
   background.status.mockReturnValueOnce(new Promise<BackgroundStatus>((resolve) => { finish = resolve; }));
   await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
-  const checkbox = screen.getByRole('checkbox');
+  const checkbox = screen.getByRole('checkbox', { name: i18n.t('background.loginLabel') });
   await act(async () => { fireEvent.click(checkbox); });
   expect(checkbox).toBeChecked();
   await act(async () => { finish(initial); });
@@ -221,7 +221,7 @@ it('opens external legal links and shows in-app open-source licenses dialog in s
   render(<DesktopBackground settings />);
   await screen.findByText(i18n.t('ui.support'));
   fireEvent.click(screen.getByRole('button', { name: i18n.t('ui.privacyPolicy') }));
-  expect(openExternal).toHaveBeenCalledWith('https://kloda.app/privacy');
+  expect(openExternal).toHaveBeenCalledWith('https://github.com/ayhanblt/kloda/blob/main/PRIVACY_POLICY.md');
   fireEvent.click(screen.getByRole('button', { name: i18n.t('ui.licenses') }));
   expect(screen.getByRole('dialog', { name: i18n.t('ui.licensesTitle') })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: i18n.t('ui.close') }));

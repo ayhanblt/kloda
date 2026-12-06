@@ -46,6 +46,6 @@ for (const { abi, target, cc, cxx } of compilers) {
   });
   packageLibrary(
     join(targetDirectory, target, 'release/libkloda_pairing_native.so'),
-    join(root, 'apps/mobile/modules/my-module/android/src/main/jniLibs', abi, 'libkloda_pairing_native.so'),
+    join(root, 'apps/mobile/modules/native/android/src/main/jniLibs', abi, 'libkloda_pairing_native.so'),
   );
 }

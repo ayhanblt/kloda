@@ -55,7 +55,7 @@ func reset() {
 '''
 hashes = {}
 for protocol in ['Smb', 'WebDav', 'Sftp']:
-    path = repo / ('apps/mobile/modules/my-module/ios/Ios' + protocol + 'AutomaticCoordinator.swift')
+    path = repo / ('apps/mobile/modules/native/ios/Ios' + protocol + 'AutomaticCoordinator.swift')
     text = path.read_text(); start = text.index('    do {', text.index('  private func reconcileOnWorker(')) + len('    do {\n')
     end = text.index('      let journal =', start)
     guards = text[start:end].replace('Ios' + protocol + 'Vault', 'Vault')

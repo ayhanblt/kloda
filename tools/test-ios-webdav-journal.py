@@ -7,7 +7,7 @@ import os
 import tempfile
 
 repo = Path(__file__).resolve().parent.parent
-native = repo / "apps/mobile/modules/my-module/ios"
+native = repo / "apps/mobile/modules/native/ios"
 
 
 def production(name, pattern):
@@ -42,4 +42,4 @@ with tempfile.TemporaryDirectory(prefix="kloda-webdav-") as scratch:
         "-o", str(binary)], check=True, cwd=repo)
     for mode in ["seed", "reopen"]:
         subprocess.run([str(binary), mode, str(root / "journal.sqlite")], check=True, env={**os.environ,
-            "KLODA_WEBDAV_PHOTO_FIXTURE": str(repo / "apps/mobile/modules/my-module/android/src/androidTest/assets/webdav-photo-v1.json")}, timeout=20)
+            "KLODA_WEBDAV_PHOTO_FIXTURE": str(repo / "apps/mobile/modules/native/android/src/androidTest/assets/webdav-photo-v1.json")}, timeout=20)

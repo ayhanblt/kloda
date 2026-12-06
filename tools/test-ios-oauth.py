@@ -22,7 +22,7 @@ if len(matched) != 1 or matched[0]["name"] != "Kloda-Cloud18-Disposable":
 root = Path("/tmp/kloda-step18/ios-oauth")
 app = root / "OAuthChecks.app"
 app.mkdir(parents=True, exist_ok=True)
-native = repo / "apps/mobile/modules/my-module/ios"
+native = repo / "apps/mobile/modules/native/ios"
 sources = [native / name for name in ["IosWebDavProfile.swift", "IosWebDavClient.swift", "IosOAuthVault.swift", "IosOAuthLogin.swift"]]
 sources.append(repo / "packages/pairing-native/apple/tests/IosOAuthApp.swift")
 sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], text=True).strip()

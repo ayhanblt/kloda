@@ -12,6 +12,7 @@ import { PairingModal } from '../../../features/pairing/ui/pairing-modal';
 import { PairingQuickPanel } from '../../../features/pairing/ui/pairing-quick-panel';
 import { QrScanner } from '../../../features/pairing/ui/qr-scanner';
 import { BackLink, RichCard } from '../../../shared/ui/rich';
+import { markFirstBackupOrPairingCompleted } from '../../../shared/ads/interstitial-manager';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
 
 export function PairingPage({ onBack, onContinue }: { onBack: () => void; onContinue?: () => void }) {
@@ -31,6 +32,7 @@ export function PairingPage({ onBack, onContinue }: { onBack: () => void; onCont
     const record = status.recordId ?? status.operationId ?? 'observed-complete';
     if (completed.current !== record) {
       completed.current = record;
+      void markFirstBackupOrPairingCompleted();
       toast.success(t('pairing.phases.complete.title'));
     }
   }, [status, t]);

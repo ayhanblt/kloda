@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { CalendarClock, Zap } from 'lucide-react-native';
-import { Platform, Pressable, TextInput, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
 import type { BackupSetupModel } from '../../../features/backup-setup/model/use-backup-setup';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
 import { NoticeBox, RichCard, StepsBar } from '../../../shared/ui/rich';
+import { WheelTimePicker } from '../../../shared/ui/wheel-time-picker';
 import { MobileSurface } from '../../../widgets/mobile-surface/ui';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
 
@@ -66,10 +67,9 @@ export function SchedulePage({ model: m, onBack, onSaved }: { model: BackupSetup
       ) : (
         <RichCard className="gap-2 p-4">
           <Text className="text-sm font-inter-medium text-primary-text">{t('onboarding.localStartTime')}</Text>
-          <TextInput
-            accessibilityLabel={t('onboarding.localStartTime')}
-            className="font-sans min-h-[48px] rounded-xl border border-border-strong bg-background px-3.5 text-base text-primary-text"
-            onChangeText={m.setLocalTime}
+          <WheelTimePicker
+            label={t('onboarding.localStartTime')}
+            onChange={m.setLocalTime}
             value={m.localTime}
           />
         </RichCard>

@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-NATIVE = ROOT / "apps/mobile/modules/my-module/android/src/main/java/com/kloda/sync"
+NATIVE = ROOT / "apps/mobile/modules/native/android/src/main/java/com/kloda/sync"
 SOURCE = (NATIVE / "AndroidFilesRunJournal.kt").read_text()
 JOURNAL = (NATIVE / "AndroidSyncJournal.kt").read_text()
 

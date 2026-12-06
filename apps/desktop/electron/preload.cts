@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('kloda', {
     activity: (after?: string) => pairingInvoke('activity', after),
     status: () => ipcRenderer.invoke('kloda:background:status'),
     setAutostart: (enabled: boolean) => ipcRenderer.invoke('kloda:background:autostart', enabled),
+    setRemotePcAccess: (enabled: boolean) => ipcRenderer.invoke('kloda:background:remote-pc-access', enabled),
     quit: () => ipcRenderer.invoke('kloda:background:quit'),
   },
   backups: {

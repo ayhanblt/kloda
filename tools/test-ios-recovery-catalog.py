@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 repo = Path(__file__).resolve().parent.parent
-native = repo / "apps/mobile/modules/my-module/ios"
+native = repo / "apps/mobile/modules/native/ios"
 subprocess.run(["python3", "-I", str(repo / "tools/recovery-catalog-vectors.py")], check=True, stdout=subprocess.DEVNULL)
 with tempfile.TemporaryDirectory(prefix="kloda-catalog-") as scratch:
     root = Path(scratch)

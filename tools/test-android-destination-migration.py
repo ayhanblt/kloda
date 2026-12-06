@@ -14,9 +14,9 @@ def capture(args, **kwargs):
 
 assert capture(adb + ["emu", "avd", "name"]).splitlines()[0].strip() == "KlodaCloud18"
 assert capture(adb + ["shell", "getprop", "sys.boot_completed"]).strip() == "1"
-subprocess.run(["./gradlew", ":my-module:assembleDebugAndroidTest", "--console=plain", "-q"],
+subprocess.run(["./gradlew", ":native:assembleDebugAndroidTest", "--console=plain", "-q"],
     cwd=repo / "apps/mobile/android", env={**os.environ, "ANDROID_HOME": str(sdk), "ANDROID_SDK_ROOT": str(sdk)}, check=True)
-outputs = repo / "apps/mobile/modules/my-module/android/build/outputs/apk/androidTest/debug"
+outputs = repo / "apps/mobile/modules/native/android/build/outputs/apk/androidTest/debug"
 metadata = json.loads((outputs / "output-metadata.json").read_text())
 assert metadata["applicationId"] == "com.kloda.sync.test" and len(metadata["elements"]) == 1
 apk = outputs / metadata["elements"][0]["outputFile"]

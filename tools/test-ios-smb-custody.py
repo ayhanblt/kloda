@@ -17,7 +17,7 @@ repo = Path(__file__).resolve().parent.parent
 listing = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
 device, = [d for values in listing["devices"].values() for d in values if d["udid"] == args.simulator]
 assert device["name"] == "Kloda-WebDAV15-Disposable", "Use the existing owned disposable Simulator only"
-native = repo / "apps/mobile/modules/my-module/ios"
+native = repo / "apps/mobile/modules/native/ios"
 sources = [native / (name + ".swift") for name in ["IosSyncJournal", "IosSmbJournal", "IosSmbProfile", "IosSmbVault", "IosSmbProfiles"]]
 sources += [repo / "packages/storage-native/apple/tests/IosSmbCustodyApp.swift"]
 inputs = sources + [Path(__file__).resolve()]

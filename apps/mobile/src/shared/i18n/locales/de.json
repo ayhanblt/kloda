@@ -492,6 +492,14 @@
     "activity": {},
     "backups": {},
     "trash": {},
+    "crashReport": {
+      "title": "Fehlerbericht senden",
+      "description": "Ein Fehler ist aufgetreten. Sie können die bereinigte Diagnosezusammenfassung unten prüfen und an den Entwickler senden.",
+      "privacyNote": "Persönliche Dateien, Zugangsdaten, IP-Adressen und Benutzerpfade werden automatisch entfernt.",
+      "sendEmail": "Per E-Mail senden",
+      "openGithub": "GitHub-Issue öffnen",
+      "dismiss": "Schließen"
+    },
     "settings": {
       "title": "Einstellungen",
       "backup": "Sicherung",
@@ -499,6 +507,8 @@
       "background": "Hintergrundbetrieb",
       "cellular": "Mobilfunk-Sicherung",
       "cellularDesc": "Ohne WLAN über Mobilfunk sichern.",
+      "remotePcAccess": "Remote-PC-Zugriff (Cloudflare / TURN)",
+      "remotePcAccessDesc": "Verschlüsselte Signalisierung außerhalb des LANs nutzen. Für reinen LAN-Betrieb deaktivieren.",
       "privacy": "Datenschutz",
       "photoAccess": "Fotozugriff",
       "photoAccessDesc": "Auswahl der Fotoquellen unter Quellen verwalten.",
@@ -515,6 +525,7 @@
       "privacyPolicy": "Datenschutzerklärung",
       "termsOfService": "Nutzungsbedingungen",
       "licenses": "Open-Source-Lizenzen",
+      "reportProblem": "Problem melden",
       "licensesTitle": "Open-Source-Lizenzen",
       "close": "Schließen"
     },

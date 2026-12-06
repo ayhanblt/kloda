@@ -3,10 +3,11 @@ import {
   isValidRole,
   isValidSessionId,
   mintChallengeToken,
+  MissingChallengeSecretError,
   validateSpkiDer,
   verifySignedRequest,
 } from './auth.js';
-import { readOffers, readSignal, upsertSignal } from './db.js';
+import { cleanupExpiredRecords, readOffers, readSignal, upsertSignal } from './db.js';
 import { checkD1RateLimit, checkMemoryIpLimit } from './limits.js';
 import { issueTurnTicket, STUN_SERVERS } from './turn.js';
 import type { Env } from './types.js';
@@ -45,6 +46,22 @@ export async function handleRequest(
   env: Env,
   nowSec = Math.floor(Date.now() / 1000),
   fetchImpl: typeof fetch = fetch,
+): Promise<Response> {
+  try {
+    return await routeRequest(request, env, nowSec, fetchImpl);
+  } catch (error) {
+    if (error instanceof MissingChallengeSecretError) {
+      return jsonResponse({ error: 'service_misconfigured' }, 503);
+    }
+    throw error;
+  }
+}
+
+async function routeRequest(
+  request: Request,
+  env: Env,
+  nowSec: number,
+  fetchImpl: typeof fetch,
 ): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === 'GET' && url.pathname === '/v1/health') {
@@ -234,8 +251,25 @@ export async function handleRequest(
   return jsonResponse({ error: 'not_found' }, 404);
 }
 
+export async function handleScheduled(
+  env: Env,
+  nowSec = Math.floor(Date.now() / 1000),
+): Promise<{ deletedSignals: number; deletedRateLimits: number }> {
+  return cleanupExpiredRecords(env.DB, nowSec);
+}
+
 export default {
   fetch(request: Request, env: Env): Promise<Response> {
     return handleRequest(request, env);
+  },
+  scheduled(
+    _controller: { scheduledTime?: number; cron?: string },
+    env: Env,
+    ctx?: { waitUntil(promise: Promise<unknown>): void },
+  ): void {
+    const task = handleScheduled(env);
+    if (ctx && typeof ctx.waitUntil === 'function') {
+      ctx.waitUntil(task);
+    }
   },
 };

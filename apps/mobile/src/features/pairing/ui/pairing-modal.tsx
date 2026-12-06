@@ -1,7 +1,9 @@
+import { useContext } from 'react';
 import { ShieldAlert } from 'lucide-react-native';
 import { cssInterop } from 'nativewind';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Modal, ScrollView, View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { Text } from '../../../shared/ui/text';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
@@ -23,6 +25,7 @@ interface Props {
 export function PairingModal({ snapshot, onCancel, onResume, onRefresh, onLeave, onDecide }: Props) {
   const colors = useThemeColors();
   const { t } = useTranslation();
+  const insets = useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
   const { status, action, uncertain, error } = snapshot;
   const repair = status?.phase === 'connecting' && status.repairRequired;
   const operationId = status?.operationId;
@@ -34,10 +37,16 @@ export function PairingModal({ snapshot, onCancel, onResume, onRefresh, onLeave,
   const copy = action === 'remove' ? 'pairing.unpair' : deciding ? 'pairing.repairWorking' : null;
 
   return (
-    <ModalSurface entering={FadeIn.duration(180)} className="absolute inset-0 z-20 justify-center p-6" accessibilityViewIsModal importantForAccessibility="yes">
-      <View className="absolute inset-0 bg-primary-text/95" onStartShouldSetResponder={() => true} />
-      <View className="max-h-[95%] overflow-hidden rounded-2xl bg-background">
-        <ScrollView contentContainerClassName="gap-4 p-6">
+    <Modal animationType="fade" statusBarTranslucent transparent visible onRequestClose={onLeave}>
+      <ModalSurface
+        entering={FadeIn.duration(180)}
+        className="flex-1 justify-center bg-black/75 px-5"
+        style={{ paddingTop: Math.max(20, insets.top + 12), paddingBottom: Math.max(20, insets.bottom + 12) }}
+        accessibilityViewIsModal
+        importantForAccessibility="yes"
+      >
+        <View className="max-h-[92%] overflow-hidden rounded-2xl bg-background">
+          <ScrollView contentContainerClassName="gap-4 p-6" contentContainerStyle={{ paddingBottom: Math.max(24, insets.bottom + 16) }}>
           <ShieldAlert color={colors['attention-base']} size={32} />
           <Text accessibilityRole="header" className="text-[22px] font-inter-semibold leading-7 text-primary-text">{t(copy ? `${copy}.title` : repair ? 'pairing.repairTitle' : uncertain ? 'pairing.unknownTitle' : `pairing.phases.${phase}.title`)}</Text>
           <Text className="font-sans text-sm leading-5 text-secondary-text">{t(copy ? `${copy}.description` : repair ? 'pairing.repairDescription' : uncertain ? 'pairing.unknownDescription' : `pairing.phases.${phase}.description`)}</Text>
@@ -77,5 +86,6 @@ export function PairingModal({ snapshot, onCancel, onResume, onRefresh, onLeave,
         </ScrollView>
       </View>
     </ModalSurface>
+    </Modal>
   );
 }

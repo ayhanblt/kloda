@@ -61,8 +61,8 @@ apps/mobile/modules/**/ios/build/
 
 # Shared pairing native generated output
 packages/*/target/
-apps/mobile/modules/my-module/android/src/main/jniLibs/
-apps/mobile/modules/my-module/ios/NativePairing
+apps/mobile/modules/native/android/src/main/jniLibs/
+apps/mobile/modules/native/ios/NativePairing
 
 # Logs
 *.log
@@ -85,15 +85,19 @@ apps/mobile/.expo/dev/logs/export.log
 !**/snapshots/**
 !/docs/ui/lovable-reference/**
 
-apps/mobile/modules/my-module/ios/NativeStorage/
+apps/mobile/modules/native/ios/NativeStorage/
 
-/apps/mobile/modules/my-module/ios/NativeSftp/
+/apps/mobile/modules/native/ios/NativeSftp/
 
-/apps/mobile/modules/my-module/android/src/androidTest/assets/kloda-sftp16/
+/apps/mobile/modules/native/android/src/androidTest/assets/kloda-sftp16/
 
-/apps/mobile/modules/my-module/ios/NativeS3/
+/apps/mobile/modules/native/ios/NativeS3/
 
 # Reproducible native outputs and downloaded preflight candidate archives.
-/apps/mobile/modules/my-module/ios/NativeFtps/
-/apps/mobile/modules/my-module/android/src/androidTest/assets/kloda-ftps16/libkloda_ftps_native.so
+/apps/mobile/modules/native/ios/NativeFtps/
+/apps/mobile/modules/native/android/src/androidTest/assets/kloda-ftps16/libkloda_ftps_native.so
 /docs/implementation/evidence/s3-step17-preflight-2026-11-03/**/*.crate
+
+# Python bytecode
+__pycache__/
+*.pyc

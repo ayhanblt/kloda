@@ -3,6 +3,7 @@ import './global.css';
 import './src/shared/i18n';
 
 import { App } from './src/app/App';
+import { ErrorBoundary, GlobalErrorMonitor } from './src/app/error-boundary';
 import { ThemeProvider, useTheme } from './src/shared/theme/theme-provider';
 import { ActivityIndicator, StatusBar, View } from 'react-native';
 import { Text } from './src/shared/ui/text';
@@ -38,7 +39,10 @@ function ThemedApp() {
       <GestureRoot className="flex-1">
         <StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} />
         {fontError && <View className="bg-background p-3"><Text accessibilityRole="alert" className="text-sm text-danger-text">{t('ui.fontUnavailable')}</Text></View>}
-        <App />
+        <ErrorBoundary>
+          <App />
+          <GlobalErrorMonitor />
+        </ErrorBoundary>
         <Toaster />
       </GestureRoot>
     </SafeAreaProvider>

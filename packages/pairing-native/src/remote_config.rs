@@ -3,7 +3,10 @@ use std::sync::{
     LazyLock, Mutex,
 };
 
-pub(crate) const DEFAULT_SIGNALING_URL: &str = "https://kloda-remote-signaling.ayhanbulut91.workers.dev";
+pub(crate) const DEFAULT_SIGNALING_URL: &str = match option_env!("KLODA_REMOTE_SIGNALING_URL") {
+    Some(v) => v,
+    None => "",
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[allow(dead_code)]
@@ -27,6 +30,7 @@ impl NetworkClass {
 }
 
 static CELLULAR_ALLOWED: AtomicBool = AtomicBool::new(false);
+static REMOTE_ENABLED: AtomicBool = AtomicBool::new(true);
 static SIGNALING_URL: LazyLock<Mutex<Option<String>>> = LazyLock::new(|| Mutex::new(None));
 
 pub(crate) fn cellular_allowed() -> bool {
@@ -36,6 +40,15 @@ pub(crate) fn cellular_allowed() -> bool {
 #[allow(dead_code)]
 pub(crate) fn set_cellular_allowed(allowed: bool) {
     CELLULAR_ALLOWED.store(allowed, Ordering::Release);
+}
+
+pub(crate) fn remote_enabled() -> bool {
+    REMOTE_ENABLED.load(Ordering::Acquire)
+}
+
+#[allow(dead_code)]
+pub(crate) fn set_remote_enabled(enabled: bool) {
+    REMOTE_ENABLED.store(enabled, Ordering::Release);
 }
 
 #[allow(dead_code)]

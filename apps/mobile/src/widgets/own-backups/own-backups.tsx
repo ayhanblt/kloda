@@ -1,6 +1,8 @@
 import { Download, ShieldCheck } from 'lucide-react-native';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
+import { maybeShowInterstitial } from '../../shared/ads/interstitial-manager';
 import { Text } from '../../shared/ui/text';
 import type { useFileTransfer } from '../../features/file-transfer/model/use-file-transfer';
 import { PairingButton } from '../../features/pairing/ui/pairing-button';
@@ -11,6 +13,15 @@ export function OwnBackups({ transfer }: { transfer: ReturnType<typeof useFileTr
   const colors = useThemeColors();
   const { t } = useTranslation();
   const { working, peer, backups, restored, restoring, ownBackup, photos } = transfer;
+  const lastRestoredRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (restored && lastRestoredRef.current !== restored.name) {
+      lastRestoredRef.current = restored.name;
+      void maybeShowInterstitial('restore_complete');
+    } else if (!restored) {
+      lastRestoredRef.current = null;
+    }
+  }, [restored]);
   return <View className="gap-4">
     <View className="gap-3 rounded-2xl border border-border-subtle bg-surface-1 p-5">
       <ShieldCheck color={colors['brand-base']} size={28} />

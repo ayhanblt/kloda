@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / 'apps/mobile/modules/my-module/android/src/main/java/com/kloda/sync/AndroidSafSourceScanner.kt'
+SOURCE = ROOT / 'apps/mobile/modules/native/android/src/main/java/com/kloda/sync/AndroidSafSourceScanner.kt'
 
 STUBS = {
     'uri.kt': '''package android.net

@@ -221,7 +221,8 @@ describe('App', () => {
     const surface = await renderSetup();
     await fireEvent.press(surface.getByText(i18n.t('ui.common.next')));
     await waitFor(() => expect(surface.getByText(i18n.t('onboarding.everyHoursSelected', { hours: 24 }))).toBeTruthy());
-    expect(surface.getByLabelText(i18n.t('onboarding.localStartTime')).props.value).toBe('06:35');
+    expect(surface.getByLabelText(`${i18n.t('onboarding.localStartTime')} hour 06`).props.accessibilityState).toMatchObject({ selected: true });
+    expect(surface.getByLabelText(`${i18n.t('onboarding.localStartTime')} minute 35`).props.accessibilityState).toMatchObject({ selected: true });
     await fireEvent.press(surface.getByText(i18n.t('onboarding.live')));
     await fireEvent.press(surface.getByText(i18n.t('onboarding.everyHours', { hours: 12 })));
     await fireEvent.press(surface.getByText(i18n.t('onboarding.saveSchedule')));

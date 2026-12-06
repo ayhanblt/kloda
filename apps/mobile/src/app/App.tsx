@@ -6,6 +6,7 @@ import '../shared/i18n';
 import type { MobilePage } from '../shared/model/mobile-navigation';
 import { saveIntroSeen } from '../shared/model/intro-storage';
 import { resolveMobileStartupRoute } from '../shared/model/startup-route';
+import { markFirstBackupOrPairingCompleted, maybeShowInterstitial, updateAdRouteContext } from '../shared/ads/interstitial-manager';
 import { useBackupSetup } from '../features/backup-setup/model/use-backup-setup';
 import { MobileShell } from '../widgets/mobile-shell/ui';
 import { IntroPage } from '../pages/intro/ui/intro-page';
@@ -67,6 +68,9 @@ export function App({ initialIntroSeen }: { initialIntroSeen?: boolean } = {}) {
     return () => { active = false; };
   }, [initialIntroSeen]);
   useEffect(() => {
+    updateAdRouteContext(page);
+  }, [page]);
+  useEffect(() => {
     if (ownedBackPages.has(page)) return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => { goBack('home'); return true; });
     return () => listener.remove();
@@ -91,7 +95,7 @@ export function App({ initialIntroSeen }: { initialIntroSeen?: boolean } = {}) {
     {page === 'provider' && (provider === 'smb' ? <SmbPage onBack={() => goBack('add-connection')} /> : provider === 'sftp' ? <SftpPage onBack={() => goBack('add-connection')} />
       : provider === 'ftp' ? <FtpsPage onBack={() => goBack('add-connection')} />
       : provider === 'amazon-s3' || provider === 's3-compatible' ? <S3Page key={provider} provider={provider} onBack={() => goBack('add-connection')} />
-      : cloudProvider ? <CloudProviderPage provider={cloudProvider} onBack={() => goBack('add-connection')} onSaved={() => navigate('connections')} /> : <ProviderPage provider={provider} onBack={() => goBack('add-connection')} />)}
+      : cloudProvider ? <CloudProviderPage provider={cloudProvider} onBack={() => goBack('add-connection')} onSaved={() => { void markFirstBackupOrPairingCompleted(); void maybeShowInterstitial('destination_setup_complete'); navigate('connections'); }} /> : <ProviderPage provider={provider} onBack={() => goBack('add-connection')} />)}
     {page === 'settings' && <SettingsPage navigate={navigate} />}
     {page === 'recovery' && <RecoveryPage onBack={() => goBack('settings')} />}
   </MobileShell>;

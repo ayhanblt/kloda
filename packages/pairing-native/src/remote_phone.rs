@@ -1,7 +1,7 @@
 use crate::error::{PairingError, Result};
 use crate::file_sender::Channel;
 use crate::key::Spki;
-use crate::remote_config::{cellular_allowed, signaling_url, NetworkClass};
+use crate::remote_config::{cellular_allowed, remote_enabled, signaling_url, NetworkClass};
 use crate::remote_crypto::{open_sdp, pair_tag, random_session_id, seal_sdp};
 use crate::remote_signal::{
     poll_answer, post_offer, request_turn_ticket, IceServerInfo, TurnTicketReply,
@@ -60,6 +60,9 @@ impl RemotePhone {
         certified_key: &Arc<CertifiedKey>,
         check_policy: impl Fn() -> Result<()>,
     ) -> Result<Channel> {
+        if !remote_enabled() {
+            return Err(PairingError::LanUnavailable);
+        }
         check_policy()?;
         let runtime = self
             .runtime
@@ -67,6 +70,9 @@ impl RemotePhone {
             .ok_or(PairingError::ConnectionClosed)?;
         let handle = runtime.handle().clone();
         let base = signaling_url();
+        if base.is_empty() {
+            return Err(PairingError::LanUnavailable);
+        }
         let phone_fp = local_spki.fingerprint();
         let ptag = pair_tag(&record.sid, &record.expected, &phone_fp);
         let cached_turn = self.cached_turn(&ptag);

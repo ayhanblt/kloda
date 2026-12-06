@@ -6,7 +6,7 @@ import json
 import subprocess
 import tempfile
 repo = Path(__file__).resolve().parent.parent
-native = repo / 'apps/mobile/modules/my-module/ios'
+native = repo / 'apps/mobile/modules/native/ios'
 harness = repo / 'packages/storage-native/apple/tests/IosAutomaticAdmissionChecks.swift'
 root = Path(tempfile.mkdtemp(prefix='kloda-ios-admission-'))
 print('Evidence: ' + str(root), flush=True)

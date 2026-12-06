@@ -56,7 +56,7 @@ if __name__ == '__main__':
     if not __debug__:
         raise RuntimeError('Run without -O; alignment assertions must remain enabled')
     self_test()
-    base = Path(__file__).resolve().parents[1] / 'apps/mobile/modules/my-module/android/src/main/jniLibs'
+    base = Path(__file__).resolve().parents[1] / 'apps/mobile/modules/native/android/src/main/jniLibs'
     for abi in ('arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'):
         check((base / abi / 'libkloda_pairing_native.so').read_bytes())
         print(f'{abi}: ELF LOAD alignment PASS >=16KB')

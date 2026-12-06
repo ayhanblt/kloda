@@ -9,7 +9,14 @@ const P256_FIELD = new Uint8Array([
   0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
 ]);
 const CHALLENGE_TTL_SEC = 30;
-const FALLBACK_DEV_SECRET = 'kloda-local-dev-challenge-secret-change-in-prod';
+const MIN_HMAC_SECRET_LEN = 16;
+
+export class MissingChallengeSecretError extends Error {
+  constructor() {
+    super('CHALLENGE_HMAC_SECRET is missing or shorter than 16 characters');
+    this.name = 'MissingChallengeSecretError';
+  }
+}
 
 export function toBase64Url(bytes: Uint8Array): string {
   let binary = '';
@@ -109,7 +116,10 @@ export function normalizeEcdsaSignature(sigB64: unknown): Uint8Array<ArrayBuffer
 }
 
 async function hmacKey(env: Env): Promise<CryptoKey> {
-  const secret = env.CHALLENGE_HMAC_SECRET || FALLBACK_DEV_SECRET;
+  const secret = typeof env.CHALLENGE_HMAC_SECRET === 'string' ? env.CHALLENGE_HMAC_SECRET.trim() : '';
+  if (secret.length < MIN_HMAC_SECRET_LEN) {
+    throw new MissingChallengeSecretError();
+  }
   return crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(secret),

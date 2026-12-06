@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 repo = Path(__file__).resolve().parent.parent
-native = repo / "apps/mobile/modules/my-module/ios"
+native = repo / "apps/mobile/modules/native/ios"
 with tempfile.TemporaryDirectory(prefix="kloda-live-activity-") as scratch:
     binary = Path(scratch) / "live-activity-checks"
     for version in ["5", "6"]:

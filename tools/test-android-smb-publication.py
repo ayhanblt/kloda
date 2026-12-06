@@ -36,13 +36,13 @@ if args.release_candidate:
     assert metadata["sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
     assert metadata["alignments"] and all(value >= 16384 for value in metadata["alignments"])
 
-assets = repo / "apps/mobile/modules/my-module/android/src/androidTest/assets/kloda-smb16"
+assets = repo / "apps/mobile/modules/native/android/src/androidTest/assets/kloda-smb16"
 assets.mkdir(exist_ok=True)
 shutil.copyfile(source, assets / source.name)
 (assets / "sha256.txt").write_text(hashlib.sha256(source.read_bytes()).hexdigest() + "\n")
-subprocess.run(["./gradlew", ":my-module:assembleDebugAndroidTest", "--console=plain", *(["-PklodaSmbNative=true"] if args.product_native else [])],
+subprocess.run(["./gradlew", ":native:assembleDebugAndroidTest", "--console=plain", *(["-PklodaSmbNative=true"] if args.product_native else [])],
     cwd=repo / "apps/mobile/android", env={**os.environ, "ANDROID_HOME": str(sdk), "ANDROID_SDK_ROOT": str(sdk)}, check=True)
-outputs = repo / "apps/mobile/modules/my-module/android/build/outputs/apk/androidTest/debug"
+outputs = repo / "apps/mobile/modules/native/android/build/outputs/apk/androidTest/debug"
 metadata = json.loads((outputs / "output-metadata.json").read_text())
 assert metadata["applicationId"] == "com.kloda.sync.test" and len(metadata["elements"]) == 1
 apk = outputs / metadata["elements"][0]["outputFile"]

@@ -98,7 +98,7 @@ try:
         print('PASS revoked admission during parent checks stops before rename')
         assert invoke({**request,'root':'/home/owned-sftp/../owned-sftp'}) == (1,[])
         assert invoke({**request,'root':'/missing-owned-root'}) == (11,[])
-        native = repo / 'apps/mobile/modules/my-module/ios'
+        native = repo / 'apps/mobile/modules/native/ios'
         stub = Path(tmp) / 'UnrelatedOwners.swift'
         stub.write_text('import Foundation\nenum IosPairingFailure: Error { case native(String) }\nenum IosWebDavContext { static let lock = NSRecursiveLock() }\nextension IosSyncJournal {\n' + '\n'.join(
             f'func {name}() throws {{}}' for name in ['createFilesJobs','createRestoreIntents','createFilesRuns','createPhotos','createAutomatic','createAutomaticPlan']) + '\n}\n')

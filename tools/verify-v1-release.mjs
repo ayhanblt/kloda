@@ -20,9 +20,9 @@ assert.equal(readJson('apps/mobile/app.json').expo.version, '1.0.0', 'expo app.j
 
 const appGradle = read('apps/mobile/android/app/build.gradle');
 assert(/versionName\s+"1\.0\.0"/.test(appGradle), 'android app/build.gradle versionName');
-const moduleGradle = read('apps/mobile/modules/my-module/android/build.gradle');
-assert(/version\s*=\s*'1\.0\.0'/.test(moduleGradle), 'my-module build.gradle version');
-assert(/versionName\s+"1\.0\.0"/.test(moduleGradle), 'my-module build.gradle versionName');
+const moduleGradle = read('apps/mobile/modules/native/android/build.gradle');
+assert(/version\s*=\s*'1\.0\.0'/.test(moduleGradle), 'native build.gradle version');
+assert(/versionName\s+"1\.0\.0"/.test(moduleGradle), 'native build.gradle versionName');
 
 const infoPlist = read('apps/mobile/ios/KlodaSecurePhotosSync/Info.plist');
 assert(/<key>CFBundleShortVersionString<\/key>\s*<string>1\.0\.0<\/string>/.test(infoPlist), 'iOS Info.plist version');
@@ -43,13 +43,13 @@ for (const expected of [
 ]) {
   assert(new RegExp(`^${expected}$`, 'm').test(gradleProps), `Missing gradle.properties flag: ${expected}`);
 }
-const podspec = read('apps/mobile/modules/my-module/ios/KlodaSyncRuntime.podspec');
+const podspec = read('apps/mobile/modules/native/ios/KlodaSyncRuntime.podspec');
 assert(podspec.includes("ENV['KLODA_SMB_NATIVE'] != '0'"), 'podspec SMB default must be enabled');
 assert(podspec.includes("ENV['KLODA_SFTP_NATIVE'] != '0'"), 'podspec SFTP default must be enabled');
 assert(podspec.includes("ENV['KLODA_FTPS_NATIVE'] != '0'"), 'podspec FTPS default must be enabled');
 assert(podspec.includes("ENV['KLODA_S3_NATIVE'] == '1'"), 'podspec S3 default must stay off');
 
-const proguard = read('apps/mobile/modules/my-module/android/consumer-rules.pro');
+const proguard = read('apps/mobile/modules/native/android/consumer-rules.pro');
 for (const token of [
   'KlodaPairingJni',
   'KlodaPairingPlatform',
@@ -94,7 +94,7 @@ assert(existsSync(llvmNm), `Missing Android NDK llvm-nm: ${llvmNm}`);
 
 for (const abi of ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86']) {
   for (const lib of ['libkloda_pairing_native.so', 'libkloda_storage_native.so', 'libkloda_sftp_native.so', 'libkloda_ftps_native.so']) {
-    const path = join(root, 'apps/mobile/modules/my-module/android/src/main/jniLibs', abi, lib);
+    const path = join(root, 'apps/mobile/modules/native/android/src/main/jniLibs', abi, lib);
     assert(existsSync(path), `Missing Android native lib: ${path}`);
     const symbols = execFileSync(llvmNm, ['--dynamic', '--defined-only', path], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
     assertNoFixtureSymbols(symbols, `Android ${abi}/${lib}`);
@@ -112,7 +112,7 @@ if (process.platform === 'darwin') {
     ['NativeSftp/KlodaSftpNative.xcframework', 'libkloda_sftp_native.a'],
     ['NativeFtps/KlodaFtpsNative.xcframework', 'libkloda_ftps_native.a'],
   ]) {
-    const xc = join(root, 'apps/mobile/modules/my-module/ios', dir);
+    const xc = join(root, 'apps/mobile/modules/native/ios', dir);
     assert(existsSync(xc), `Missing iOS xcframework: ${xc}`);
     const slices = readdirSync(xc, { withFileTypes: true }).filter((e) => e.isDirectory());
     assert(slices.length >= 2, `Expected >=2 slices in ${dir}`);

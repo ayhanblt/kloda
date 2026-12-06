@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { ftps, ftpsErrorCode } from '../../../shared/api/ftps';
 import { ftpsBackups, type FtpsItem, type FtpsPage } from '../../../shared/api/ftps-backups';
+import { maybeShowInterstitial } from '../../../shared/ads/interstitial-manager';
 
 export function useFtpsItems(issues: boolean) {
   const [page,setPage] = useState<FtpsPage | null>(null), [error,setError] = useState<string | null>(null), [notice,setNotice] = useState<string | null>(null);
@@ -39,7 +40,10 @@ export function useFtpsItems(issues: boolean) {
     request.current = ticket; choosing.current = !issues && item.kind === 'file'; busy.current = true; setWorking(true); setError(null); setNotice(null);
     try {
       const result = issues ? await ftpsBackups.copy(item.id,ticket) : await ftpsBackups.restore(item,ticket);
-      if (mounted.current && active.current && epoch.current === version) setNotice(result);
+      if (mounted.current && active.current && epoch.current === version) {
+        setNotice(result);
+        if (!issues) void maybeShowInterstitial('restore_complete');
+      }
     } catch (cause) { if (mounted.current && epoch.current === version) setError(ftpsErrorCode(cause)); }
     finally { if (request.current === ticket) { request.current = null; choosing.current = false; busy.current = false; if (mounted.current) { setWorking(false); if (issues && active.current) void load(); } } }
   };

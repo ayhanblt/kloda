@@ -201,10 +201,10 @@ it('allows removal of pending pairing trust and disables removal when the bridge
 });
 
 it('shows peerName and readable subfolder with fingerprint inside collapsed security details', async () => {
-  fixture(page([{ ...device, peerName: 'Galaxy S24', backupScope: { state: 'approved', folder: '/Users/ayhan/Downloads', peerFolder: 'Galaxy S24' } }]));
+  fixture(page([{ ...device, peerName: 'Galaxy S24', backupScope: { state: 'approved', folder: '/Users/demo/Downloads', peerFolder: 'Galaxy S24' } }]));
   render(<DeviceManagement />);
   await screen.findByRole('heading', { name: 'Galaxy S24' });
-  expect(screen.getByText('/Users/ayhan/Downloads/Galaxy S24')).toBeInTheDocument();
+  expect(screen.getByText('/Users/demo/Downloads/Galaxy S24')).toBeInTheDocument();
   expect(screen.getByText(i18n.t('devices.securityDetails'))).toBeInTheDocument();
   const details = screen.getByText('fingerprint-A').closest('details');
   expect(details?.open).toBe(false);

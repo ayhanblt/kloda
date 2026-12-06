@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 repo = Path(__file__).resolve().parent.parent
-native = repo / "apps/mobile/modules/my-module/ios"
+native = repo / "apps/mobile/modules/native/ios"
 ledger = json.loads(Path("/tmp/kloda-smb16-preflight/owned-containers.json").read_text())
 strict = next(c for c in ledger["containers"] if c["mode"] == "strict")
 container = json.loads(subprocess.check_output(["docker", "inspect", strict["id"]], text=True))[0]

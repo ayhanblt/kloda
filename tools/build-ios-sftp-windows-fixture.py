@@ -13,7 +13,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument('kind', choices=['files','photos'])
 args = parser.parse_args()
 repo = Path(__file__).resolve().parent.parent
-native = repo/'apps/mobile/modules/my-module/ios'
+native = repo/'apps/mobile/modules/native/ios'
 root = Path(tempfile.mkdtemp(prefix='kloda-windows-sftp16b-'+args.kind+'-'))
 print('Evidence: '+str(root), flush=True)
 nonce = str(uuid.uuid4())

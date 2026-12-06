@@ -492,6 +492,14 @@
     "activity": {},
     "backups": {},
     "trash": {},
+    "crashReport": {
+      "title": "Hata Raporu Gönder",
+      "description": "Bir sorunla karşılaşıldı. Aşağıdaki anonimleştirilmiş teknik özeti geliştiriciye gönderebilirsiniz.",
+      "privacyNote": "Kişisel dosyalar, kimlik bilgileri, IP adresleri ve kullanıcı yolları otomatik olarak çıkarılmıştır.",
+      "sendEmail": "E-posta ile gönder",
+      "openGithub": "GitHub Issue aç",
+      "dismiss": "Kapat"
+    },
     "settings": {
       "title": "Ayarlar",
       "backup": "Yedekleme",
@@ -499,6 +507,8 @@
       "background": "Arka plan çalışma",
       "cellular": "Hücresel yedekleme",
       "cellularDesc": "Wi-Fi yokken mobil veriyle yedekle.",
+      "remotePcAccess": "Uzak PC Erişimi (Cloudflare / TURN)",
+      "remotePcAccessDesc": "Yerel ağ dışındayken şifreli sinyalleşme kullan. Yalnızca yerel ağ (LAN) için kapatın.",
       "privacy": "Gizlilik",
       "photoAccess": "Fotoğraf erişimi",
       "photoAccessDesc": "Fotoğraf kaynağı seçimini Kaynaklar'da yönet.",
@@ -515,6 +525,7 @@
       "privacyPolicy": "Gizlilik Politikası",
       "termsOfService": "Kullanım Koşulları",
       "licenses": "Açık Kaynak Lisansları",
+      "reportProblem": "Sorun Bildir",
       "licensesTitle": "Açık Kaynak Lisansları",
       "close": "Kapat"
     },

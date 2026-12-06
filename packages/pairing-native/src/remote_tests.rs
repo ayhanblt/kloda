@@ -3,7 +3,7 @@ use crate::error::PairingError;
 use crate::file_protocol::{OperationState, Upload};
 use crate::file_sender_command::{Command, Task};
 use crate::file_transport::Managed;
-use crate::remote_config::{set_cellular_allowed, set_signaling_url, set_test_network_class, NetworkClass};
+use crate::remote_config::{set_cellular_allowed, set_remote_enabled, set_signaling_url, set_test_network_class, NetworkClass};
 use crate::remote_crypto::{open_sdp, pair_tag, seal_sdp, sign_signal_request};
 use crate::remote_pc::{make_target, RemotePc};
 use crate::remote_phone::{check_remote_policy, RemotePhone};
@@ -286,4 +286,27 @@ fn remote_server_config_never_accepts_pairing_alpn() {
         server_cfg.alpn_protocols,
         vec![crate::tls_config::FILE_ALPN.to_vec()]
     );
+}
+
+#[test]
+fn remote_disabled_blocks_remote_phone_connect_immediately() {
+    let pc = Identity::new(Role::Pc);
+    let phone = Identity::new(Role::Phone);
+    let rec = Record {
+        sid: [7u8; 16],
+        role: RecordRole::Phone,
+        expected: pc.spki.fingerprint(),
+        peer: Some(pc.spki.clone()),
+        state: RecordState::Complete,
+        hint: None,
+    };
+    let mut rp = RemotePhone::new().unwrap();
+    set_remote_enabled(false);
+    let res = rp.connect(&rec, &phone.spki, &phone.key.key, &phone.key, || Ok(()));
+    set_remote_enabled(true);
+    match res {
+        Err(err) => assert!(matches!(err, crate::error::PairingError::LanUnavailable)),
+        Ok(_) => panic!("expected LanUnavailable when remote is disabled"),
+    }
+    rp.shutdown();
 }

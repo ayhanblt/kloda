@@ -1,0 +1,15 @@
+Kloda
+Copyright (C) 2026 Ayhan Bulut <ayhanbulut91@gmail.com>
+Source repository: https://github.com/ayhanblt/kloda
+
+This product is licensed under the GNU Affero General Public License v3.0
+(AGPL-3.0) with Section 7 Additional Terms for attribution and origin
+preservation (see LICENSE).
+
+In accordance with AGPL-3.0 Section 7:
+- Attribution notices and this NOTICE file must be preserved in all copies and
+  derivative works, including user-facing "About" / "Licenses" screens.
+- Official store distributions of Kloda Mobile include Google AdMob
+  interstitial advertising to sustain free and open-source development.
+- Third-party component licenses and attributions are listed in
+  THIRD_PARTY_NOTICES.md and SBOM.cdx.json.

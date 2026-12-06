@@ -290,6 +290,15 @@ pub extern "system" fn Java_com_kloda_sync_KlodaPairingJni_setCellularAllowed(
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_kloda_sync_KlodaPairingJni_setRemoteEnabled(
+    _: JNIEnv<'_>,
+    _: JClass<'_>,
+    enabled: jboolean,
+) {
+    crate::remote_config::set_remote_enabled(enabled != 0);
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_kloda_sync_KlodaPairingJni_close(
     mut env: JNIEnv<'_>,
     _: JClass<'_>,

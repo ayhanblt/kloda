@@ -246,6 +246,9 @@
     "environmentLimited": "Bildirim alanı/menü kontrolü bu oturumda doğrulanmadı. Pencere gizlenmez; çıkış düğmesi kullanılabilir. Linux’ta önce Kloda simgesinin menüsünden pencereyi açın.",
     "loginQuestion": "Bilgisayarda oturum açtığınızda Kloda otomatik başlasın mı?",
     "loginLabel": "Oturum açıldığında Kloda’yı başlat",
+    "remotePcAccessLabel": "Uzak PC Erişimi (Cloudflare / TURN)",
+    "remotePcAccessEnabled": "Açık — Yerel ağ dışındayken şifreli sinyalleşme ve aktarım kullanılır (KVKK/GDPR yurt dışı aktarım).",
+    "remotePcAccessDisabled": "Kapalı — Yalnızca yerel ağ (LAN) bağlantıları kabul edilir.",
     "loginEnabled": "İşletim sistemindeki otomatik başlatma kaydı etkin.",
     "loginDisabled": "Otomatik başlatma etkin değil.",
     "loginNotApplied": "Açık tercihiniz işletim sisteminde etkin görünmüyor. Sistem başlangıç ayarlarını kontrol edin.",
@@ -544,5 +547,13 @@
       "listening": "Dinliyor",
       "unavailable": "Kullanılamıyor"
     }
+  },
+  "crashReport": {
+    "title": "Hata Raporu Gönder",
+    "description": "Bir sorunla karşılaşıldı. Aşağıdaki anonimleştirilmiş teknik özeti geliştiriciye gönderebilirsiniz.",
+    "privacyNote": "Kişisel dosyalar, kimlik bilgileri, IP adresleri ve kullanıcı yolları otomatik olarak çıkarılmıştır.",
+    "sendEmail": "E-posta ile gönder",
+    "openGithub": "GitHub Issue aç",
+    "dismiss": "Kapat"
   }
 }

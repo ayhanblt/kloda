@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Check, Folder, FolderPlus, Images, Lock, ShieldCheck, Trash2 } from 'lucide-react-native';
+import { ArrowRight, Check, Folder, FolderOpen, FolderPlus, Images, Lock, ShieldCheck, Trash2 } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
 import type { BackupSetupModel } from '../../../features/backup-setup/model/use-backup-setup';
@@ -107,25 +107,22 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
                   </View>
                 </RichCard>
               ))}
-              <View className="flex-row flex-wrap gap-2">
+              <View className="gap-2.5">
                 {m.supportsPhotos && (
-                  <View className="min-w-[140px] flex-1">
-                    <PairingButton
-                      variant="secondary"
-                      icon={<Images size={18} color={colors['text-primary']} />}
-                      onPress={() => m.sourceAction(m.selectPhotoLibrary)}
-                      label={t('onboarding.choosePhotoLibrary')}
-                    />
-                  </View>
+                  <PairingButton
+                    variant="secondary"
+                    icon={<Images size={18} color={colors['text-primary']} />}
+                    onPress={() => m.sourceAction(m.selectPhotoLibrary)}
+                    label={t('onboarding.choosePhotoLibrary')}
+                  />
                 )}
                 {m.supportsAlbums && (
-                  <View className="min-w-[140px] flex-1">
-                    <PairingButton
-                      variant="secondary"
-                      onPress={() => m.sourceAction(m.loadPhotoAlbums)}
-                      label={t('onboarding.choosePhotoAlbum')}
-                    />
-                  </View>
+                  <PairingButton
+                    variant="secondary"
+                    icon={<FolderOpen size={18} color={colors['text-primary']} />}
+                    onPress={() => m.sourceAction(m.loadPhotoAlbums)}
+                    label={t('onboarding.choosePhotoAlbum')}
+                  />
                 )}
               </View>
             </View>

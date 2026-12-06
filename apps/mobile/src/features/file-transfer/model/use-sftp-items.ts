@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { sftp, sftpErrorCode } from '../../../shared/api/sftp';
 import { sftpBackups, type SftpItem, type SftpPage } from '../../../shared/api/sftp-backups';
+import { maybeShowInterstitial } from '../../../shared/ads/interstitial-manager';
 
 export function useSftpItems(issues: boolean) {
   const [page,setPage] = useState<SftpPage | null>(null), [error,setError] = useState<string | null>(null), [notice,setNotice] = useState<string | null>(null);
@@ -39,7 +40,10 @@ export function useSftpItems(issues: boolean) {
     request.current = ticket; choosing.current = !issues && item.kind === 'file'; busy.current = true; setWorking(true); setError(null); setNotice(null);
     try {
       const result = issues ? await sftpBackups.copy(item.id,ticket) : await sftpBackups.restore(item,ticket);
-      if (mounted.current && active.current && epoch.current === version) setNotice(result);
+      if (mounted.current && active.current && epoch.current === version) {
+        setNotice(result);
+        if (!issues) void maybeShowInterstitial('restore_complete');
+      }
     } catch (cause) { if (mounted.current && epoch.current === version) setError(sftpErrorCode(cause)); }
     finally { if (request.current === ticket) { request.current = null; choosing.current = false; busy.current = false; if (mounted.current) { setWorking(false); if (issues && active.current) void load(); } } }
   };

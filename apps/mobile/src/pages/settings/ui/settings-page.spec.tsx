@@ -16,6 +16,8 @@ jest.mock('../../../shared/api/file-transfer');
 jest.mock('../../../shared/api/network-policy', () => ({
   loadCellularBackup: jest.fn(async () => false),
   saveCellularBackup: jest.fn(async () => undefined),
+  loadRemotePcAccess: jest.fn(async () => true),
+  saveRemotePcAccess: jest.fn(async () => undefined),
 }));
 jest.mock('../../../shared/config/app-version', () => {
   const actual = jest.requireActual('../../../shared/config/app-version');
@@ -70,7 +72,7 @@ test('G456-02 photo access has no status pill and only navigates to sources once
 test('G456-03 notifications has no switch and only navigates to activity once', async () => {
   const { navigate } = await show();
   expect(screen.getByText('Backup notifications are requested within the existing transfer flow; open Activity.')).toBeTruthy();
-  expect(screen.getAllByRole('switch')).toHaveLength(1);
+  expect(screen.getAllByRole('switch')).toHaveLength(2);
   await fireEvent.press(screen.getByRole('button', { name: 'Notifications' }));
   expect(navigate).toHaveBeenCalledTimes(1);
   expect(navigate).toHaveBeenCalledWith('activity');
@@ -120,16 +122,16 @@ test.each(['tr', 'en', 'de'])('G456-07 renders all groups in %s with no missing 
   expect(screen.getByText('1.0.0')).toBeTruthy();
 });
 
-test('opens kloda.app legal links and displays offline open-source licenses modal', async () => {
+test('opens kloda legal links and displays offline open-source licenses modal', async () => {
   const openUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
   try {
     await show();
     await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.privacyPolicy') }));
-    expect(openUrl).toHaveBeenCalledWith('https://kloda.app/privacy');
+    expect(openUrl).toHaveBeenCalledWith('https://github.com/ayhanblt/kloda/blob/main/PRIVACY_POLICY.md');
     await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.support') }));
-    expect(openUrl).toHaveBeenCalledWith('https://kloda.app/support');
+    expect(openUrl).toHaveBeenCalledWith('https://github.com/ayhanblt/kloda/blob/main/SUPPORT_POLICY.md');
     await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.termsOfService') }));
-    expect(openUrl).toHaveBeenCalledWith('https://kloda.app/terms');
+    expect(openUrl).toHaveBeenCalledWith('https://github.com/ayhanblt/kloda/blob/main/TERMS_OF_USE.md');
     await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.licenses') }));
     expect(screen.getByRole('header', { name: t('ui.settings.licensesTitle') })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.close') }));

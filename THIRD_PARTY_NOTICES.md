@@ -19,6 +19,7 @@ Complete resolved Rust crate dependency licenses and full upstream texts are inc
 - **qrcode** (`qrcode`) — MIT License
 - **OkHttp** / **Kotlin Standard Library** / **AndroidX Browser** — Apache-2.0 License
 - **Google Play Services Auth** (`com.google.android.gms:play-services-auth`) — Android Software Development Kit License
+- **Google Mobile Ads SDK (`react-native-google-mobile-ads`)** — Apache-2.0 (wrapper) / Google Play Services Terms (official mobile store builds)
 
 ## Native Rust Crates (`pairing-native`, `storage-native`, `sftp-native`, `ftps-native`)
 

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { History, Lock, Pause, Play, RefreshCw } from 'lucide-react-native';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -11,6 +11,7 @@ import { gallery, type GalleryPage } from '../../../shared/api/gallery';
 import { formatBytes } from '../../../shared/lib/format-bytes';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
 import type { NavigateMobile } from '../../../shared/model/mobile-navigation';
+import { markFirstBackupOrPairingCompleted, maybeShowInterstitial, updateAdBackupActive } from '../../../shared/ads/interstitial-manager';
 import { homeStatus, otherTargetState, targetProgressText, type HomeState, type StatusProgress } from '../model/home-status';
 import { useHomeStatus } from '../model/use-home-status';
 import { HeroMosaic, HeroMosaicSkeleton, type HeroPhoto } from './hero-mosaic';
@@ -60,38 +61,43 @@ export function HomePage({ sourceCount, navigate }: { sourceCount: number; navig
     if (cachedHeroPhotos.length === 0) setHeroLoading(true);
     const loadHero = async () => {
       try {
-        const sources = await gallery.sources();
+        const first = (await gallery.sources())[0];
         if (!alive) return;
-        const first = sources[0];
         if (!first) { cachedHeroPhotos = []; cachedHeroPermission = null; setHeroPhotos([]); setHeroPermission(null); return; }
         const page = await gallery.page(first.id, 0);
         if (!alive) return;
-        cachedHeroPermission = page.permission;
-        setHeroPermission(page.permission);
+        cachedHeroPermission = page.permission; setHeroPermission(page.permission);
         if (page.permission === 'denied' || page.items.length === 0) { cachedHeroPhotos = []; setHeroPhotos([]); return; }
-        const top = page.items.slice(0, 4);
-        const previews = await Promise.all(top.map(async (item) => {
+        const previews = await Promise.all(page.items.slice(0, 4).map(async (item) => {
           const uri = await gallery.preview(first.id, item.id);
           return uri ? { id: item.id, uri } : null;
         }));
         const loaded = previews.filter((item): item is HeroPhoto => item !== null);
         if (alive) { cachedHeroPhotos = loaded; setHeroPhotos(loaded); }
-      } catch {
-        if (alive && cachedHeroPhotos.length === 0) setHeroPhotos([]);
-      } finally {
-        if (alive) setHeroLoading(false);
-      }
+      } catch { if (alive && cachedHeroPhotos.length === 0) setHeroPhotos([]); }
+      finally { if (alive) setHeroLoading(false); }
     };
     void loadHero();
     return () => { alive = false; };
   }, [sourceCount]);
+
+  const manualBackupRef = useRef(false);
+  const prevHomeStateRef = useRef<HomeState>(model.state);
+  useEffect(() => {
+    updateAdBackupActive(model.state === 'syncing');
+    if (prevHomeStateRef.current === 'syncing' && model.state === 'safe') {
+      void markFirstBackupOrPairingCompleted();
+      if (manualBackupRef.current) { manualBackupRef.current = false; void maybeShowInterstitial('manual_backup_complete'); }
+    } else if (model.state !== 'syncing' && model.state !== 'safe') manualBackupRef.current = false;
+    prevHomeStateRef.current = model.state;
+  }, [model.state]);
 
   // Resume only restarts automatic runs; a paused manual WebDAV or other-target run starts again.
   // Never both at once on PC/WebDAV: the automatic run would then fail with backup_busy.
   const manualPaused = transfer.queue?.automaticPaused !== true && webdav.status?.run?.state === 'paused' && !webdav.status.run.automatic;
   const hasBaseTarget = pcSelected === true || webdav.status?.enabled === true;
   const otherPaused = others.some(target => target.enabled && target.run?.state === 'paused');
-  const runAll = () => { if (hasBaseTarget) void transfer.run(); void model.otherControls?.run(); };
+  const runAll = () => { manualBackupRef.current = true; if (hasBaseTarget) void transfer.run(); void model.otherControls?.run(); };
   const pauseAll = () => { if (hasBaseTarget) void transfer.pause(); void model.otherControls?.pause(); };
   const resumeAll = () => { if (hasBaseTarget) void (manualPaused ? transfer.run() : transfer.resumeAutomatic()); if (otherPaused) void model.otherControls?.run(); };
   const pcFolderPending = pcSelected && model.pcScope?.state === 'not_approved' ? { name: model.pcName ?? undefined } : null;

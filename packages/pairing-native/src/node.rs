@@ -44,6 +44,11 @@ pub fn set_remote_signaling_url(url: Option<String>) {
     crate::remote_config::set_signaling_url(url);
 }
 
+#[napi]
+pub fn set_remote_enabled(enabled: bool) {
+    crate::remote_config::set_remote_enabled(enabled);
+}
+
 pub struct RequestTask {
     owner: Arc<PairingOwner>,
     action: Option<Action>,

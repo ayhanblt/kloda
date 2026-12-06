@@ -2,6 +2,7 @@ import { app, dialog, ipcMain, Menu, nativeImage, Tray, type BrowserWindow, type
 
 import type { DesktopAutostart } from './autostart.js';
 import type { DesktopSyncJournal } from './journal.js';
+import { setDesktopRemoteEnabled } from './pairing.js';
 import type { DesktopSyncRuntime } from './runtime.js';
 
 interface ReceiverState { available: boolean; activeTransfers: number; remoteAvailable?: boolean; remoteTransfers?: number; errorCode?: string }
@@ -85,6 +86,7 @@ export class DesktopBackground {
       canHide: this.canHide(),
       environmentLimited: !this.canHide(),
       shutdownError: this.shutdownError,
+      remotePcAccessEnabled: this.options.journal.getRemotePcAccess?.() ?? true,
       appVersion: app.getVersion(),
     };
   }
@@ -213,6 +215,13 @@ export class DesktopBackground {
       if (typeof enabled !== 'boolean') throw new Error('Invalid login-start choice');
       this.options.autostart.setEnabled(enabled);
       this.options.journal.saveAutostartChoice(enabled);
+      return this.snapshot();
+    });
+    ipcMain.handle('kloda:background:remote-pc-access', (event, enabled: unknown) => {
+      this.trusted(event, true);
+      if (typeof enabled !== 'boolean') throw new Error('Invalid remote-pc-access choice');
+      this.options.journal.saveRemotePcAccess?.(enabled);
+      setDesktopRemoteEnabled(enabled);
       return this.snapshot();
     });
     ipcMain.handle('kloda:background:quit', (event) => { this.trusted(event, true); app.quit(); });

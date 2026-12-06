@@ -141,6 +141,18 @@ pub extern "C" fn kloda_ios_set_cellular_allowed(allowed: u8) -> *mut c_char {
     })
 }
 
+/// Native remote PC access toggle only. Accepts 0 or 1.
+#[no_mangle]
+pub extern "C" fn kloda_ios_set_remote_enabled(enabled: u8) -> *mut c_char {
+    response(|| match enabled {
+        0 | 1 => {
+            crate::remote_config::set_remote_enabled(enabled == 1);
+            Ok(serde_json::json!({}))
+        }
+        _ => Err(PairingError::InvalidRequest),
+    })
+}
+
 /// # Safety
 /// Reply must be null or the exact, not-yet-freed pointer returned by this ABI.
 #[no_mangle]

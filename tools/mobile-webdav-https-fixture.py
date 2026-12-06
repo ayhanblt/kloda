@@ -34,7 +34,7 @@ if args.mode == "prepare":
             openssl("x509", "-req", "-in", name + ".csr", "-CA", "ca.crt", "-CAkey", "ca.key", "-CAcreateserial", "-days", "365", "-extfile", name + ".ext", "-out", name + ".crt")
     for key in root.glob("*.key"):
         key.chmod(0o600)
-    output = repo / "apps/mobile/modules/my-module/android/src/androidTest/res/raw/kloda_dav_fixture_ca.crt"
+    output = repo / "apps/mobile/modules/native/android/src/androidTest/res/raw/kloda_dav_fixture_ca.crt"
     output.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(root / "ca.crt", output)
     print("Prepared public test-APK CA; all private keys stay under /tmp/kloda-step15/https-fixture")

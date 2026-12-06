@@ -20,7 +20,7 @@ listing = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'device
 device, = [d for values in listing['devices'].values() for d in values if d['udid'] == args.simulator]
 assert args.simulator == '497AAA0F-967E-4781-9468-3F05CA2D3D5A' and device['name'] == 'Kloda-WebDAV15-Disposable'
 root = Path(tempfile.mkdtemp(prefix='kloda-smb-import16a-'))
-native = repo / 'apps/mobile/modules/my-module/ios'
+native = repo / 'apps/mobile/modules/native/ios'
 sources = sorted(p for p in native.glob('*.swift') if 'import ExpoModulesCore' not in p.read_text())
 sources += sorted((native / 'NativePairing').glob('*.swift'))
 fixture = repo / 'packages/storage-native/apple/tests/IosSmbPhotoImportApp.swift'

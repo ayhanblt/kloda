@@ -23,7 +23,7 @@ def run(name, command, **kwargs):
     with (root / (name + ".log")).open("w") as log:
         subprocess.run(list(map(str, command)), cwd=repo, check=True, stdout=log, stderr=subprocess.STDOUT, **kwargs)
     print("PASS " + name, flush=True)
-native = repo / "apps/mobile/modules/my-module/ios"
+native = repo / "apps/mobile/modules/native/ios"
 tests = repo / "packages/storage-native/apple/tests"
 stub = root / "UnrelatedJournalTables.swift"
 stub.write_text("import Foundation\nextension IosSyncJournal {\n" + "\n".join(

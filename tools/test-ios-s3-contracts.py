@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import sys
 repo = Path(__file__).resolve().parent.parent
-native = repo / "apps/mobile/modules/my-module/ios"
+native = repo / "apps/mobile/modules/native/ios"
 root = Path(tempfile.mkdtemp(prefix="kloda-s3-journal17-"))
 stub = root / "UnrelatedTables.swift"
 stub.write_text("import Foundation\nenum IosWebDavContext { static let lock = NSRecursiveLock() }\nextension IosSyncJournal {\n" + "\n".join(

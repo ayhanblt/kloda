@@ -1,10 +1,13 @@
 export const LEGAL_URLS = {
-  support: 'https://kloda.app/support',
-  privacy: 'https://kloda.app/privacy',
-  terms: 'https://kloda.app/terms',
+  support: 'https://github.com/ayhanblt/kloda/blob/main/SUPPORT_POLICY.md',
+  privacy: 'https://github.com/ayhanblt/kloda/blob/main/PRIVACY_POLICY.md',
+  terms: 'https://github.com/ayhanblt/kloda/blob/main/TERMS_OF_USE.md',
 } as const;
 
-export const OPEN_SOURCE_NOTICES = `Kloda Third-Party Open-Source Notices (1.0.0)
+export const OPEN_SOURCE_NOTICES = `Kloda — Copyright (C) 2026 Ayhan Bulut (https://github.com/ayhanblt/kloda)
+Licensed under GNU AGPLv3 with Section 7 Attribution & Origin Preservation Terms.
+
+Kloda Third-Party Open-Source Notices (1.0.0)
 
 Application & Runtime Frameworks
 - Electron — MIT License

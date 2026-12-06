@@ -60,6 +60,7 @@ export interface BackgroundStatus {
   canHide: boolean;
   environmentLimited: boolean;
   shutdownError: boolean;
+  remotePcAccessEnabled?: boolean;
   /** Main-process `app.getVersion()`; read-only metadata, not a release-maturity claim. Missing → unknown. */
   appVersion?: string;
 }
@@ -124,6 +125,7 @@ declare global {
         activity?(after?: string): Promise<IncomingActivityPage>;
         status(): Promise<BackgroundStatus>;
         setAutostart(enabled: boolean): Promise<BackgroundStatus>;
+        setRemotePcAccess?(enabled: boolean): Promise<BackgroundStatus>;
         quit(): Promise<void>;
       };
       devices?: {

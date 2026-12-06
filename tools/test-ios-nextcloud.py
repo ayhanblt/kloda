@@ -25,7 +25,7 @@ assert container["HostConfig"]["PortBindings"]["443/tcp"] == [{"HostIp": "127.0.
 root = Path("/tmp/kloda-step18/ios")
 app = root / "NextcloudChecks.app"
 app.mkdir(parents=True, exist_ok=True)
-native = repo / "apps/mobile/modules/my-module/ios"
+native = repo / "apps/mobile/modules/native/ios"
 sources = [native / name for name in ["IosWebDavProfile.swift", "IosWebDavVault.swift", "IosWebDavClient.swift", "IosNextcloudLogin.swift"]]
 sources.append(repo / "packages/pairing-native/apple/tests/IosNextcloudApp.swift")
 sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], text=True).strip()

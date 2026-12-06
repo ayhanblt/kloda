@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256B64Url, toBase64Url } from '../src/auth.js';
-import { handleRequest } from '../src/index.js';
+import { handleRequest, handleScheduled } from '../src/index.js';
 import { resetMemoryLimitsForTest } from '../src/limits.js';
 import type { D1Database, D1PreparedStatement, Env, SignalAction } from '../src/types.js';
 
@@ -130,7 +130,7 @@ describe('remote-signaling Worker', () => {
 
   it('completes P-256 challenge->offer->poll->answer->answer-poll and performs 0 D1 writes on idle poll', async () => {
     const { db, stats } = createTestD1();
-    const env: Env = { DB: db, CHALLENGE_HMAC_SECRET: 'test-secret' };
+    const env: Env = { DB: db, CHALLENGE_HMAC_SECRET: 'test-secret-at-least-16-chars' };
     const pc = await generatePeer();
     const phone = await generatePeer();
     const pairTag = await sha256B64Url(new TextEncoder().encode('pair-fixture-1'));
@@ -184,7 +184,7 @@ describe('remote-signaling Worker', () => {
 
   it('rejects bad signature and expired challenge tokens', async () => {
     const { db } = createTestD1();
-    const env: Env = { DB: db, CHALLENGE_HMAC_SECRET: 'test-secret' };
+    const env: Env = { DB: db, CHALLENGE_HMAC_SECRET: 'test-secret-at-least-16-chars' };
     const pc = await generatePeer();
     const pairTag = await sha256B64Url(new TextEncoder().encode('pair-fixture-2'));
     const now = 1_770_000_000;
@@ -245,7 +245,7 @@ describe('remote-signaling Worker', () => {
     });
     const env: Env = {
       DB: db,
-      CHALLENGE_HMAC_SECRET: 'test-secret',
+      CHALLENGE_HMAC_SECRET: 'test-secret-at-least-16-chars',
       TURN_KEY_ID: 'turn-key',
       TURN_KEY_API_TOKEN: 'turn-token',
       TURN_TICKET_TTL_SECONDS: '1200',
@@ -330,5 +330,57 @@ describe('remote-signaling Worker', () => {
       iceServers: [{ urls: ['stun:stun.cloudflare.com:3478'] }],
       ttlSeconds: 0,
     });
+  });
+
+  it('fails closed with 503 when CHALLENGE_HMAC_SECRET is missing or too short', async () => {
+    const { db } = createTestD1();
+    const pc = await generatePeer();
+    const pairTag = await sha256B64Url(new TextEncoder().encode('pair-fixture-misconfigured'));
+    const res = await handleRequest(
+      new Request('https://signal.example/v1/signal/challenge', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ pairTag, role: 'pc', spkiDerB64: pc.spkiDerB64 }),
+      }),
+      { DB: db },
+      1_770_000_000,
+    );
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'service_misconfigured' });
+  });
+
+  it('purges expired signals and rate_limits on scheduled cron while preserving active rows', async () => {
+    const { db } = createTestD1();
+    const now = 1_770_000_000;
+    await db
+      .prepare(
+        `INSERT INTO signals (pair_tag, session_id, role, spki_fp, spki_der, payload_b64, created_at, expires_at)
+         VALUES (?1, ?2, 'phone', 'fp1', 'der1', 'p1', ?3, ?4)`,
+      )
+      .bind('pair-expired', 'sess-1', now - 200, now - 10)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO signals (pair_tag, session_id, role, spki_fp, spki_der, payload_b64, created_at, expires_at)
+         VALUES (?1, ?2, 'phone', 'fp2', 'der2', 'p2', ?3, ?4)`,
+      )
+      .bind('pair-active', 'sess-2', now - 10, now + 60)
+      .run();
+    await db
+      .prepare('INSERT INTO rate_limits (bucket_key, count, reset_at) VALUES (?1, 3, ?2)')
+      .bind('rl-expired', now - 1)
+      .run();
+    await db
+      .prepare('INSERT INTO rate_limits (bucket_key, count, reset_at) VALUES (?1, 1, ?2)')
+      .bind('rl-active', now + 600)
+      .run();
+
+    const cleaned = await handleScheduled({ DB: db }, now);
+    expect(cleaned).toEqual({ deletedSignals: 1, deletedRateLimits: 1 });
+
+    const remainingSignals = await db.prepare('SELECT pair_tag FROM signals').all<{ pair_tag: string }>();
+    expect(remainingSignals.results.map((r) => r.pair_tag)).toEqual(['pair-active']);
+    const remainingLimits = await db.prepare('SELECT bucket_key FROM rate_limits').all<{ bucket_key: string }>();
+    expect(remainingLimits.results.map((r) => r.bucket_key)).toEqual(['rl-active']);
   });
 });

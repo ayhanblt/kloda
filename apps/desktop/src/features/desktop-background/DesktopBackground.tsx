@@ -96,6 +96,22 @@ export function DesktopBackground({
     }
   };
 
+  const changeRemotePcAccess = async (enabled: boolean) => {
+    if (settingPending.current || !bridge?.setRemotePcAccess) return;
+    settingPending.current = true;
+    settingsVersion.current += 1;
+    setBusy(true);
+    try {
+      setStatus(await bridge.setRemotePcAccess(enabled));
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      settingPending.current = false;
+      setBusy(false);
+    }
+  };
+
   const quit = async () => {
     try {
       await getDesktopBridge().background?.quit();
@@ -215,6 +231,30 @@ export function DesktopBackground({
               )}
               {status.autostartChoice === true && !status.autostart.enabled && <Notice tone="warn">{t('background.loginNotApplied')}</Notice>}
               {status.autostart.reason && <Notice tone="warn">{t(`background.loginReasons.${status.autostart.reason}`)}</Notice>}
+            </div>
+
+            <div className="space-y-2 border-t border-border-subtle pt-4">
+              <label className="relative flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-xl border border-border-subtle bg-surface-2/30 px-3.5 py-2.5">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-primary-text">{t('background.remotePcAccessLabel')}</span>
+                  <span className="mt-0.5 block text-xs text-secondary-text" role="status">
+                    {t(status.remotePcAccessEnabled !== false ? 'background.remotePcAccessEnabled' : 'background.remotePcAccessDisabled')}
+                  </span>
+                </span>
+                <span className="relative inline-flex shrink-0 items-center">
+                  <input
+                    aria-label={t('background.remotePcAccessLabel')}
+                    checked={status.remotePcAccessEnabled !== false}
+                    className="kloda-switch-input"
+                    disabled={busy || !bridge?.setRemotePcAccess}
+                    onChange={(event) => void changeRemotePcAccess(event.target.checked)}
+                    type="checkbox"
+                  />
+                  <span aria-hidden="true" className="kloda-switch-track">
+                    <span className="kloda-switch-thumb" />
+                  </span>
+                </span>
+              </label>
             </div>
 
             {status.environmentLimited && <Notice tone="warn">{t('background.environmentLimited')}</Notice>}

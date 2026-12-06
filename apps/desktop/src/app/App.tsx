@@ -18,6 +18,7 @@ import type { BackgroundStatus } from '../shared/api/desktop';
 import { PageHeader } from '../shared/ui/Kit';
 
 import { useAppearance } from '../shared/theme/use-appearance';
+import { ErrorBoundary, GlobalErrorMonitor } from './ErrorBoundary';
 import { AppearanceSettings } from '../features/desktop-background/AppearanceSettings';
 
 export function App() {
@@ -111,7 +112,7 @@ export function App() {
   const backupVisible = route === 'backup' || route === 'jobs';
 
   return (
-    <>
+    <ErrorBoundary>
       <DesktopShell bgFailed={bgState.failed} bgStatus={bgState.status} blocked={navigationBlocked} location={location} onNavigate={navigate}>
         <div className="desktop-content" ref={content}>
           {route === 'welcome' && startupReady && (
@@ -169,6 +170,7 @@ export function App() {
         theme={appearance.mode}
         toastOptions={{ closeButtonAriaLabel: t('pairing.dismissNotification') }}
       />
-    </>
+      <GlobalErrorMonitor />
+    </ErrorBoundary>
   );
 }

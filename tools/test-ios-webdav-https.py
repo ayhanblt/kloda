@@ -26,7 +26,7 @@ listing = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "device
 matched = [item for values in listing["devices"].values() for item in values if item["udid"] == args.simulator]
 if len(matched) != 1 or matched[0]["name"] != "Kloda-WebDAV15-Disposable":
     raise SystemExit("Only the explicitly owned Kloda-WebDAV15-Disposable simulator is allowed")
-native = repo / "apps/mobile/modules/my-module/ios"
+native = repo / "apps/mobile/modules/native/ios"
 sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], text=True).strip()
 # Compile actual native core and bridge; no substituted PC tables, identity receipts or OS leases.
 sources = sorted(path for path in native.glob("*.swift") if "import ExpoModulesCore" not in path.read_text())

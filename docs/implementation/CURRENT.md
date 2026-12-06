@@ -27,10 +27,10 @@ Historical Faz3 manifests, evidence, and OpenCode files are archived under `.loc
   - R8/ProGuard (`consumer-rules.pro`) için `KlodaPairingJni`, `KlodaPairingPlatform`, `SmbNative*`, `SftpNative*`, `FtpsNative*` (`connect(String,int)` dahil) ve `S3NativeEngine` `-keep` kuralları eklendi; `minifyEnabled` + `shrinkResources` Release profilinde aktif edildi.
   - Desktop (`kloda_pairing.node`), Android (4 ABI), ve iOS (`KlodaPairingNative.xcframework` + `KlodaSftpNative.xcframework`) Release ikilileri yeniden derlendi; `THIRD_PARTY_NOTICES.md`, `tools/build-desktop-release.mjs` ve B2 fixture-CA (`nm`/`llvm-nm`) doğrulama kapısı (`tools/verify-v1-release.mjs` → `V1_RELEASE_VERIFICATION_PASS`) doğrulandı.
   - **Tamamlanan Release Paketleri (02.12.2026 — Faz V1-7 dahil):**
-    - macOS Desktop `1.0.0` (`com.kloda.desktop`): `Developer ID Application: Ayhan Bulut (R8V4X34MFG)` ile imzalandı, Apple Notarization + `stapler` doğrulamasından geçti (`Kloda.app`, `Kloda-1.0.0-macos-arm64.dmg` `143M` ve `Kloda-1.0.0-macos-arm64.zip` `128M`, Gatekeeper `source=Notarized Developer ID`).
+    - macOS Desktop `1.0.0` (`com.kloda.desktop`): `Developer ID Application: Ayhan Bulut (<APPLE_TEAM_ID>)` ile imzalandı, Apple Notarization + `stapler` doğrulamasından geçti (`Kloda.app`, `Kloda-1.0.0-macos-arm64.dmg` `143M` ve `Kloda-1.0.0-macos-arm64.zip` `128M`, Gatekeeper `source=Notarized Developer ID`).
     - Android `1.0.0`: Ana ekran adı `Kloda` güncellenmiş, upload keystore ile imzalı `app-release.apk` (`182M`) ve `app-release.aab` (`141M`) üretildi.
-    - iOS `1.0.0`: Simulator (`Release`, `arm64`, iPhone 17 Pro) doğrulandı; gerçek cihaz (`KlodaPairingSession.swift`) düzeltildi; `1.0.0 (1)` Internal (`KlodaTest`) ve `1.0.0 (2)` External uyumlu (`Kloda`) olarak App Store Connect'e yüklendi.
-  - **Kalan Release Adımları:** UI bug düzeltmeleri sonrası mobil/masaüstü derleme yenilemesi, Apple **DSA (Digital Services Act)** incelemesi (`In Review` → `Verified`) onaylandığında `KlodaTestExt` (`https://testflight.apple.com/join/DWgskEtR`) Beta Review gönderimi, Windows 11 Desktop `1.0.0` paketleme (`Kloda.exe`) ve mağaza yüklemeleri.
+    - iOS `1.0.0`: Simulator (`Release`, `arm64`, iPhone 17 Pro) doğrulandı; gerçek cihaz (`KlodaPairingSession.swift`) ve UI güncellemeleri sonrası `1.0.0 (4)` App Store Connect'e yüklendi.
+  - **Kalan Release Adımları:** Aşağıdaki güvenlik/çökme/AdMob/Android UI ve yasal dokümantasyon adımları sonrası mobil/masaüstü derleme yenilemesi, Apple **DSA (Digital Services Act)** incelemesi (`In Review` → `Verified`) onaylandığında `KlodaTestExt` (`<TESTFLIGHT_JOIN_URL>`) Beta Review gönderimi, Windows 11 Desktop `1.0.0` paketleme (`Kloda.exe`) ve mağaza yüklemeleri.
 - [ ] **Faz V1-6 — 18-Item Physical Device Acceptance (Android, Mac, Windows 11 + iOS Simulator / TestFlight Internal Testing)**
   - **Doğrulanan Android (`SM-S921B`) ↔ macOS (`Kloda.app`) kabulü (01.12.2026):** 2.192+ fotoğraf / ~9 GB canlı aktarım, ekran kapalıyken `AfterFirstUnlock` + `AndroidFilesService` (`dataSync` FGS + `PARTIAL_WAKE_LOCK` + `WifiLock`), bekleyen `queued_source_file` baytları dahil gerçek toplam ilerleme çubuğu ve ön planda anında `resumeAutomatic` başlatması doğrulandı.
   - **Doğrulanan Aşama 1 protokol, bulut ve UI kabulleri (02.12.2026):**
@@ -42,14 +42,30 @@ Historical Faz3 manifests, evidence, and OpenCode files are archived under `.loc
 
 - [x] **Faz V1-7 — Remote PC Backup (WebRTC DataChannel + Cloudflare Free Worker + TURN + Cellular Toggle)**
   - **Transport & E2EE (`packages/pairing-native`):** `webrtc@0.21.2` (`crypto-ring`, zero OpenSSL/`aws-lc-rs`) DataChannel (`RemoteStream`) wrapping SPKI-pinned `rustls` TLS 1.3 mTLS (`kloda-file/1` only) + `axum`/`hyper` (`RemotePc` / `RemotePhone`), LAN-first (2.5s probe) → WebRTC fallback (`remote_p2p` / `remote_relay`) → auto-return to LAN (30s probe).
-  - **Signaling & Abuse Protection (`services/remote-signaling/`):** Live at `https://kloda-remote-signaling.ayhanbulut91.workers.dev` (D1 `845b8c99-85c3-4e18-a040-ebd989fe9d8d`, `0001_init.sql` applied; `CHALLENGE_HMAC_SECRET`, `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` uploaded; `poll` 0 D1 write, 20-min TURN tickets, pair rate-limits, 900 GiB/mo global TURN cap).
+  - **Signaling & Abuse Protection (`services/remote-signaling/`):** Live at `<KLODA_REMOTE_SIGNALING_URL>` (D1 `<CLOUDFLARE_D1_DATABASE_ID>`, `0001_init.sql` applied; `CHALLENGE_HMAC_SECRET`, `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` uploaded; `poll` 0 D1 write, 20-min TURN tickets, pair rate-limits, 900 GiB/mo global TURN cap).
   - **Unified Network & Cellular Policy + UI + Releases:** Single `allowCellularBackup` / `kloda.sync.allowCellularBackup` policy (`false` default with data-usage modal); fixed `activity-page.tsx` buttons & duplicate `lan_unavailable` alerts; Desktop remote indicators; rebuilt Desktop/Android/iOS native binaries, passed `verify-v1-release.mjs`, and built signed macOS `Kloda.app` + Android `app-release.apk`/`aab`.
 
-## Next Immediate Step (Yeni Oturum Handoff — 02.12.2026)
+## Next Immediate Step (Tamamlandı — 06.12.2026)
 
-1. **UI Bug Düzeltmeleri (Öncelikli):** Kullanıcının bildireceği mobil/masaüstü UI hatalarını düzelt, test + ESLint (`npm --prefix apps/mobile test && npm --prefix apps/mobile run lint`) doğrula ve Android (`app-release.apk`/`aab`), iOS (build `3`), macOS paketlerini güncelle.
-2. **TestFlight External & iOS Kabulü:** Apple Business altındaki **Digital Services Act (DSA)** incelemesi **`In Review`** durumundan onaylanınca **Kloda → TestFlight → External Testing (`KlodaTestExt`, Public Link: `https://testflight.apple.com/join/DWgskEtR`)** üzerinden `1.0.0` build'ini Beta Review'a gönder ve [v1-ios-testflight-checklist.md](./v1-ios-testflight-checklist.md) ile 4 gerçek iPhone donanım testini tamamla. *(Not: App Store Connect `Business → Paid Apps Agreement` hâlâ `View and Agree to Terms` ile onay bekliyor; IAP/ücretli özellik olmayacaksa isteğe bağlıdır.)*
-3. **Son V1 Yayın Adımları:** Windows 11 `Kloda.exe` (`1.0.0`) paketleme/kabulü, Android `app-release.aab` Google Play yüklemesi ve iOS App Store `1.0` final gönderimi.
+Aşağıdaki 7 yayın-öncesi geliştirme paketi uygulandı ve doğrulandı; yalnızca dış konsol/mağaza ve donanım adımları kaldı:
+
+1. **Güvenlik, Sinyalleşme & Güvenli Depo:**
+   - [x] `services/remote-signaling/`: `auth.ts` içinden `FALLBACK_DEV_SECRET` kaldırıldı (`CHALLENGE_HMAC_SECRET` < 16 karakter veya eksikse HTTP `503 service_misconfigured` fail-closed), `db.ts` + `index.ts` içine saatlik `scheduled()` cron temizliği (`cleanupExpiredRecords`) ve `wrangler.toml` içine `[triggers] crons = ["0 * * * *"]` + `[observability]` / `[observability.logs]` eklendi (`npm test` 5/5 geçti). *(Kalan: `wrangler deploy` ile canlı Worker güncellemesi.)*
+   - [x] **iOS Sil–Kur Keychain Temizliği:** `apps/mobile/ios/KlodaSecurePhotosSync/AppDelegate.swift` açılışında `kloda.install.sentinel.v1` sentinel ile ilk kurulumda eski Keychain kayıtları temizleniyor.
+   - [x] **Uzak PC Erişimi (Cloudflare / TURN) Ayarı:** Rust (`packages/pairing-native` `set_remote_enabled`), Android/iOS native köprüleri + `SettingsPage` ve Desktop (`electron/runtime/` + `DesktopBackground.tsx`) üzerine `TR`/`EN`/`DE` anahtarı eklendi.
+2. **Çökme / Hata Raporlama Akışı (Mobil & Desktop):**
+   - [x] PII içermeyen tanı temizleyicisi (`crash-report.ts`), `ErrorBoundary` + global hata dinleyicisi ve kullanıcı onaylı önizleme diyaloğu (`mailto:ayhanbulut91@gmail.com` + `https://github.com/ayhanblt/kloda/issues/new`) eklendi (`SettingsPage` → "Sorun Bildir" dahil).
+3. **Açık Kaynak Lisans, Yasal Belgeler, README & SBOM:**
+   - [x] `LICENSE` (`GNU AGPLv3` + Section 7 Atıf & Menşe Şartı), `NOTICE`, `TRADEMARK.md`, `PRIVACY_POLICY.md` (Cloudflare DPA + GDPR / KVKK Madde 9 + AdMob), `TERMS_OF_USE.md`, `CONTRIBUTING.md` (CLA + DCO), `SUPPORT_POLICY.md`, `README.md`, güncellenmiş `THIRD_PARTY_NOTICES.md` / `legal.ts` ve `tools/generate-sbom.mjs` → `SBOM.cdx.json` oluşturuldu.
+4. **AdMob Geçiş (Interstitial) Reklam Entegrasyonu:**
+   - [x] `react-native-google-mobile-ads` eklendi (yalnızca Geçiş reklamı, banner yok; Google UMP + iOS ATT rızası; ilk eşleştirme/yedekleme kapısı, 12 dk bekleme süresi, günlük 3 reklam sınırı, yasak ekran/arka plan/aktif yedekleme korumaları ve fail-safe). 3 onaylı tetikleme noktasına bağlandı (manuel yedekleme bitişi, yeni bulut hedefi kurulumu, geri yükleme bitişi). *(Kalan: Mağaza yüklemesi öncesi gerçek AdMob App/Unit ID'lerinin `app.json` + `EXPO_PUBLIC_ADMOB_*` ortam değişkenlerine girilmesi.)*
+5. **Android UI Hata Düzeltmeleri:**
+   - [x] `SourcePage` tam genişlikli fotoğraf/albüm butonları + albüm ikonu, `SchedulePage` klavyesiz iOS tarzı `WheelTimePicker`, `QrScanner` sol-ikon + tam genişlik hizalama + buton ikonu, `PairingModal` koyu scrim (`bg-black/75`) + `Modal` ve güvenli alan (`SafeAreaInsetsContext`) ile Android navbar üstünde tam görünürlük düzeltildi.
+6. **Açık Kaynak Öncesi Dizin Temizliği (`my-module` → `native`):**
+   - [x] `apps/mobile/modules/my-module` → `apps/mobile/modules/native` taşındı; 49 aktif dosya güncellendi. *(Not: `apps/mobile/ios` içinde `pod install`, sandbox proxy SSL hatası nedeniyle yerel ağda `cd apps/mobile/ios && pod install` olarak tamamlanmalıdır.)*
+7. **Son V1 Yayın & Kabul Adımları (Kalan Dış Adımlar):**
+   - Desktop/Android/iOS `pairing-native` ikilileri yeniden derlendi (`verify-v1-release.mjs` → `V1_RELEASE_VERIFICATION_PASS`), `lint` + Desktop Vitest (395/395) + `remote-signaling` (5/5) + Mobile Jest doğrulandı.
+   - Kalanlar: `pod install` (yerel ağ), `wrangler deploy`, gerçek AdMob kimlikleri ile Android/iOS/macOS/Windows 11 (`Kloda.exe`) final paketleri, Apple **DSA** onayı sonrası `KlodaTestExt` (`<TESTFLIGHT_JOIN_URL>`) Beta Review + [v1-ios-testflight-checklist.md](./v1-ios-testflight-checklist.md) donanım testi ve mağaza gönderimleri.
 
 ## Post-V1 Queued Roadmap (V1.1 / V2)
 

@@ -492,6 +492,14 @@
     "activity": {},
     "backups": {},
     "trash": {},
+    "crashReport": {
+      "title": "Send Error Report",
+      "description": "Something went wrong. You can review and send the sanitized diagnostic summary below to the developer.",
+      "privacyNote": "Personal files, credentials, IP addresses, and user paths are automatically redacted.",
+      "sendEmail": "Send via Email",
+      "openGithub": "Open GitHub Issue",
+      "dismiss": "Dismiss"
+    },
     "settings": {
       "title": "Settings",
       "backup": "Backup",
@@ -499,6 +507,8 @@
       "background": "Background operation",
       "cellular": "Cellular backup",
       "cellularDesc": "Back up over mobile data when off Wi-Fi.",
+      "remotePcAccess": "Remote PC Access (Cloudflare / TURN)",
+      "remotePcAccessDesc": "Use encrypted signaling outside your local network. Turn off for LAN-only mode.",
       "privacy": "Privacy",
       "photoAccess": "Photo access",
       "photoAccessDesc": "Manage photo source selection in Sources.",
@@ -515,6 +525,7 @@
       "privacyPolicy": "Privacy Policy",
       "termsOfService": "Terms of Service",
       "licenses": "Open-Source Licenses",
+      "reportProblem": "Report a Problem",
       "licensesTitle": "Open-Source Licenses",
       "close": "Close"
     },

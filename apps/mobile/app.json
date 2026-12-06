@@ -20,6 +20,14 @@
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
         }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511",
+          "userTrackingUsageDescription": "Kloda uses this identifier to show relevant ads in official free store releases."
+        }
       ]
     ],
     "ios": {
@@ -38,7 +46,8 @@
           "com.kloda.app.ftps.processing",
           "com.kloda.app.s3.processing"
         ],
-        "NSFaceIDUsageDescription": "Kloda asks for Face ID or your passcode before it shows your recovery code."
+        "NSFaceIDUsageDescription": "Kloda asks for Face ID or your passcode before it shows your recovery code.",
+        "NSUserTrackingUsageDescription": "Kloda uses this identifier to show relevant ads in official free store releases."
       }
     },
     "android": {

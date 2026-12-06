@@ -7,7 +7,7 @@ import { ElectronScheduleAdapter } from './runtime/scheduler.js';
 import { registerWebDavHandlers } from './runtime/webdav-ipc.js';
 import { storageTestReply } from './runtime/webdav-test-result.js';
 import { DesktopSyncRuntime } from './runtime/runtime.js';
-import { bindPairingWindow, closeNativePairing, receiverStatus, registerPairingHandlers, startNativeReceiver } from './runtime/pairing.js';
+import { bindPairingWindow, closeNativePairing, receiverStatus, registerPairingHandlers, setDesktopRemoteEnabled, startNativeReceiver } from './runtime/pairing.js';
 import { desktopDisplayName, initializeDesktopProfile } from './runtime/desktop-profile.js';
 import { DesktopBackground } from './runtime/background.js';
 import { backgroundLaunchArgument, DesktopAutostart } from './runtime/autostart.js';
@@ -142,6 +142,7 @@ void app.whenReady().then(async () => {
   registerPairingHandlers(() => mainWindow);
   createWindow();
   // Receiver startup uses the existing native custody/storage gates, never a software fallback.
+  setDesktopRemoteEnabled(journal.getRemotePcAccess());
   void startNativeReceiver().catch(() => undefined).finally(() => { void background.refresh(); });
 
   app.on('second-instance', showWindow);

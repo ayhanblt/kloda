@@ -106,7 +106,7 @@ function withFiles(config) {
     const ios = mod.modRequest.platformProjectRoot;
     const extension = path.join(ios, NAME), app = path.join(ios, APP_GROUP);
     for (const file of EXTENSION_SOURCES.filter((f) => f !== 'KlodaLiveActivityTheme.swift')) {
-      const source = file === 'KlodaBackupAttributes.swift' ? path.join(mobile, 'modules/my-module/ios', file) : path.join(mobile, 'targets/live-activity', file);
+      const source = file === 'KlodaBackupAttributes.swift' ? path.join(mobile, 'modules/native/ios', file) : path.join(mobile, 'targets/live-activity', file);
       write(path.join(extension, file), read(source));
       if (APP_SOURCES.includes(file)) write(path.join(app, file), read(source));
     }

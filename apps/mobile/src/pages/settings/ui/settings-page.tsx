@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bell, Clock3, ExternalLink, FileText, Folder, HardDrive, Image as ImageIcon, Info, KeyRound, Languages, LifeBuoy, RotateCcw, Scale, Shield, ShieldCheck, Signal } from 'lucide-react-native';
+import { Bell, Bug, Clock3, ExternalLink, FileText, Folder, Globe, HardDrive, Image as ImageIcon, Info, KeyRound, Languages, LifeBuoy, RotateCcw, Scale, Shield, ShieldCheck, Signal } from 'lucide-react-native';
 import { Alert, Linking, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
 import type { NavigateMobile } from '../../../shared/model/mobile-navigation';
 import { IconTile, ListRow, PillSegmented, RichCard, SectionLabel } from '../../../shared/ui/rich';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
-import { loadCellularBackup, saveCellularBackup } from '../../../shared/api/network-policy';
+import { loadCellularBackup, loadRemotePcAccess, saveCellularBackup, saveRemotePcAccess } from '../../../shared/api/network-policy';
 import { configuredAppVersion } from '../../../shared/config/app-version';
 import { LEGAL_URLS, OPEN_SOURCE_NOTICES } from '../../../shared/config/legal';
+import { buildCrashReport, type SanitizedCrashReport } from '../../../shared/lib/crash-report';
+import { CrashReportModal } from '../../../shared/ui/crash-report-modal';
 import { useTheme, type ThemePreference, useThemeColors } from '../../../shared/theme/theme-provider';
 import { MobileSurface } from '../../../widgets/mobile-surface/ui';
 
@@ -18,7 +20,9 @@ export function SettingsPage({ navigate }: { navigate: NavigateMobile }) {
   const theme = useTheme();
   const activeLanguage = i18n.resolvedLanguage?.split('-')[0] ?? 'tr';
   const [cellular, setCellular] = useState(false);
+  const [remotePcAccess, setRemotePcAccess] = useState(true);
   const [licensesOpen, setLicensesOpen] = useState(false);
+  const [manualReport, setManualReport] = useState<SanitizedCrashReport | null>(null);
   const openLegalUrl = (url: string) => { void Linking.openURL(url).catch(() => undefined); };
 
   useEffect(() => {
@@ -26,12 +30,21 @@ export function SettingsPage({ navigate }: { navigate: NavigateMobile }) {
     void loadCellularBackup().then((enabled) => {
       if (alive) setCellular(enabled);
     });
+    void loadRemotePcAccess().then((enabled) => {
+      if (alive) setRemotePcAccess(enabled);
+    });
     return () => { alive = false; };
   }, []);
 
   const persistCellular = (next: boolean) => {
     setCellular(next);
     void saveCellularBackup(next).catch(() => { setCellular(!next); });
+  };
+
+  const toggleRemotePcAccess = () => {
+    const next = !remotePcAccess;
+    setRemotePcAccess(next);
+    void saveRemotePcAccess(next).catch(() => { setRemotePcAccess(!next); });
   };
 
   const toggleCellular = () => {
@@ -74,6 +87,24 @@ export function SettingsPage({ navigate }: { navigate: NavigateMobile }) {
           </View>
           <View className={`h-6 w-10 justify-center rounded-full border ${cellular ? 'border-brand bg-brand' : 'border-border-strong bg-surface-2'}`}>
             <View className={`h-4 w-4 rounded-full ${cellular ? 'ml-5 bg-white' : 'ml-0.5 bg-border-strong'}`} />
+          </View>
+        </Pressable>
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityLabel={t('ui.settings.remotePcAccess')}
+          accessibilityHint={t('ui.settings.remotePcAccessDesc')}
+          accessibilityState={{ checked: remotePcAccess, disabled: false }}
+          aria-checked={remotePcAccess}
+          onPress={toggleRemotePcAccess}
+          className="min-h-14 flex-row items-center gap-3 border-t border-border-subtle px-2.5 py-2.5 active:opacity-80"
+        >
+          <IconTile><Globe size={19} color={colors['text-primary']} /></IconTile>
+          <View className="flex-1">
+            <Text className="font-inter-medium text-base text-primary-text">{t('ui.settings.remotePcAccess')}</Text>
+            <Text className="font-sans text-sm leading-5 text-secondary-text">{t('ui.settings.remotePcAccessDesc')}</Text>
+          </View>
+          <View className={`h-6 w-10 justify-center rounded-full border ${remotePcAccess ? 'border-brand bg-brand' : 'border-border-strong bg-surface-2'}`}>
+            <View className={`h-4 w-4 rounded-full ${remotePcAccess ? 'ml-5 bg-white' : 'ml-0.5 bg-border-strong'}`} />
           </View>
         </Pressable>
       </RichCard>
@@ -163,6 +194,12 @@ export function SettingsPage({ navigate }: { navigate: NavigateMobile }) {
         />
         <ListRow
           divider
+          icon={<Bug size={19} color={colors['text-primary']} />}
+          title={t('ui.settings.reportProblem')}
+          onPress={() => setManualReport(buildCrashReport({ error: 'Manual diagnostic report', context: 'settings-manual' }))}
+        />
+        <ListRow
+          divider
           icon={<Scale size={19} color={colors['text-primary']} />}
           title={t('ui.settings.licenses')}
           onPress={() => setLicensesOpen(true)}
@@ -177,6 +214,8 @@ export function SettingsPage({ navigate }: { navigate: NavigateMobile }) {
           <Text className="font-sans text-sm text-secondary-text">{configuredAppVersion() ?? t('ui.settings.versionUnknown')}</Text>
         </View>
       </RichCard>
+
+      <CrashReportModal report={manualReport} onDismiss={() => setManualReport(null)} />
 
       {licensesOpen && (
         <Modal animationType="slide" visible onRequestClose={() => setLicensesOpen(false)}>

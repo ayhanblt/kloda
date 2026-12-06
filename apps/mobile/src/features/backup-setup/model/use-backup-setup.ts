@@ -2,7 +2,7 @@ import { requireOptionalNativeModule } from 'expo';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppState } from 'react-native';
-import type { NativeDirectorySource, NativePhotoAlbum, NativePhotoSource, NativeSchedule, NativeSourceAccess, NativeStorageConfig } from '../../../../modules/my-module/src/KlodaSyncRuntimeModule';
+import type { NativeDirectorySource, NativePhotoAlbum, NativePhotoSource, NativeSchedule, NativeSourceAccess, NativeStorageConfig } from '../../../../modules/native/src/KlodaSyncRuntimeModule';
 import { loadWebDavSettings, testAndSaveWebDavSettings } from '../../../shared/api/webdav-settings';
 import type { MobileStorageForm } from '../../../shared/api/webdav';
 import { webDavDiagnostic, type WebDavDiagnostic } from '../../../shared/api/webdav-diagnostics';

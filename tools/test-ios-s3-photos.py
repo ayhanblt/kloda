@@ -25,7 +25,7 @@ assert not (wire / "TEARDOWN.json").exists()
 ready = json.loads((wire / "setup-success.json").read_text())
 assert ready["ca"] == hashlib.sha256((wire / "ca.der").read_bytes()).hexdigest()
 before_counts = json.loads((wire / "counts.json").read_text())
-native = repo / "apps/mobile/modules/my-module/ios"
+native = repo / "apps/mobile/modules/native/ios"
 sources = [native / (name + ".swift") for name in ["IosSyncJournal", "IosS3Journal", "IosS3Catalog", "IosS3Profile", "IosS3Vault", "IosS3Profiles", "IosS3Bridge", "IosS3Client", "IosS3Publisher", "IosS3Sources", "IosS3Files", "IosS3Download", "IosS3RestoreJournal", "IosS3FilesRestore", "IosFilesSource", "IosFilesSnapshot", "IosSourceScanner", "IosFilesRestoreJournal", "IosLocalRestorePublication", "IosRestoreDestination", "IosWebDavContext"]]
 sources += [repo / "packages/s3-native/apple/tests/IosS3PhotosApp.swift", repo / "packages/s3-native/apple/tests/IosS3FilesFixtureSupport.swift", repo / "packages/s3-native/apple/tests/IosS3PhotosFixtureSupport.swift"]
 sources += [native / name for name in ["IosS3Runs.swift", "IosS3Queue.swift", "IosS3Copy.swift", "IosS3PhotoManifest.swift", "IosS3Photos.swift", "IosS3PhotosState.swift", "IosS3PhotosJournal.swift", "IosS3PhotosImport.swift", "IosS3PhotosRestore.swift", "IosPhotoJson.swift", "IosPhotoManifest.swift", "IosPhotosSource.swift", "IosPhotosImportMedia.swift"]]
