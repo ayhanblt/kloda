@@ -37,6 +37,7 @@ Kloda is free and open-source software licensed under **GNU AGPLv3** with
   include **Google AdMob interstitial ads** (no banner ads, strict cooldown and
   daily caps) to fund ongoing development and signaling infrastructure.
 - Legal & Governance Documents:
+  - [Documentation (User & Setup Guide)](docs/DOCUMENTATION.md)
   - [Privacy Policy](PRIVACY_POLICY.md)
   - [Terms of Use](TERMS_OF_USE.md)
   - [Security Policy](SECURITY.md)

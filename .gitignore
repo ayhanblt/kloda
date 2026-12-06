@@ -101,3 +101,9 @@ apps/mobile/modules/native/ios/NativeStorage/
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Doppler-rendered local AdMob & mobile env configs
+apps/mobile/.env.local
+apps/mobile/android/admob.properties
+apps/mobile/ios/AdMob.local.xcconfig
+apps/desktop/build/win-license.txt

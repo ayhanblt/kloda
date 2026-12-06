@@ -67,6 +67,8 @@ function stageAppDirectory(appSource, resourcesRoot) {
     }
   }
   cpSync(noticesPath, join(resourcesRoot, 'THIRD_PARTY_NOTICES.md'));
+  if (existsSync(join(root, 'LICENSE'))) cpSync(join(root, 'LICENSE'), join(resourcesRoot, 'LICENSE'));
+  if (existsSync(join(root, 'NOTICE'))) cpSync(join(root, 'NOTICE'), join(resourcesRoot, 'NOTICE'));
 }
 
 if (process.platform === 'darwin') {
@@ -186,6 +188,9 @@ if (process.platform === 'darwin') {
     );
     execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app], { stdio: 'inherit' });
     console.log(`DESKTOP_MACOS_RELEASE_SIGNED ${app}`);
+    if (!process.argv.includes('--skip-dmg')) {
+      execFileSync(process.execPath, [join(root, 'tools/build-macos-dmg.mjs')], { stdio: 'inherit' });
+    }
   } else if (unsigned) {
     console.log(`DESKTOP_MACOS_RELEASE_STAGED_UNSIGNED ${app}`);
     console.log('To sign and notarize for distribution, set KLODA_MAC_SIGN_IDENTITY="Developer ID Application: ..." (and optional KLODA_MAC_TEAM_ID), rerun, then run ditto + xcrun notarytool submit.');
@@ -201,10 +206,29 @@ if (process.platform === 'darwin') {
   if (existsSync(join(output, 'electron.exe'))) {
     renameSync(join(output, 'electron.exe'), join(output, 'Kloda.exe'));
   }
+  const winIcon = join(desktop, 'build/icon.ico');
+  if (existsSync(winIcon)) {
+    cpSync(winIcon, join(output, 'icon.ico'));
+    try {
+      execFileSync('rcedit', [join(output, 'Kloda.exe'), '--set-icon', winIcon, '--set-product-version', '1.0.0', '--set-file-version', '1.0.0'], { stdio: 'inherit' });
+    } catch {
+      // Optional rcedit; shortcuts & installer still use icon.ico.
+    }
+  }
   const resources = join(output, 'resources');
   rmSync(join(resources, 'default_app.asar'), { force: true });
   stageAppDirectory(join(resources, 'app'), resources);
+  const terms = existsSync(join(root, 'TERMS_OF_USE.md')) ? readFileSync(join(root, 'TERMS_OF_USE.md'), 'utf8') : '';
+  const notice = existsSync(join(root, 'NOTICE')) ? readFileSync(join(root, 'NOTICE'), 'utf8') : '';
+  const license = existsSync(join(root, 'LICENSE')) ? readFileSync(join(root, 'LICENSE'), 'utf8') : '';
+  writeFileSync(join(desktop, 'build/win-license.txt'), [terms, notice, license].filter(Boolean).join('\n\n===============================================================================\n\n'));
   console.log(`DESKTOP_WIN32_RELEASE_STAGED ${output}`);
+  const issPath = join(desktop, 'build/kloda-installer.iss');
+  try {
+    execFileSync('iscc', [issPath], { stdio: 'inherit' });
+  } catch {
+    console.log(`Inno Setup (iscc) not found in PATH. Compile Windows installer with: iscc "${issPath}"`);
+  }
 } else {
   throw new Error(`Unsupported V1 desktop release platform: ${process.platform}`);
 }

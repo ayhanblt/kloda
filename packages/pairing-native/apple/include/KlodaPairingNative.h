@@ -42,6 +42,7 @@ int32_t kloda_ios_lan_current(const void *borrowed_lease);
 int32_t kloda_ios_lan_connect(const void *borrowed_lease, uint16_t port);
 char *kloda_ios_set_device_name(const uint8_t *name, size_t length);
 char *kloda_ios_set_cellular_allowed(uint8_t allowed);
+char *kloda_ios_set_remote_enabled(uint8_t enabled);
 void kloda_ios_reply_free(char *reply);
 #ifdef __cplusplus
 }
