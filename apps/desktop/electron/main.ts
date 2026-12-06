@@ -11,6 +11,7 @@ import { bindPairingWindow, closeNativePairing, receiverStatus, registerPairingH
 import { desktopDisplayName, initializeDesktopProfile } from './runtime/desktop-profile.js';
 import { DesktopBackground } from './runtime/background.js';
 import { backgroundLaunchArgument, DesktopAutostart } from './runtime/autostart.js';
+import { isAllowedExternalUrl } from './runtime/external-url.js';
 
 let primaryInstance = false;
 let profile: ReturnType<typeof initializeDesktopProfile>;
@@ -53,6 +54,12 @@ function createWindow(): BrowserWindow {
   if (shouldShow) window.maximize();
   bindPairingWindow(window);
   background.attach(window);
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (isAllowedExternalUrl(url)) {
+      void shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
   window.on('closed', () => { if (mainWindow === window) mainWindow = null; });
   const developmentServerUrl = process.env.VITE_DEV_SERVER_URL;
   if (developmentServerUrl) void window.loadURL(developmentServerUrl);
@@ -74,8 +81,6 @@ function assertTrustedSender(url: string): void {
   throw new Error('Untrusted renderer request.');
 }
 
-const allowedExternalUrls = new Set(['https://kloda.app/privacy', 'https://kloda.app/terms', 'https://kloda.app/support']);
-
 function registerHandlers(): void {
   const handle = <T>(channel: string, action: () => Promise<T>) => {
     ipcMain.handle(channel, (event) => {
@@ -94,7 +99,7 @@ function registerHandlers(): void {
   handle('kloda:clear-storage', () => runtime.clearStorage());
   ipcMain.handle('kloda:open-external', (event, url: unknown) => {
     assertTrustedSender(event.senderFrame?.url ?? '');
-    if (typeof url !== 'string' || !allowedExternalUrls.has(url)) throw new Error('Blocked external URL.');
+    if (!isAllowedExternalUrl(url)) throw new Error('Blocked external URL.');
     return shell.openExternal(url);
   });
   ipcMain.handle('kloda:save-schedule', (event, intervalHours: unknown, localTime: unknown) => {

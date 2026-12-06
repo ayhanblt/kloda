@@ -9,7 +9,7 @@ export function LegalSection() {
   const [licensesOpen, setLicensesOpen] = useState(false);
 
   const openExternal = (url: string) => {
-    void window.kloda?.openExternal?.(url);
+    void window.kloda?.openExternal?.(url)?.catch(() => undefined);
   };
 
   return (
