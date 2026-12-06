@@ -52,6 +52,7 @@ function createWindow(): BrowserWindow {
   });
   if (process.platform === 'win32') window.setMenuBarVisibility(false);
   if (shouldShow) window.maximize();
+  else if (process.platform === 'darwin') app.dock?.hide();
   bindPairingWindow(window);
   background.attach(window);
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -69,6 +70,7 @@ function createWindow(): BrowserWindow {
 }
 
 function showWindow(): BrowserWindow {
+  if (process.platform === 'darwin') void app.dock?.show();
   const window = mainWindow ?? createWindow();
   if (window.isMinimized()) window.restore();
   window.show();

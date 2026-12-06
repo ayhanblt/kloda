@@ -65,11 +65,18 @@ export class DesktopBackground {
   }
 
   attach(window: BrowserWindow): void {
+    window.on('show', () => {
+      if (this.platform === 'darwin') void app.dock?.show();
+    });
     window.on('close', (event) => {
       if (this.quitting) return;
       event.preventDefault();
-      if (this.canHide()) window.hide();
-      else this.options.showWindow();
+      if (this.canHide()) {
+        window.hide();
+        if (this.platform === 'darwin') app.dock?.hide();
+      } else {
+        this.options.showWindow();
+      }
     });
   }
 

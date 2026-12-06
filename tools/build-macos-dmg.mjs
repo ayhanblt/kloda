@@ -70,6 +70,13 @@ execFileSync('/usr/bin/hdiutil', [
   rwDmg,
 ], { stdio: 'inherit' });
 
+// Detach any stale mounted volume with the same name before attaching
+try {
+  execFileSync('/usr/bin/hdiutil', ['detach', `/Volumes/${volumeName}`, '-quiet'], { stdio: 'pipe' });
+} catch {
+  // Not mounted.
+}
+
 // Attach, apply Finder layout + custom volume icon, then detach
 const attachOut = execFileSync('/usr/bin/hdiutil', [
   'attach', '-readwrite', '-noverify', '-noautoopen', rwDmg,
@@ -92,7 +99,7 @@ try {
         set current view of container window to icon view
         set toolbar visible of container window to false
         set statusbar visible of container window to false
-        set the bounds of container window to {180, 120, 840, 620}
+        set the bounds of container window to {180, 120, 840, 656}
         set viewOptions to the icon view options of container window
         set arrangement of viewOptions to not arranged
         set icon size of viewOptions to 84
@@ -103,9 +110,9 @@ try {
         set position of item "Kloda.app" of container window to {185, 178}
         set position of item "Applications" of container window to {475, 178}
         try
-          set position of item "Documentation.webloc" of container window to {185, 348}
-          set position of item "LICENSE.txt" of container window to {330, 348}
-          set position of item "NOTICE.txt" of container window to {475, 348}
+          set position of item "Documentation.webloc" of container window to {185, 338}
+          set position of item "LICENSE.txt" of container window to {330, 338}
+          set position of item "NOTICE.txt" of container window to {475, 338}
         end try
         -- Move hidden system entries off-screen for users with Show Hidden Files enabled
         try

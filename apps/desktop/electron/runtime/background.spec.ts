@@ -24,6 +24,7 @@ const electron = vi.hoisted(() => {
     on: vi.fn((name: string, callback: (event: { preventDefault(): void }) => void) => { appEvents.set(name, callback); }),
     quit: vi.fn(() => { appEvents.get('before-quit')?.({ preventDefault: vi.fn() }); }),
     getVersion: vi.fn(() => '0.0.0'),
+    dock: { hide: vi.fn(), show: vi.fn() },
   };
   return { appEvents, handlers, trays, image, app,
     dialog: { showMessageBox: vi.fn() },
@@ -64,8 +65,9 @@ function fixture(platform: NodeJS.Platform = 'win32') {
   background.attach(window as never);
   const event = { sender: window.webContents, senderFrame: mainFrame };
   const close = () => { const preventDefault = vi.fn(); events.get('close')!({ preventDefault }); return preventDefault; };
+  const emitShow = () => { events.get('show')?.({ preventDefault: vi.fn() }); };
   return { background, window, showWindow, runtime, journal, autostart, receiverStatus,
-    closeReceiver, stopSchedule, event, close };
+    closeReceiver, stopSchedule, event, close, emitShow };
 }
 
 beforeEach(() => {
@@ -86,6 +88,13 @@ describe('DesktopBackground lifecycle', () => {
     expect(fixtureState.window.visible).toBe(false);
     expect(fixtureState.closeReceiver).not.toHaveBeenCalled();
     expect(fixtureState.stopSchedule).not.toHaveBeenCalled();
+    if (platform === 'darwin') {
+      expect(electron.app.dock.hide).toHaveBeenCalledTimes(1);
+      fixtureState.emitShow();
+      expect(electron.app.dock.show).toHaveBeenCalledTimes(1);
+    } else {
+      expect(electron.app.dock.hide).not.toHaveBeenCalled();
+    }
   });
 
   it('keeps Linux visible until actual tray activation or menu reopen proves a control path', async () => {
