@@ -50,7 +50,7 @@ func saveBMP24(_ image: CGImage, to path: String) {
   let w = image.width
   let h = image.height
   let ctx = makeContext(width: w, height: h)
-  ctx.setFillColor(red: 0.11, green: 0.102, blue: 0.094, alpha: 1.0)
+  ctx.setFillColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)
   ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
   ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
   guard let ptr = ctx.data else { exit(1) }
@@ -102,56 +102,67 @@ func drawCenteredText(_ text: String, in rect: CGRect, size: CGFloat, weight: NS
   NSAttributedString(string: text, attributes: attrs).draw(in: rect)
 }
 
-// 1. macOS DMG Background (660 x 420)
+func drawLeftText(_ text: String, in rect: CGRect, size: CGFloat, weight: NSFont.Weight, color: NSColor) {
+  let style = NSMutableParagraphStyle()
+  style.alignment = .left
+  let attrs: [NSAttributedString.Key: Any] = [
+    .font: NSFont.systemFont(ofSize: size, weight: weight),
+    .foregroundColor: color,
+    .paragraphStyle: style,
+  ]
+  NSAttributedString(string: text, attributes: attrs).draw(in: rect)
+}
+
+// 1. macOS DMG Background (660 x 440, pure white #FFFFFF for Finder black label contrast & seamless window resize)
 do {
-  let w = 660, h = 420
+  let w = 660, h = 440
   let ctx = makeContext(width: w, height: h)
-  ctx.setFillColor(red: 0.110, green: 0.102, blue: 0.094, alpha: 1.0) // #1C1A18
+  ctx.setFillColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0) // #FFFFFF
   ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
 
-  // Subtle top glow
-  let colors = [
-    CGColor(red: 0.227, green: 0.271, blue: 0.824, alpha: 0.22),
-    CGColor(red: 0.110, green: 0.102, blue: 0.094, alpha: 0.0),
-  ] as CFArray
-  if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
-    ctx.drawRadialGradient(grad, startCenter: CGPoint(x: 330, y: 370), startRadius: 10, endCenter: CGPoint(x: 330, y: 370), endRadius: 280, options: [])
-  }
-
-  // Drop-zone cards at icon positions (left x=180, right x=480, y=225 in CG bottom-up)
-  ctx.setFillColor(red: 0.165, green: 0.153, blue: 0.141, alpha: 0.72)
-  ctx.setStrokeColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.10)
+  // Drop-zone cards at icon positions (left x=185, right x=475, y_cg=244)
+  ctx.setFillColor(red: 0.965, green: 0.961, blue: 0.953, alpha: 1.0) // #F6F5F3
+  ctx.setStrokeColor(red: 0.886, green: 0.878, blue: 0.859, alpha: 1.0) // #E2E0DB
   ctx.setLineWidth(1.2)
-  for cx in [180.0, 480.0] {
-    let r = CGRect(x: cx - 70, y: 155, width: 140, height: 140)
+  for cx in [185.0, 475.0] {
+    let r = CGRect(x: cx - 63, y: 181, width: 126, height: 126)
     drawRoundedRect(ctx, rect: r, radius: 22)
     ctx.drawPath(using: .fillStroke)
   }
 
   // Center arrow from left card to right card
-  ctx.setStrokeColor(red: 0.56, green: 0.62, blue: 0.98, alpha: 0.85)
-  ctx.setLineWidth(3.0)
+  ctx.setStrokeColor(red: 0.227, green: 0.271, blue: 0.824, alpha: 0.90) // #3A45D2
+  ctx.setLineWidth(2.8)
   ctx.setLineCap(.round)
   ctx.setLineJoin(.round)
-  ctx.move(to: CGPoint(x: 280, y: 225))
-  ctx.addLine(to: CGPoint(x: 375, y: 225))
-  ctx.move(to: CGPoint(x: 363, y: 237))
-  ctx.addLine(to: CGPoint(x: 377, y: 225))
-  ctx.addLine(to: CGPoint(x: 363, y: 213))
+  ctx.move(to: CGPoint(x: 282, y: 244))
+  ctx.addLine(to: CGPoint(x: 376, y: 244))
+  ctx.move(to: CGPoint(x: 364, y: 255))
+  ctx.addLine(to: CGPoint(x: 378, y: 244))
+  ctx.addLine(to: CGPoint(x: 364, y: 233))
+  ctx.strokePath()
+
+  // Subtle horizontal divider above bottom utility row
+  ctx.setStrokeColor(red: 0.925, green: 0.918, blue: 0.902, alpha: 1.0) // #ECEAE6
+  ctx.setLineWidth(1.0)
+  ctx.move(to: CGPoint(x: 72, y: 134))
+  ctx.addLine(to: CGPoint(x: 588, y: 134))
   ctx.strokePath()
 
   // Small Kloda icon + title at top
   ctx.saveGState()
-  drawRoundedRect(ctx, rect: CGRect(x: 266, y: 356, width: 32, height: 32), radius: 8)
+  drawRoundedRect(ctx, rect: CGRect(x: 268, y: 374, width: 32, height: 32), radius: 8)
   ctx.clip()
-  ctx.draw(iconCG, in: CGRect(x: 266, y: 356, width: 32, height: 32))
+  ctx.draw(iconCG, in: CGRect(x: 268, y: 374, width: 32, height: 32))
   ctx.restoreGState()
 
   let nsCtx = NSGraphicsContext(cgContext: ctx, flipped: false)
   NSGraphicsContext.saveGraphicsState()
   NSGraphicsContext.current = nsCtx
-  drawCenteredText("Kloda", in: CGRect(x: 300, y: 357, width: 96, height: 30), size: 22, weight: .semibold, color: .white)
-  drawCenteredText("Drag Kloda to Applications to install", in: CGRect(x: 80, y: 322, width: 500, height: 22), size: 13, weight: .regular, color: NSColor(white: 0.78, alpha: 1.0))
+  let titleColor = NSColor(red: 0.110, green: 0.102, blue: 0.094, alpha: 1.0) // #1C1A18
+  let subtitleColor = NSColor(red: 0.369, green: 0.353, blue: 0.333, alpha: 1.0) // #5E5A55
+  drawLeftText("Kloda", in: CGRect(x: 310, y: 375, width: 120, height: 30), size: 22, weight: .semibold, color: titleColor)
+  drawCenteredText("Drag Kloda to Applications to install", in: CGRect(x: 80, y: 340, width: 500, height: 22), size: 13, weight: .regular, color: subtitleColor)
   NSGraphicsContext.restoreGraphicsState()
 
   savePNG(ctx.makeImage()!, to: dmgBgPath)
@@ -161,8 +172,10 @@ do {
 do {
   let w = 164, h = 314
   let ctx = makeContext(width: w, height: h)
-  ctx.setFillColor(red: 0.110, green: 0.102, blue: 0.094, alpha: 1.0)
+  ctx.setFillColor(red: 0.110, green: 0.102, blue: 0.094, alpha: 1.0) // #1C1A18
   ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+  ctx.setFillColor(red: 0.227, green: 0.271, blue: 0.824, alpha: 1.0) // #3A45D2 top accent bar
+  ctx.fill(CGRect(x: 0, y: h - 4, width: w, height: 4))
   ctx.saveGState()
   drawRoundedRect(ctx, rect: CGRect(x: 42, y: 184, width: 80, height: 80), radius: 18)
   ctx.clip()
@@ -179,16 +192,16 @@ do {
   saveBMP24(ctx.makeImage()!, to: winBannerPath)
 }
 
-// 3. Windows Inno Setup Small Header Icon (55 x 58)
+// 3. Windows Inno Setup Small Header Icon (55 x 58, pure white #FFFFFF background for modern header)
 do {
   let w = 55, h = 58
   let ctx = makeContext(width: w, height: h)
-  ctx.setFillColor(red: 0.110, green: 0.102, blue: 0.094, alpha: 1.0)
+  ctx.setFillColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0) // #FFFFFF
   ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
   ctx.saveGState()
-  drawRoundedRect(ctx, rect: CGRect(x: 5, y: 7, width: 45, height: 45), radius: 10)
+  drawRoundedRect(ctx, rect: CGRect(x: 4.5, y: 6, width: 46, height: 46), radius: 11)
   ctx.clip()
-  ctx.draw(iconCG, in: CGRect(x: 5, y: 7, width: 45, height: 45))
+  ctx.draw(iconCG, in: CGRect(x: 4.5, y: 6, width: 46, height: 46))
   ctx.restoreGState()
   saveBMP24(ctx.makeImage()!, to: winSmallPath)
 }

@@ -48,6 +48,18 @@ writeFileSync(
 if (existsSync(join(root, 'LICENSE'))) copyFileSync(join(root, 'LICENSE'), join(staging, 'LICENSE.txt'));
 if (existsSync(join(root, 'NOTICE'))) copyFileSync(join(root, 'NOTICE'), join(staging, 'NOTICE.txt'));
 
+// Hide dot-assets on macOS so Finder hides them by default
+for (const hiddenItem of ['.background', '.VolumeIcon.icns']) {
+  const hiddenPath = join(staging, hiddenItem);
+  if (existsSync(hiddenPath)) {
+    try {
+      execFileSync('/usr/bin/chflags', ['hidden', hiddenPath], { stdio: 'pipe' });
+    } catch {
+      // Optional hidden flag.
+    }
+  }
+}
+
 // Create writable DMG
 execFileSync('/usr/bin/hdiutil', [
   'create',
@@ -80,20 +92,36 @@ try {
         set current view of container window to icon view
         set toolbar visible of container window to false
         set statusbar visible of container window to false
-        set the bounds of container window to {180, 140, 840, 560}
+        set the bounds of container window to {180, 120, 840, 620}
         set viewOptions to the icon view options of container window
         set arrangement of viewOptions to not arranged
-        set icon size of viewOptions to 96
-        set text size of viewOptions to 13
+        set icon size of viewOptions to 84
+        set text size of viewOptions to 12
         try
           set background picture of viewOptions to file ".background:dmg-background.png"
         end try
-        set position of item "Kloda.app" of container window to {180, 195}
-        set position of item "Applications" of container window to {480, 195}
+        set position of item "Kloda.app" of container window to {185, 178}
+        set position of item "Applications" of container window to {475, 178}
         try
-          set position of item "Documentation.webloc" of container window to {180, 355}
-          set position of item "LICENSE.txt" of container window to {330, 355}
-          set position of item "NOTICE.txt" of container window to {480, 355}
+          set position of item "Documentation.webloc" of container window to {185, 348}
+          set position of item "LICENSE.txt" of container window to {330, 348}
+          set position of item "NOTICE.txt" of container window to {475, 348}
+        end try
+        -- Move hidden system entries off-screen for users with Show Hidden Files enabled
+        try
+          set position of item ".background" of container window to {1200, 1200}
+        end try
+        try
+          set position of item ".fseventsd" of container window to {1200, 1200}
+        end try
+        try
+          set position of item ".VolumeIcon.icns" of container window to {1200, 1200}
+        end try
+        try
+          set position of item ".DS_Store" of container window to {1200, 1200}
+        end try
+        try
+          set position of item ".Trashes" of container window to {1200, 1200}
         end try
         close
         open
