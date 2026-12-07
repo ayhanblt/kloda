@@ -143,21 +143,19 @@ if (process.platform === 'darwin') {
       '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/><key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/></dict></plist>\n',
     );
     const mainRights = join(output, 'production.entitlements');
-    if (team && profilePath) {
-      const template = readFileSync(join(desktop, 'build/macos-production.entitlements.plist'), 'utf8');
-      writeFileSync(
-        mainRights,
-        template
-          .replaceAll('@APP_IDENTIFIER@', `${team}.com.kloda.desktop`)
-          .replaceAll('@TEAM@', team),
-      );
-      cpSync(profilePath, join(app, 'Contents/embedded.provisionprofile'));
-    } else {
-      writeFileSync(
-        mainRights,
-        '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>com.apple.security.cs.allow-jit</key><true/><key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/></dict></plist>\n',
+    if (!team || !profilePath || !existsSync(profilePath)) {
+      throw new Error(
+        'Signed macOS release requires KLODA_MAC_TEAM_ID and an existing KLODA_MAC_PROFILE (.provisionprofile) for Secure Enclave / Data Protection Keychain entitlements.',
       );
     }
+    const template = readFileSync(join(desktop, 'build/macos-production.entitlements.plist'), 'utf8');
+    writeFileSync(
+      mainRights,
+      template
+        .replaceAll('@APP_IDENTIFIER@', `${team}.com.kloda.desktop`)
+        .replaceAll('@TEAM@', team),
+    );
+    cpSync(profilePath, join(app, 'Contents/embedded.provisionprofile'));
     function isMachO(path) {
       const fd = openSync(path, 'r');
       try {
