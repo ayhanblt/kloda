@@ -498,7 +498,9 @@
       "privacyNote": "Personal files, credentials, IP addresses, and user paths are automatically redacted.",
       "sendEmail": "Send via Email",
       "openGithub": "Open GitHub Issue",
-      "dismiss": "Dismiss"
+      "dismiss": "Dismiss",
+      "noteLabel": "Description (optional)",
+      "notePlaceholder": "What were you doing when this happened? Add a short note..."
     },
     "settings": {
       "title": "Settings",
@@ -524,6 +526,7 @@
       "support": "Support & Help",
       "privacyPolicy": "Privacy Policy",
       "termsOfService": "Terms of Service",
+      "documentation": "Documentation",
       "licenses": "Open-Source Licenses",
       "reportProblem": "Report a Problem",
       "licensesTitle": "Open-Source Licenses",

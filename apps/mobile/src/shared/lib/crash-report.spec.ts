@@ -31,5 +31,10 @@ describe('crash-report sanitizer', () => {
     const github = buildCrashGithubIssueUrl(report);
     expect(mailto.startsWith('mailto:ayhanbulut91@gmail.com?subject=')).toBe(true);
     expect(github.startsWith('https://github.com/ayhanblt/kloda/issues/new?title=')).toBe(true);
+
+    const mailtoWithNote = buildCrashMailtoUrl(report, 'Backup failed for /Users/alice/doc.pdf');
+    const githubWithNote = buildCrashGithubIssueUrl(report, 'Backup failed for /Users/alice/doc.pdf');
+    expect(decodeURIComponent(mailtoWithNote)).toContain('User note:\nBackup failed for <user-home>/doc.pdf');
+    expect(decodeURIComponent(githubWithNote)).toContain('User note:\nBackup failed for <user-home>/doc.pdf');
   });
 });

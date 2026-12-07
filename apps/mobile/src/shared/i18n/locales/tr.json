@@ -498,7 +498,9 @@
       "privacyNote": "Kişisel dosyalar, kimlik bilgileri, IP adresleri ve kullanıcı yolları otomatik olarak çıkarılmıştır.",
       "sendEmail": "E-posta ile gönder",
       "openGithub": "GitHub Issue aç",
-      "dismiss": "Kapat"
+      "dismiss": "Kapat",
+      "noteLabel": "Açıklama (isteğe bağlı)",
+      "notePlaceholder": "Ne yaparken bu sorun oluştu? Kısa bir not ekleyebilirsiniz..."
     },
     "settings": {
       "title": "Ayarlar",
@@ -524,6 +526,7 @@
       "support": "Destek ve Yardım",
       "privacyPolicy": "Gizlilik Politikası",
       "termsOfService": "Kullanım Koşulları",
+      "documentation": "Dokümantasyon",
       "licenses": "Açık Kaynak Lisansları",
       "reportProblem": "Sorun Bildir",
       "licensesTitle": "Açık Kaynak Lisansları",

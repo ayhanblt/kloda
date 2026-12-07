@@ -52,10 +52,20 @@ export function buildCrashReport({ error, context }: CrashReportInput): Sanitize
   return { title, body: lines.join('\n'), timestampUtc };
 }
 
-export function buildCrashMailtoUrl(report: SanitizedCrashReport): string {
-  return `mailto:${CRASH_REPORT_EMAIL}?subject=${encodeURIComponent(report.title)}&body=${encodeURIComponent(report.body)}`;
+function formatCrashBodyWithNote(body: string, userNote?: string): string {
+  const trimmed = userNote?.trim() ?? '';
+  if (!trimmed) return body;
+  const cleanNote = sanitizeDiagnosticText(trimmed, 1000);
+  if (!cleanNote) return body;
+  return `${body}\n\nUser note:\n${cleanNote}`;
 }
 
-export function buildCrashGithubIssueUrl(report: SanitizedCrashReport): string {
-  return `${CRASH_REPORT_GITHUB_ISSUES}?title=${encodeURIComponent(report.title)}&body=${encodeURIComponent(report.body)}`;
+export function buildCrashMailtoUrl(report: SanitizedCrashReport, userNote?: string): string {
+  const fullBody = formatCrashBodyWithNote(report.body, userNote);
+  return `mailto:${CRASH_REPORT_EMAIL}?subject=${encodeURIComponent(report.title)}&body=${encodeURIComponent(fullBody)}`;
+}
+
+export function buildCrashGithubIssueUrl(report: SanitizedCrashReport, userNote?: string): string {
+  const fullBody = formatCrashBodyWithNote(report.body, userNote);
+  return `${CRASH_REPORT_GITHUB_ISSUES}?title=${encodeURIComponent(report.title)}&body=${encodeURIComponent(fullBody)}`;
 }

@@ -1,7 +1,7 @@
-import { useContext } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { AlertTriangle, ExternalLink, Mail, X } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
-import { Linking, Modal, Pressable, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { buildCrashGithubIssueUrl, buildCrashMailtoUrl, type SanitizedCrashReport } from '../lib/crash-report';
 import { useThemeColors } from '../theme/theme-provider';
@@ -16,6 +16,12 @@ export function CrashReportModal({ report, onDismiss }: Props) {
   const colors = useThemeColors();
   const { t } = useTranslation();
   const insets = useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
+  const [userNote, setUserNote] = useState('');
+
+  useEffect(() => {
+    setUserNote('');
+  }, [report]);
+
   if (!report) return null;
 
   const openUrl = (url: string) => {
@@ -24,7 +30,8 @@ export function CrashReportModal({ report, onDismiss }: Props) {
 
   return (
     <Modal animationType="fade" statusBarTranslucent transparent visible onRequestClose={onDismiss}>
-      <View
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         className="flex-1 justify-center bg-black/75 px-5"
         style={{ paddingTop: Math.max(20, insets.top + 12), paddingBottom: Math.max(20, insets.bottom + 12) }}
       >
@@ -53,17 +60,34 @@ export function CrashReportModal({ report, onDismiss }: Props) {
             {t('ui.crashReport.privacyNote')}
           </Text>
 
-          <ScrollView className="my-3 max-h-52 rounded-xl border border-border-subtle bg-surface-1 p-3">
+          <ScrollView className="my-3 max-h-40 rounded-xl border border-border-subtle bg-surface-1 p-3">
             <Text selectable className="font-mono text-xs leading-4 text-primary-text">
               {report.body}
             </Text>
           </ScrollView>
 
+          <View className="mb-3 gap-1.5">
+            <Text className="text-xs font-inter-medium text-secondary-text">
+              {t('ui.crashReport.noteLabel')}
+            </Text>
+            <TextInput
+              accessibilityLabel={t('ui.crashReport.noteLabel')}
+              className="min-h-[72px] max-h-28 rounded-xl border border-border-subtle bg-surface-1 px-3 py-2 font-sans text-sm text-primary-text"
+              maxLength={1000}
+              multiline
+              onChangeText={setUserNote}
+              placeholder={t('ui.crashReport.notePlaceholder')}
+              placeholderTextColor={colors['text-tertiary']}
+              textAlignVertical="top"
+              value={userNote}
+            />
+          </View>
+
           <View className="gap-2.5">
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('ui.crashReport.sendEmail')}
-              onPress={() => openUrl(buildCrashMailtoUrl(report))}
+              onPress={() => openUrl(buildCrashMailtoUrl(report, userNote))}
               className="min-h-[48px] flex-row items-center justify-center gap-2 rounded-xl bg-button-brand px-4 py-3 active:opacity-85"
             >
               <Mail size={18} color={colors['on-brand']} />
@@ -72,7 +96,7 @@ export function CrashReportModal({ report, onDismiss }: Props) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('ui.crashReport.openGithub')}
-              onPress={() => openUrl(buildCrashGithubIssueUrl(report))}
+              onPress={() => openUrl(buildCrashGithubIssueUrl(report, userNote))}
               className="min-h-[48px] flex-row items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-2 px-4 py-3 active:opacity-80"
             >
               <ExternalLink size={18} color={colors['text-primary']} />
@@ -80,7 +104,7 @@ export function CrashReportModal({ report, onDismiss }: Props) {
             </Pressable>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

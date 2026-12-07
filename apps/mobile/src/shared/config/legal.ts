@@ -1,7 +1,8 @@
 export const LEGAL_URLS = {
-  support: 'https://github.com/ayhanblt/kloda/blob/main/SUPPORT_POLICY.md',
-  privacy: 'https://github.com/ayhanblt/kloda/blob/main/PRIVACY_POLICY.md',
-  terms: 'https://github.com/ayhanblt/kloda/blob/main/TERMS_OF_USE.md',
+  support: 'https://kloda.app/support',
+  privacy: 'https://kloda.app/privacy',
+  terms: 'https://kloda.app/terms',
+  docs: 'https://kloda.app/docs',
 } as const;
 
 export const OPEN_SOURCE_NOTICES = `Kloda — Copyright (C) 2026 Ayhan Bulut (https://github.com/ayhanblt/kloda)

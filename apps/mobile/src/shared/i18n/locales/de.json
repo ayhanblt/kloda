@@ -498,7 +498,9 @@
       "privacyNote": "Persönliche Dateien, Zugangsdaten, IP-Adressen und Benutzerpfade werden automatisch entfernt.",
       "sendEmail": "Per E-Mail senden",
       "openGithub": "GitHub-Issue öffnen",
-      "dismiss": "Schließen"
+      "dismiss": "Schließen",
+      "noteLabel": "Beschreibung (optional)",
+      "notePlaceholder": "Was haben Sie getan, als dies passiert ist? Fügen Sie eine kurze Notiz hinzu..."
     },
     "settings": {
       "title": "Einstellungen",
@@ -524,6 +526,7 @@
       "support": "Support & Hilfe",
       "privacyPolicy": "Datenschutzerklärung",
       "termsOfService": "Nutzungsbedingungen",
+      "documentation": "Dokumentation",
       "licenses": "Open-Source-Lizenzen",
       "reportProblem": "Problem melden",
       "licensesTitle": "Open-Source-Lizenzen",

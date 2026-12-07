@@ -127,11 +127,13 @@ test('opens kloda legal links and displays offline open-source licenses modal', 
   try {
     await show();
     await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.privacyPolicy') }));
-    expect(openUrl).toHaveBeenCalledWith('https://github.com/ayhanblt/kloda/blob/main/PRIVACY_POLICY.md');
+    expect(openUrl).toHaveBeenCalledWith('https://kloda.app/privacy');
     await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.support') }));
-    expect(openUrl).toHaveBeenCalledWith('https://github.com/ayhanblt/kloda/blob/main/SUPPORT_POLICY.md');
+    expect(openUrl).toHaveBeenCalledWith('https://kloda.app/support');
     await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.termsOfService') }));
-    expect(openUrl).toHaveBeenCalledWith('https://github.com/ayhanblt/kloda/blob/main/TERMS_OF_USE.md');
+    expect(openUrl).toHaveBeenCalledWith('https://kloda.app/terms');
+    await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.documentation') }));
+    expect(openUrl).toHaveBeenCalledWith('https://kloda.app/docs');
     await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.licenses') }));
     expect(screen.getByRole('header', { name: t('ui.settings.licensesTitle') })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: t('ui.settings.close') }));

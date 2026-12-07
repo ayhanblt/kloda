@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bell, Bug, Clock3, ExternalLink, FileText, Folder, Globe, HardDrive, Image as ImageIcon, Info, KeyRound, Languages, LifeBuoy, RotateCcw, Scale, Shield, ShieldCheck, Signal } from 'lucide-react-native';
+import { Bell, BookOpen, Bug, Clock3, ExternalLink, FileText, Folder, Globe, HardDrive, Image as ImageIcon, Info, KeyRound, Languages, LifeBuoy, RotateCcw, Scale, Shield, ShieldCheck, Signal } from 'lucide-react-native';
 import { Alert, Linking, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
 import type { NavigateMobile } from '../../../shared/model/mobile-navigation';
@@ -191,6 +191,13 @@ export function SettingsPage({ navigate }: { navigate: NavigateMobile }) {
           title={t('ui.settings.termsOfService')}
           trailing={<ExternalLink size={16} color={colors['text-tertiary']} />}
           onPress={() => openLegalUrl(LEGAL_URLS.terms)}
+        />
+        <ListRow
+          divider
+          icon={<BookOpen size={19} color={colors['text-primary']} />}
+          title={t('ui.settings.documentation')}
+          trailing={<ExternalLink size={16} color={colors['text-tertiary']} />}
+          onPress={() => openLegalUrl(LEGAL_URLS.docs)}
         />
         <ListRow
           divider
