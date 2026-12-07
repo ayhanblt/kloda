@@ -149,9 +149,13 @@ fn certificate_for(
         if certificate::validate(&der, role, before)? != *identity.spki() {
             return Err(PairingError::ContinuityLost);
         }
-        if reuse_certificate(now, before, after)?
-            && (desired.is_none() || certificate::peer_device_name(&der) == desired)
-        {
+        if should_reuse_certificate(
+            now,
+            before,
+            after,
+            certificate::peer_device_name(&der).as_deref(),
+            desired.as_deref(),
+        )? {
             return Ok(der);
         }
     }
@@ -168,6 +172,27 @@ fn certificate_for(
     )?;
     files::replace(&path, &der, owner)?;
     Ok(der)
+}
+
+fn should_reuse_certificate(
+    now: u64,
+    before: u64,
+    after: u64,
+    cert_name: Option<&str>,
+    desired: Option<&str>,
+) -> Result<bool> {
+    if !reuse_certificate(now, before, after)? {
+        return Ok(false);
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let _ = (cert_name, desired);
+        Ok(true)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(desired.is_none() || cert_name == desired)
+    }
 }
 
 fn reuse_certificate(now: u64, before: u64, after: u64) -> Result<bool> {
@@ -210,5 +235,27 @@ mod tests {
                 Err(PairingError::NativeUnsupported)
             );
         }
+    }
+
+    #[test]
+    fn windows_reuses_valid_certificate_regardless_of_device_name() {
+        let now = 100;
+        let valid_after = now + 30 * 86_400;
+        assert_eq!(
+            should_reuse_certificate(now, now, valid_after, None, Some("MMHA")),
+            Ok(true)
+        );
+        assert_eq!(
+            should_reuse_certificate(now, now, valid_after, Some("OLD"), Some("MMHA")),
+            Ok(true)
+        );
+        assert_eq!(
+            should_reuse_certificate(now, now, valid_after, Some("MMHA"), Some("MMHA")),
+            Ok(true)
+        );
+        assert_eq!(
+            should_reuse_certificate(now, now, valid_after - 1, None, Some("MMHA")),
+            Err(PairingError::NativeUnsupported)
+        );
     }
 }

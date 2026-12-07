@@ -280,6 +280,7 @@ fn identity(_: &Dir) -> Result<[u8; 24]> {
     Err(PairingError::NativeUnsupported)
 }
 
+#[cfg(not(windows))]
 pub(crate) fn sync_dir(directory: &Dir) -> Result<()> {
     directory
         .try_clone()
@@ -287,6 +288,14 @@ pub(crate) fn sync_dir(directory: &Dir) -> Result<()> {
         .into_std_file()
         .sync_all()
         .map_err(target_error)
+}
+
+#[cfg(windows)]
+pub(crate) fn sync_dir(directory: &Dir) -> Result<()> {
+    // Windows rejects FlushFileBuffers on directory handles with ERROR_ACCESS_DENIED (5)
+    // for standard users; NTFS durability is provided by file-handle sync_all().
+    let _ = identity(directory)?;
+    Ok(())
 }
 
 pub(crate) fn open_file(directory: &Dir, name: &str, create: bool, writable: bool) -> Result<File> {
@@ -458,5 +467,16 @@ mod tests {
             target_error(io::Error::from_raw_os_error(5)),
             PairingError::BackupPermissionDenied
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn sync_dir_succeeds_on_local_windows_directory() {
+        let dir = std::env::temp_dir().join(format!("kloda-sync-dir-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let opened = Dir::open_ambient_dir(&dir, ambient_authority()).unwrap();
+        assert_eq!(sync_dir(&opened), Ok(()));
+        drop(opened);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
