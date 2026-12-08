@@ -18,6 +18,16 @@ on:
         required: false
         default: false
         type: boolean
+      publish_release:
+        description: 'Upload Windows setup EXE and update SHA256SUMS.txt on GitHub Release'
+        required: false
+        default: false
+        type: boolean
+      release_tag:
+        description: 'Target GitHub Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+        type: string
   push:
     tags:
       - 'windows-v*'
@@ -101,3 +111,52 @@ jobs:
           name: windows-setup-signed
           path: signed/**
           if-no-files-found: error
+
+  publish-release:
+    name: Update GitHub Release & SHA256SUMS
+    needs: [build-windows, sign-with-signpath]
+    if: ${{ always() && needs.build-windows.result == 'success' && (needs.sign-with-signpath.result == 'success' || needs.sign-with-signpath.result == 'skipped') && (inputs.publish_release == true || startsWith(github.ref, 'refs/tags/windows-v')) }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download signed setup EXE
+        if: ${{ needs.sign-with-signpath.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-setup-signed
+          path: release-files
+      - name: Download unsigned setup EXE
+        if: ${{ needs.sign-with-signpath.result != 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-setup-unsigned
+          path: release-files
+      - name: Upload EXE and update SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag || 'v1.0.0' }}
+        run: |
+          set -euo pipefail
+          EXE=$(find release-files -maxdepth 3 -type f -name 'Kloda-*-windows-x64-setup.exe' | head -n 1)
+          if [ -z "$EXE" ]; then
+            echo "Missing Kloda-*-windows-x64-setup.exe in release-files" >&2
+            exit 1
+          fi
+          NAME=$(basename "$EXE")
+          HASH=$(sha256sum "$EXE" | awk '{print $1}')
+          echo "Uploaded: $NAME" >> "$GITHUB_STEP_SUMMARY"
+          echo "SHA-256: $HASH" >> "$GITHUB_STEP_SUMMARY"
+
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Kloda $TAG" --generate-notes
+          fi
+
+          gh release upload "$TAG" "$EXE" --clobber
+
+          rm -f SHA256SUMS.txt
+          gh release download "$TAG" -p "SHA256SUMS.txt" || touch SHA256SUMS.txt
+          grep -v -F "  $NAME" SHA256SUMS.txt > SHA256SUMS.next || true
+          echo "$HASH  $NAME" >> SHA256SUMS.next
+          mv SHA256SUMS.next SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --clobber
