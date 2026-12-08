@@ -18,9 +18,10 @@ assert(
 const rawVersion = (process.env.KLODA_MSIX_VERSION || `${pkg.version}.0`).trim();
 assert(/^\d+\.\d+\.\d+\.\d+$/.test(rawVersion), `MSIX version must have 4 numeric parts (got "${rawVersion}").`);
 
-const packageName = (process.env.KLODA_MSIX_PACKAGE_NAME || 'Kloda.SecurePhotosSync').trim();
-const publisher = (process.env.KLODA_MSIX_PUBLISHER || 'CN=PLACEHOLDER-SET-PARTNER-CENTER-PUBLISHER').trim();
+const packageName = (process.env.KLODA_MSIX_PACKAGE_NAME || 'AyhanBulut.Kloda').trim();
+const publisher = (process.env.KLODA_MSIX_PUBLISHER || 'CN=02B4322F-69B4-48AC-BA6A-9B763D614338').trim();
 const publisherDisplayName = (process.env.KLODA_MSIX_PUBLISHER_DISPLAY_NAME || 'Ayhan Bulut').trim();
+const displayName = (process.env.KLODA_MSIX_DISPLAY_NAME || 'Kloda').trim();
 
 const escapeXml = (value) =>
   value
@@ -39,6 +40,7 @@ const manifest = template
   .replaceAll('@PACKAGE_NAME@', escapeXml(packageName))
   .replaceAll('@PUBLISHER@', escapeXml(publisher))
   .replaceAll('@PUBLISHER_DISPLAY_NAME@', escapeXml(publisherDisplayName))
+  .replaceAll('@DISPLAY_NAME@', escapeXml(displayName))
   .replaceAll('@VERSION@', escapeXml(rawVersion));
 writeFileSync(join(stageDir, 'AppxManifest.xml'), manifest);
 

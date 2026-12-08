@@ -8,6 +8,11 @@ on:
         required: true
         default: '1.0.0.0'
         type: string
+      display_name:
+        description: 'Reserved Microsoft Store app display name'
+        required: true
+        default: 'Kloda'
+        type: string
       submit_signpath:
         description: 'Submit unsigned setup EXE to SignPath Foundation'
         required: false
@@ -39,9 +44,10 @@ jobs:
       - name: Pack Microsoft Store MSIX (unsigned for Store submission)
         env:
           KLODA_MSIX_VERSION: ${{ inputs.version_msix || '1.0.0.0' }}
-          KLODA_MSIX_PACKAGE_NAME: ${{ vars.MSIX_PACKAGE_NAME || 'Kloda.SecurePhotosSync' }}
-          KLODA_MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=PLACEHOLDER-SET-PARTNER-CENTER-PUBLISHER' }}
+          KLODA_MSIX_PACKAGE_NAME: ${{ vars.MSIX_PACKAGE_NAME || 'AyhanBulut.Kloda' }}
+          KLODA_MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=02B4322F-69B4-48AC-BA6A-9B763D614338' }}
           KLODA_MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME || 'Ayhan Bulut' }}
+          KLODA_MSIX_DISPLAY_NAME: ${{ inputs.display_name || vars.MSIX_DISPLAY_NAME || 'Kloda' }}
         run: node tools/build-windows-msix.mjs
       - uses: actions/upload-artifact@v4
         with:
