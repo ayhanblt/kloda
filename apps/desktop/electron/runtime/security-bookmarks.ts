@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 
 export interface BookmarkApp {
   getPath(name: 'userData'): string;
-  startAccessingSecurityScopedResource?: (bookmark: string) => () => void;
+  startAccessingSecurityScopedResource?: (bookmark: string) => unknown;
 }
 
 const activeStops = new Map<string, () => void>();
@@ -46,7 +46,7 @@ function activateBookmark(targetPath: string, bookmark: string, targetApp: Bookm
   try {
     const stop = targetApp.startAccessingSecurityScopedResource(bookmark);
     if (typeof stop === 'function') {
-      activeStops.set(targetPath, stop);
+      activeStops.set(targetPath, stop as () => void);
       return true;
     }
   } catch {
