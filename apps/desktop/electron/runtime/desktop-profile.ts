@@ -32,6 +32,23 @@ interface DesktopApplication {
   setAppUserModelId(id: string): void;
 }
 
+export function isMsixLocalCacheRedirect(
+  localAppData: string,
+  resolvedDirectory: string,
+  applicationId: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (platform !== 'win32') return false;
+  const norm = (value: string) => value.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase();
+  const base = norm(localAppData);
+  const target = norm(resolvedDirectory);
+  const prefix = `${base}\\packages\\`;
+  const suffix = `\\localcache\\local\\${applicationId.toLowerCase()}`;
+  if (!target.startsWith(prefix) || !target.endsWith(suffix)) return false;
+  const pfn = target.slice(prefix.length, target.length - suffix.length);
+  return /^[a-z0-9._-]+$/.test(pfn) && !pfn.includes('..');
+}
+
 export function initializeDesktopProfile(app: DesktopApplication): DesktopProfile {
   const pkg = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as {
     klodaDesktop?: unknown;
@@ -51,12 +68,21 @@ export function initializeDesktopProfile(app: DesktopApplication): DesktopProfil
   const appData = process.platform === 'win32' ? process.env.LOCALAPPDATA : app.getPath('appData');
   if (!appData || !isAbsolute(appData)) throw new Error('Local desktop application data is unavailable.');
   mkdirSync(appData, { recursive: true });
-  const directory = join(realpathSync(appData), profile.applicationId);
+  const resolvedAppData = realpathSync(appData);
+  const directory = join(resolvedAppData, profile.applicationId);
   mkdirSync(directory, { recursive: true });
-  if (realpathSync(directory) !== directory) throw new Error('Desktop profile directory must not be redirected.');
+  const actual = realpathSync(directory);
+  let targetDirectory = directory;
+  if (actual !== directory) {
+    if (process.platform === 'win32' && isMsixLocalCacheRedirect(resolvedAppData, actual, profile.applicationId)) {
+      targetDirectory = actual;
+    } else {
+      throw new Error('Desktop profile directory must not be redirected.');
+    }
+  }
   app.setName(desktopDisplayName);
-  app.setPath('userData', directory);
-  app.setPath('sessionData', directory);
+  app.setPath('userData', targetDirectory);
+  app.setPath('sessionData', targetDirectory);
   if (process.platform === 'win32') app.setAppUserModelId(profile.applicationId);
   return profile;
 }

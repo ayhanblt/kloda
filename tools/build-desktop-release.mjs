@@ -220,12 +220,29 @@ if (process.platform === 'darwin') {
   const notice = existsSync(join(root, 'NOTICE')) ? readFileSync(join(root, 'NOTICE'), 'utf8') : '';
   const license = existsSync(join(root, 'LICENSE')) ? readFileSync(join(root, 'LICENSE'), 'utf8') : '';
   writeFileSync(join(desktop, 'build/win-license.txt'), [terms, notice, license].filter(Boolean).join('\n\n===============================================================================\n\n'));
+  const winSignCommand = process.env.KLODA_WIN_SIGN_COMMAND?.trim();
+  const signWinFile = (target) => {
+    if (!winSignCommand || !existsSync(target)) return;
+    const cmd = winSignCommand.includes('{file}') ? winSignCommand.replaceAll('{file}', `"${target}"`) : `${winSignCommand} "${target}"`;
+    execFileSync(cmd, { shell: true, stdio: 'inherit' });
+  };
+  for (const bin of [
+    join(output, 'Kloda.exe'),
+    join(resources, 'app/dist/native/kloda_pairing.node'),
+    join(resources, 'app/dist/native/better_sqlite3.node'),
+  ]) {
+    signWinFile(bin);
+  }
   console.log(`DESKTOP_WIN32_RELEASE_STAGED ${output}`);
   const issPath = join(desktop, 'build/kloda-installer.iss');
-  try {
-    execFileSync('iscc', [issPath], { stdio: 'inherit' });
-  } catch {
-    console.log(`Inno Setup (iscc) not found in PATH. Compile Windows installer with: iscc "${issPath}"`);
+  if (!process.argv.includes('--skip-installer')) {
+    try {
+      execFileSync('iscc', [issPath], { stdio: 'inherit' });
+      const setupExe = join(desktop, 'dist/release/win32/Kloda-1.0.0-windows-x64-setup.exe');
+      signWinFile(setupExe);
+    } catch {
+      console.log(`Inno Setup (iscc) not found in PATH. Compile Windows installer with: iscc "${issPath}"`);
+    }
   }
 } else {
   throw new Error(`Unsupported V1 desktop release platform: ${process.platform}`);

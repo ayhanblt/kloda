@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { initializeDesktopProfile, selectDesktopProfile } from './desktop-profile.js';
+import { initializeDesktopProfile, isMsixLocalCacheRedirect, selectDesktopProfile } from './desktop-profile.js';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -70,6 +70,42 @@ describe('desktop profile isolation', () => {
     symlinkSync(production, join(root, 'com.kloda.desktop.dev'), 'junction');
     expect(() => initializeDesktopProfile(app)).toThrow();
     expect(realpathSync(join(root, 'com.kloda.desktop.dev'))).toBe(realpathSync(production));
+  });
+
+  it('recognizes only valid Windows MSIX LocalCache redirects', () => {
+    const base = 'C:\\Users\\Alice\\AppData\\Local';
+    expect(
+      isMsixLocalCacheRedirect(
+        base,
+        'C:\\Users\\Alice\\AppData\\Local\\Packages\\Kloda.SecurePhotosSync_8wekyb3d8bbwe\\LocalCache\\Local\\com.kloda.desktop',
+        'com.kloda.desktop',
+        'win32',
+      ),
+    ).toBe(true);
+    expect(
+      isMsixLocalCacheRedirect(
+        base,
+        'C:\\Users\\Alice\\AppData\\Local\\Packages\\Kloda.SecurePhotosSync_8wekyb3d8bbwe\\LocalCache\\Local\\com.kloda.desktop.dev',
+        'com.kloda.desktop',
+        'win32',
+      ),
+    ).toBe(false);
+    expect(
+      isMsixLocalCacheRedirect(
+        base,
+        'C:\\Users\\Alice\\AppData\\Local\\Packages\\a\\b\\LocalCache\\Local\\com.kloda.desktop',
+        'com.kloda.desktop',
+        'win32',
+      ),
+    ).toBe(false);
+    expect(
+      isMsixLocalCacheRedirect(
+        base,
+        'C:\\Users\\Alice\\AppData\\Local\\Packages\\Kloda.SecurePhotosSync_8wekyb3d8bbwe\\LocalCache\\Local\\com.kloda.desktop',
+        'com.kloda.desktop',
+        'darwin',
+      ),
+    ).toBe(false);
   });
 
 });

@@ -4,15 +4,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { confirmDeviceRemoval } from './device-removal.js';
 import { confirmBackupMutation } from './backup-management.js';
-import {
-  backupPermissionText,
-  normalizeConsentLanguage,
-  normalizeConsentTheme,
-} from './consent-dialog-copy.js';
+import { backupPermissionText, normalizeConsentLanguage, normalizeConsentTheme } from './consent-dialog-copy.js';
 import { restoreParentFocus, showKlodaConfirmDialog } from './consent-dialog.js';
 import { resolveDesktopDeviceName } from './device-name.js';
 import type { NativePairingOwner } from './native-pairing-owner.js';
 import { deviceScope, scopeSnapshot } from './pairing-scope.js';
+import { recordSecurityBookmarks } from './security-bookmarks.js';
 
 interface NativeAddon { openPairing(directory: string): Promise<NativePairingOwner>; setDeviceName?(name: string): void; setRemoteSignalingUrl?(url?: string | null): void; setRemoteEnabled?(enabled: boolean): void }
 const require = createRequire(import.meta.url);
@@ -190,9 +187,7 @@ async function approveBackup(
   binding.scopeConsent = true;
   try {
     const copy = backupPermissionText(lang);
-    const selected = await dialog.showOpenDialog(parent, {
-      properties: ['openDirectory'], title: copy.pickTitle, buttonLabel: copy.pickButton,
-    });
+    const selected = await dialog.showOpenDialog(parent, { properties: ['openDirectory'], title: copy.pickTitle, buttonLabel: copy.pickButton, securityScopedBookmarks: process.platform === 'darwin' });
     await restoreParentFocus(parent);
     check();
     if (selected.canceled || selected.filePaths.length !== 1) return JSON.parse(await native.status()) as unknown;
@@ -211,6 +206,7 @@ async function approveBackup(
     const latest = await read();
     check();
     if (latest.fingerprint !== observed.fingerprint || latest.revision !== observed.revision) throw new Error('candidate_stale');
+    recordSecurityBookmarks([folder], selected.bookmarks, app);
     return JSON.parse(await native.approveBackup(record, folder, observed.revision)) as unknown;
   } finally {
     binding.scopeConsent = false;

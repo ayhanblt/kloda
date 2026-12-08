@@ -12,6 +12,7 @@ import { desktopDisplayName, initializeDesktopProfile } from './runtime/desktop-
 import { DesktopBackground } from './runtime/background.js';
 import { backgroundLaunchArgument, DesktopAutostart } from './runtime/autostart.js';
 import { isAllowedExternalUrl } from './runtime/external-url.js';
+import { releaseSecurityBookmarks, restoreSecurityBookmarks } from './runtime/security-bookmarks.js';
 
 let primaryInstance = false;
 let profile: ReturnType<typeof initializeDesktopProfile>;
@@ -127,6 +128,7 @@ function isStorageForm(value: unknown): value is { endpoint: string; password: s
 // Do not suspend Electron's ESM entrypoint on ready: entry loading precedes ready.
 void app.whenReady().then(async () => {
   if (!primaryInstance) return;
+  restoreSecurityBookmarks(app);
   const sqliteBinding = fileURLToPath(new URL('../native/better_sqlite3.node', import.meta.url));
   const journal = new DesktopSyncJournal(join(app.getPath('userData'), 'sync.sqlite'), sqliteBinding);
   runtime = new DesktopSyncRuntime(journal, () => mainWindow);
@@ -154,6 +156,7 @@ void app.whenReady().then(async () => {
 
   app.on('second-instance', showWindow);
   app.on('activate', showWindow);
+  app.on('will-quit', () => { releaseSecurityBookmarks(); });
 
 }).catch(() => {
   console.error('Kloda startup failed.');

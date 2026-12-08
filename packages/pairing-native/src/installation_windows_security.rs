@@ -239,10 +239,19 @@ fn is_orphaned_local_account_sid(sid: PSID, machine_domain: Option<[u32; 3]>) ->
     ok == 0 && unsafe { GetLastError() } == ERROR_NONE_MAPPED
 }
 
+fn is_trusted_user_directory_owner(
+    owner: PSID,
+    principals: &super::principal::Principals,
+) -> bool {
+    same(owner, &principals.user)
+        || same(owner, &principals.administrators)
+        || same(owner, &principals.system)
+}
+
 fn user_directory_inner(handle: HANDLE) -> Result<()> {
     let principals = rule!(Principals, principals())?;
     let security = security(handle)?;
-    if !same(security.owner, &principals.user) {
+    if !is_trusted_user_directory_owner(security.owner, principals) {
         return rule!(UserDirectoryOwner, Err(PairingError::StorageFailure));
     }
     let mutation = DELETE
@@ -373,6 +382,48 @@ mod tests {
         assert!(is_orphaned_local_account_sid(
             orphaned.as_mut_ptr().cast(),
             Some(domain)
+        ));
+    }
+
+    #[test]
+    fn trusted_user_directory_owner_accepts_user_admins_system_and_rejects_others() {
+        let principals = principals().unwrap();
+        let domain = principals
+            .machine_domain
+            .expect("local machine domain SID must resolve on Windows");
+
+        let well_known = |kind: WELL_KNOWN_SID_TYPE| -> [u32; SECURITY_MAX_SID_SIZE as usize / 4] {
+            let mut buf = [0u32; SECURITY_MAX_SID_SIZE as usize / 4];
+            let mut size = SECURITY_MAX_SID_SIZE;
+            assert_ne!(
+                unsafe { CreateWellKnownSid(kind, null_mut(), buf.as_mut_ptr().cast(), &mut size) },
+                0
+            );
+            buf
+        };
+
+        let mut admins = well_known(WinBuiltinAdministratorsSid);
+        assert!(is_trusted_user_directory_owner(
+            admins.as_mut_ptr().cast(),
+            principals
+        ));
+
+        let mut system = well_known(WinLocalSystemSid);
+        assert!(is_trusted_user_directory_owner(
+            system.as_mut_ptr().cast(),
+            principals
+        ));
+
+        let mut world = well_known(WinWorldSid);
+        assert!(!is_trusted_user_directory_owner(
+            world.as_mut_ptr().cast(),
+            principals
+        ));
+
+        let mut other = build_nt_account_sid(domain, 999_999_999);
+        assert!(!is_trusted_user_directory_owner(
+            other.as_mut_ptr().cast(),
+            principals
         ));
     }
 }

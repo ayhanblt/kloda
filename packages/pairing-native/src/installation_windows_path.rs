@@ -22,22 +22,63 @@ use windows_sys::{
     },
 };
 
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetCurrentPackageFamilyName(
+        package_family_name_length: *mut u32,
+        package_family_name: *mut u16,
+    ) -> i32;
+}
+
+fn msix_package_family_name() -> Option<OsString> {
+    const ERROR_INSUFFICIENT_BUFFER: i32 = 122;
+    let mut len = 0u32;
+    if unsafe { GetCurrentPackageFamilyName(&mut len, null_mut()) } != ERROR_INSUFFICIENT_BUFFER
+        || len <= 1
+        || len > 256
+    {
+        return None;
+    }
+    let mut buffer = vec![0u16; len as usize];
+    if unsafe { GetCurrentPackageFamilyName(&mut len, buffer.as_mut_ptr()) } != 0 || len <= 1 {
+        return None;
+    }
+    let trimmed = buffer
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(buffer.len());
+    (trimmed > 0).then(|| OsString::from_wide(&buffer[..trimmed]))
+}
+
+fn resolve_local_root(known_local: PathBuf, pfn: Option<OsString>) -> PathBuf {
+    match pfn {
+        Some(family) => known_local
+            .join("Packages")
+            .join(family)
+            .join("LocalCache")
+            .join("Local"),
+        None => known_local,
+    }
+}
+
 struct Folders {
     local: PathBuf,
     development: PathBuf,
     production: PathBuf,
 }
 static FOLDERS: LazyLock<Result<Folders>> = LazyLock::new(|| {
-    let local = known_folder(&FOLDERID_LocalAppData)?;
-    local_syntax(&local)?;
+    let known_local = known_folder(&FOLDERID_LocalAppData)?;
+    local_syntax(&known_local)?;
     let roaming = known_folder(&FOLDERID_RoamingAppData)?
         .to_string_lossy()
         .to_lowercase();
-    let normalized = local.to_string_lossy().to_lowercase();
+    let normalized = known_local.to_string_lossy().to_lowercase();
     // LocalAppData redirection into the actual roaming KnownFolder is never adopted.
     if normalized == roaming || normalized.starts_with(&(roaming + "\\")) {
         return Err(PairingError::StorageFailure);
     }
+    let local = resolve_local_root(known_local, msix_package_family_name());
+    local_syntax(&local)?;
     Ok(Folders {
         development: local.join("com.kloda.desktop.dev").join("pairing"),
         production: local.join("com.kloda.desktop").join("pairing"),
@@ -282,6 +323,21 @@ mod tests {
         ] {
             assert_eq!(leaf(Path::new(name)), Err(PairingError::StorageFailure));
         }
+    }
+
+    #[test]
+    fn resolve_local_root_maps_msix_package_family_to_local_cache() {
+        let base = PathBuf::from(r"C:\Users\Alice\AppData\Local");
+        assert_eq!(resolve_local_root(base.clone(), None), base);
+        assert_eq!(
+            resolve_local_root(
+                base,
+                Some(OsString::from("Kloda.SecurePhotosSync_8wekyb3d8bbwe"))
+            ),
+            PathBuf::from(
+                r"C:\Users\Alice\AppData\Local\Packages\Kloda.SecurePhotosSync_8wekyb3d8bbwe\LocalCache\Local"
+            )
+        );
     }
 }
 

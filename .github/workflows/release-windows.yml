@@ -1,0 +1,83 @@
+name: Windows Release (Setup EXE + Store MSIX)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_msix:
+        description: '4-part MSIX version (e.g. 1.0.0.0)'
+        required: true
+        default: '1.0.0.0'
+        type: string
+      submit_signpath:
+        description: 'Submit unsigned setup EXE to SignPath Foundation'
+        required: false
+        default: false
+        type: boolean
+  push:
+    tags:
+      - 'windows-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build Windows Setup EXE & Store MSIX
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: rustup toolchain install 1.99.0 --profile minimal --target x86_64-pc-windows-msvc
+      - run: npm ci
+      - name: Build desktop bundle
+        run: npm run build --workspace @kloda/desktop
+      - name: Stage Windows release & Inno Setup installer
+        run: node tools/build-desktop-release.mjs
+      - name: Pack Microsoft Store MSIX (unsigned for Store submission)
+        env:
+          KLODA_MSIX_VERSION: ${{ inputs.version_msix || '1.0.0.0' }}
+          KLODA_MSIX_PACKAGE_NAME: ${{ vars.MSIX_PACKAGE_NAME || 'Kloda.SecurePhotosSync' }}
+          KLODA_MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=PLACEHOLDER-SET-PARTNER-CENTER-PUBLISHER' }}
+          KLODA_MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME || 'Ayhan Bulut' }}
+        run: node tools/build-windows-msix.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-setup-unsigned
+          path: apps/desktop/dist/release/win32/Kloda-*-windows-x64-setup.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-store-msix
+          path: apps/desktop/dist/release/win32/Kloda-*-windows-x64-store.msix
+          if-no-files-found: error
+
+  sign-with-signpath:
+    name: Sign Setup EXE via SignPath Foundation
+    needs: build-windows
+    if: ${{ (inputs.submit_signpath == true || startsWith(github.ref, 'refs/tags/windows-v')) && vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-setup-unsigned
+          path: unsigned
+      - name: Submit signing request to SignPath
+        id: signpath
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'kloda' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'default' }}
+          input-artifact-path: unsigned
+          output-artifact-directory: signed
+          wait-for-completion: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-setup-signed
+          path: signed/**
+          if-no-files-found: error

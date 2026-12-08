@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
-import { dialog, type BrowserWindow } from 'electron';
+import { app, dialog, type BrowserWindow } from 'electron';
+import { recordSecurityBookmarks } from './security-bookmarks.js';
 
 import { DesktopSyncJournal } from './journal.js';
 import { getNextScheduleOccurrence, nextAccessRetry } from '@kloda/sync-core';
@@ -63,10 +64,14 @@ export class DesktopSyncRuntime implements DesktopBridge {
     const options = {
       properties: ['openDirectory', 'multiSelections'] as ('openDirectory' | 'multiSelections')[],
       title: 'Select folders to back up',
+      securityScopedBookmarks: process.platform === 'darwin',
     };
     const parent = this.parentWindow();
     const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options);
     if (result.canceled || result.filePaths.length === 0) return this.journal.getDraft().sources;
+    if (result.bookmarks && result.bookmarks.length > 0) {
+      recordSecurityBookmarks(result.filePaths, result.bookmarks, app);
+    }
     const existing = this.journal.getSourcePaths().map(({ path, displayName }) => ({ path, displayName }));
     const picked = result.filePaths.map((path) => ({ displayName: basename(path), path }));
     this.journal.replaceSources([...existing, ...picked]);
