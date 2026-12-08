@@ -67,10 +67,31 @@ Aşağıdaki 7 yayın-öncesi geliştirme paketi uygulandı ve doğrulandı; yal
    - Desktop/Android/iOS `pairing-native` ikilileri yeniden derlendi (`verify-v1-release.mjs` → `V1_RELEASE_VERIFICATION_PASS`), `lint` + Desktop Vitest (395/395) + `remote-signaling` (5/5) + Mobile Jest doğrulandı.
    - Kalanlar: `pod install` (yerel ağ), `wrangler deploy`, gerçek AdMob kimlikleri ile Android/iOS/macOS/Windows 11 (`Kloda.exe`) final paketleri, Apple **DSA** onayı sonrası `KlodaTestExt` (`<TESTFLIGHT_JOIN_URL>`) Beta Review + [v1-ios-testflight-checklist.md](./v1-ios-testflight-checklist.md) donanım testi ve mağaza gönderimleri.
 
+## Desktop Mağaza & Dağıtım Güncellemesi (08–09.12.2026)
+
+- **Windows QR / ACL & Kurulum Düzeltmeleri:**
+  - `packages/pairing-native/src/installation_windows_security.rs`: `user_directory_inner` üst kullanıcı dizinlerinde (`%LOCALAPPDATA%` ve `com.kloda.desktop`) mevcut kullanıcıyla birlikte güvenilir OS TCB sahipleri `BUILTIN\Administrators` ve `NT AUTHORITY\SYSTEM`'ı kabul edecek şekilde düzeltildi (`is_trusted_user_directory_owner` + birim testi).
+  - `apps/desktop/build/kloda-installer.iss`: `runasoriginaluser`, `CloseApplications=force` ve `PrepareToInstall` / `InitializeUninstall` içinde çalışan `Kloda.exe` tray sürecini otomatik kapatan `[Code]` bloğu eklendi.
+- **Windows Microsoft Store (`MSIX`) & SignPath Foundation CI/CD:**
+  - `packages/pairing-native/src/installation_windows_path.rs` (`GetCurrentPackageFamilyName`) ve `apps/desktop/electron/runtime/desktop-profile.ts` (`isMsixLocalCacheRedirect`) ile MSIX `Packages\<PFN>\LocalCache\Local` uyumluluğu eklendi.
+  - `apps/desktop/build/msix/` (`AppxManifest.xml` + Store PNG asset'leri), `tools/build-windows-msix.mjs` (Doppler + GitHub Variables üzerinden kimlik yükleme) ve `.github/workflows/release-windows.yml` (Windows `.exe` + Store `.msix` derleme, SignPath imzalama kancası, `publish-release` ile otomatik GitHub Release + `SHA256SUMS.txt` güncelleme) eklendi ve canlı doğrulandı (`v1.0.0` + `kloda.app` dinamik `releases/latest` SHA-256 eşleşmesi doğrulandı).
+  - **SignPath Foundation:** Açık kaynak ücretsiz kod imzalama başvurusu (`signpath.org/apply`) gönderildi (onay bekleniyor; onaylanınca `SIGNPATH_*` GitHub Secrets/Variables girilip `submit_signpath: true` ile imzalı `.exe` üretilecek).
+  - **Microsoft Partner Center:** Product Identity alındı, `.msix` üretildi; mağaza listeleme dilleri (`EN`/`TR`/`DE`) tamamlanıp gönderim yapılacak.
+- **macOS App Store (`MAS`):**
+  - `apps/desktop/electron/runtime/security-bookmarks.ts` (+ `pairing.ts`, `runtime.ts`, `main.ts`) ile App Sandbox kalıcı Security-Scoped Bookmarks desteği eklendi (`401/401` desktop test geçti).
+  - `apps/desktop/build/macos-mas*.entitlements.plist` ve `tools/build-macos-mas.mjs` eklendi; `Apple Distribution` + `3rd Party Mac Developer Installer` + `Kloda_Desktop_Mac_App_Store.provisionprofile` ile imzalı `Kloda-1.0.0-mas-arm64.pkg` (`127 MB`) üretilip doğrulandı ve Transporter üzerinden App Store Connect'e (`Kloda: Masaüstü Yedekleme`) yüklendi.
+- **Yasal Belgeler & `kloda.app` Senkronu:**
+  - `PRIVACY_POLICY.md`, `TERMS_OF_USE.md`, `SUPPORT_POLICY.md`, `docs/DOCUMENTATION.md` ve `docs/release/STORE_DISTRIBUTION.md` Mac App Store / Microsoft Store reklamsız masaüstü açıklamalarıyla güncellendi; `kloda.app` web sitesi de buna ve dinamik `releases/latest` API'sine geçirildi.
+- **Kalan Dış Adımlar (Desktop Mağazaları):**
+  - Microsoft Partner Center `EN`/`TR`/`DE` listeleme tamamlanıp `.msix` incelemeye gönderilecek.
+  - App Store Connect (`Kloda: Masaüstü Yedekleme`) mağaza bilgileri tamamlanıp yüklenen `.pkg` build'i seçilerek incelemeye gönderilecek.
+  - SignPath Foundation onayı gelince `SIGNPATH_*` secret/variable'ları eklenip `release-windows.yml` (`submit_signpath: true`, `publish_release: true`) çalıştırılacak.
+
 ## Post-V1 Queued Roadmap (V1.1 / V2)
 
 - **V1.1 — Fast Resume (skip unchanged re-hashing):** Skip re-reading/SHA-256 hashing (`currentDigest`) for already-completed photos whose `queued_source_file.revision` (`date_modified` + `size_bytes`) has not changed, so resuming multi-GB libraries jumps to new items in seconds instead of re-hashing existing GBs.
 - **V1.1 — Offline PC Fast-Fail & Connecting/Retry UI State:** Skip the 20s TURN fallback stage in `packages/pairing-native/src/remote_phone.rs` when STUN signaling receives zero answer from an offline PC (preventing ~40s per failed attempt), and separate `connecting` / `retry_wait` (60s backoff while worker stays alive) from active `syncing` ("Yedekleniyor") in `home-status.ts` / `home-page.tsx` so an unreachable PC never looks like an active transfer.
+- **V1.1 — Mobile Onboarding & Desktop Download Guidance:** Replace the first-launch `intro` visual/illustration with a cleaner design, and add Kloda Desktop (`macOS` / `Windows`, `kloda.app`) download + one-tap Share/Copy link guidance in `pairing`/`computer`/`PairingModal`, `connections` (empty PC state), `intro`/`setup` (3-step PC flow), and `settings` (`TR`/`EN`/`DE`).
 - **V1.1 Providers & Packaging:** Google Drive (with OAuth brand verification), Amazon S3 / S3-Compatible, and Linux Desktop.
 1. **Faz V2-1:** Common Native Backup Engine (`kloda-native-sync`) — collapse ~300 duplicated Kotlin/Swift protocol files into one shared Scheduler/Job/Journal/Restore engine + thin `TransportAdapter`s.
 2. **Faz V2-2:** Unified Rust Cargo Workspace & single mobile native library (`libkloda_core`) + `tools/` script consolidation.
