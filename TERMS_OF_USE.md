@@ -13,6 +13,8 @@ By downloading, installing, or using Kloda, you agree to these Terms of Use.
 - Official mobile store releases (Google Play and Apple App Store) are free to
   use and include **Google AdMob interstitial advertising** to support ongoing
   maintenance and infrastructure costs (such as TURN signaling).
+- Official desktop releases (Mac App Store, Microsoft Store, and direct
+  installers) are free to use and contain no advertising.
 
 ## 2. User Responsibilities
 

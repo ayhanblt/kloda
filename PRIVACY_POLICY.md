@@ -54,6 +54,9 @@ supported by **Google AdMob interstitial ads** (no banner ads).
   to strict frequency caps.
 - **Self-Built / Source Distributions:** Open-source builds compiled from
   source without store AdMob IDs do not serve live ads.
+- **Kloda Desktop (macOS & Windows):** Official Mac App Store, Microsoft
+  Store, and direct desktop installers contain no advertising SDKs, analytics,
+  or third-party tracking.
 
 ## 4. Crash & Error Reporting (Opt-In Only)
 

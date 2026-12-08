@@ -21,16 +21,14 @@
 
 ## 2. Installation
 
-### macOS (`Kloda-1.0.0-macos-arm64.dmg`)
-1. Open the downloaded `.dmg` file.
-2. Drag **Kloda.app** onto the **Applications** shortcut inside the DMG window.
-3. Launch **Kloda** from Applications.
-4. *(Optional)* Enable **Start Kloda at login** in Settings so your Mac stays ready to receive backups in the background (closing the window keeps the receiver active in the menu bar tray).
+### macOS (Mac App Store or `Kloda-1.0.0-macos-arm64.dmg`)
+1. Install **Kloda** from the **Mac App Store**, or open the downloaded `.dmg` file and drag **Kloda.app** onto **Applications**.
+2. Launch **Kloda** from Applications.
+3. *(Optional)* Enable **Start Kloda at login** in Settings so your Mac stays ready to receive backups in the background (closing the window keeps the receiver active in the menu bar tray).
 
-### Windows 11 (`Kloda-1.0.0-windows-x64-setup.exe`)
-1. Run the installer and accept the **Terms of Use & License**.
-2. Choose whether to create a Desktop shortcut and complete installation.
-3. Launch **Kloda** from the Start Menu or Desktop shortcut.
+### Windows 11 (Microsoft Store or `Kloda-1.0.0-windows-x64-setup.exe`)
+1. Install **Kloda** from the **Microsoft Store**, or run the downloaded installer and accept the **Terms of Use & License**.
+2. Launch **Kloda** from the Start Menu or Desktop shortcut.
 
 ### Mobile (Android & iOS)
 - Install **Kloda** from Google Play or the Apple App Store.

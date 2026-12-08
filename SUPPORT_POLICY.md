@@ -22,7 +22,8 @@
 
 ## Scope of Support
 
-- Official store releases (Google Play, Apple App Store, signed macOS/Windows
-  installers) receive priority bugfix and security updates.
+- Official store releases (Google Play, Apple App Store, Mac App Store,
+  Microsoft Store, and signed macOS/Windows installers) receive priority
+  bugfix and security updates.
 - Modified third-party forks or self-compiled builds are supported on a
   best-effort community basis.
