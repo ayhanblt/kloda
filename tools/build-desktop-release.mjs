@@ -236,12 +236,18 @@ if (process.platform === 'darwin') {
   console.log(`DESKTOP_WIN32_RELEASE_STAGED ${output}`);
   const issPath = join(desktop, 'build/kloda-installer.iss');
   if (!process.argv.includes('--skip-installer')) {
+    const defaultIscc = 'C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe';
+    const isccBin = existsSync(defaultIscc) ? defaultIscc : 'iscc';
     try {
-      execFileSync('iscc', [issPath], { stdio: 'inherit' });
+      execFileSync(isccBin, [issPath], { stdio: 'inherit' });
       const setupExe = join(desktop, 'dist/release/win32/Kloda-1.0.0-windows-x64-setup.exe');
       signWinFile(setupExe);
-    } catch {
-      console.log(`Inno Setup (iscc) not found in PATH. Compile Windows installer with: iscc "${issPath}"`);
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+        console.log(`Inno Setup (iscc) not found in PATH. Compile Windows installer with: iscc "${issPath}"`);
+      } else {
+        throw error;
+      }
     }
   }
 } else {
