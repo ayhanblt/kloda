@@ -27,19 +27,19 @@ Microsoft Store'a yüklenen `.msix` paketi **imzasız** yüklenir; Microsoft Sto
 
 1. **Partner Center Hesabı:** [partner.microsoft.com](https://partner.microsoft.com) üzerinden bireysel geliştirici hesabı açın (tek seferlik ~\$19) ve uygulama adını (`Kloda: Secure Photos & Sync`) rezerve edin.
 2. **GitHub Repository Variables (Partner Center → Product Identity değerleri):**
-   - `MSIX_PACKAGE_NAME` (örn. `AyhanBulut.KlodaSecurePhotosSync`)
-   - `MSIX_PUBLISHER` (örn. `CN=XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX`)
+   - `MSIX_PACKAGE_NAME` (örn. `AyhanBulut.Kloda`)
+   - `MSIX_PUBLISHER` (`CN=...`)
    - `MSIX_PUBLISHER_DISPLAY_NAME` (örn. `Ayhan Bulut`)
-3. **Paketleme:**
+   - `MSIX_DISPLAY_NAME` (isteğe bağlı, varsayılan: `Kloda`)
+3. **Doppler (Yerel Windows 11 Derlemesi İçin):**
+   - Doppler'a `KLODA_MSIX_PACKAGE_NAME`, `KLODA_MSIX_PUBLISHER`, `KLODA_MSIX_PUBLISHER_DISPLAY_NAME` ve isteğe bağlı `KLODA_MSIX_DISPLAY_NAME` anahtarlarını ekleyin.
+4. **Paketleme:**
    - CI üzerinden: `release-windows.yml` iş akışı `windows-store-msix` artefaktı olarak `Kloda-1.0.0.0-windows-x64-store.msix` üretir.
    - Yerel Windows 11 makinede:
      ```powershell
      npm run build --workspace @kloda/desktop
      node tools/build-desktop-release.mjs --skip-installer
-     $env:KLODA_MSIX_PACKAGE_NAME="<ProductIdentityName>"
-     $env:KLODA_MSIX_PUBLISHER="CN=<PublisherGuid>"
-     $env:KLODA_MSIX_PUBLISHER_DISPLAY_NAME="<DisplayName>"
-     npm run package:msix --workspace @kloda/desktop
+     doppler run -- npm run package:msix --workspace @kloda/desktop
      ```
 4. **Teknik Not (AppContainer / VFS):** `installation_windows_path.rs` (`GetCurrentPackageFamilyName`) ve `desktop-profile.ts` (`isMsixLocalCacheRedirect`), MSIX çalışırken depolama kökünü otomatik olarak `%LOCALAPPDATA%\Packages\<PFN>\LocalCache\Local\com.kloda.desktop` altına yönlendirir.
 

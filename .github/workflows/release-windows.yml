@@ -41,20 +41,22 @@ jobs:
         run: npm run build --workspace @kloda/desktop
       - name: Stage Windows release & Inno Setup installer
         run: node tools/build-desktop-release.mjs
-      - name: Pack Microsoft Store MSIX (unsigned for Store submission)
-        env:
-          KLODA_MSIX_VERSION: ${{ inputs.version_msix || '1.0.0.0' }}
-          KLODA_MSIX_PACKAGE_NAME: ${{ vars.MSIX_PACKAGE_NAME || 'AyhanBulut.Kloda' }}
-          KLODA_MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER || 'CN=02B4322F-69B4-48AC-BA6A-9B763D614338' }}
-          KLODA_MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME || 'Ayhan Bulut' }}
-          KLODA_MSIX_DISPLAY_NAME: ${{ inputs.display_name || vars.MSIX_DISPLAY_NAME || 'Kloda' }}
-        run: node tools/build-windows-msix.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: windows-setup-unsigned
           path: apps/desktop/dist/release/win32/Kloda-*-windows-x64-setup.exe
           if-no-files-found: error
+      - name: Pack Microsoft Store MSIX (unsigned for Store submission)
+        if: ${{ vars.MSIX_PACKAGE_NAME != '' && vars.MSIX_PUBLISHER != '' }}
+        env:
+          KLODA_MSIX_VERSION: ${{ inputs.version_msix || '1.0.0.0' }}
+          KLODA_MSIX_PACKAGE_NAME: ${{ vars.MSIX_PACKAGE_NAME }}
+          KLODA_MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          KLODA_MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME || 'Kloda' }}
+          KLODA_MSIX_DISPLAY_NAME: ${{ inputs.display_name || vars.MSIX_DISPLAY_NAME || 'Kloda' }}
+        run: node tools/build-windows-msix.mjs
       - uses: actions/upload-artifact@v4
+        if: ${{ vars.MSIX_PACKAGE_NAME != '' && vars.MSIX_PUBLISHER != '' }}
         with:
           name: windows-store-msix
           path: apps/desktop/dist/release/win32/Kloda-*-windows-x64-store.msix

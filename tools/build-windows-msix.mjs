@@ -18,10 +18,17 @@ assert(
 const rawVersion = (process.env.KLODA_MSIX_VERSION || `${pkg.version}.0`).trim();
 assert(/^\d+\.\d+\.\d+\.\d+$/.test(rawVersion), `MSIX version must have 4 numeric parts (got "${rawVersion}").`);
 
-const packageName = (process.env.KLODA_MSIX_PACKAGE_NAME || 'AyhanBulut.Kloda').trim();
-const publisher = (process.env.KLODA_MSIX_PUBLISHER || 'CN=02B4322F-69B4-48AC-BA6A-9B763D614338').trim();
-const publisherDisplayName = (process.env.KLODA_MSIX_PUBLISHER_DISPLAY_NAME || 'Ayhan Bulut').trim();
+const packageName = (process.env.KLODA_MSIX_PACKAGE_NAME || (stageOnly ? 'Kloda.Placeholder' : '')).trim();
+const publisher = (process.env.KLODA_MSIX_PUBLISHER || (stageOnly ? 'CN=PLACEHOLDER' : '')).trim();
+const publisherDisplayName = (process.env.KLODA_MSIX_PUBLISHER_DISPLAY_NAME || 'Kloda').trim();
 const displayName = (process.env.KLODA_MSIX_DISPLAY_NAME || 'Kloda').trim();
+
+if (!stageOnly) {
+  assert(
+    packageName.length > 0 && publisher.startsWith('CN='),
+    'Missing KLODA_MSIX_PACKAGE_NAME or KLODA_MSIX_PUBLISHER (CN=...). Run via Doppler (`doppler run -- npm run package:msix --workspace @kloda/desktop`) or configure GitHub Variables (`MSIX_PACKAGE_NAME`, `MSIX_PUBLISHER`).',
+  );
+}
 
 const escapeXml = (value) =>
   value
