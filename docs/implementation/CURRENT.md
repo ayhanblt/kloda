@@ -89,6 +89,9 @@ Aşağıdaki 7 yayın-öncesi geliştirme paketi uygulandı ve doğrulandı; yal
 
 ## Post-V1 Queued Roadmap (V1.1 / V2)
 
+- **V1.0.1 — Mobil UI & Metin Düzeltmeleri:**
+  - Ana Sayfa (`Durum`) hedef ikonlarında bulut sağlayıcıları (`Dropbox`, `OneDrive`, `Nextcloud`, `Yandex Disk`) için genel bulut ikonu yerine `ProviderIcon` bileşeni gösterilecek.
+  - `transfer.errors.review_required` uyarı metni yalnızca geri yükleme değil yedekleme çakışması durumunu da kapsayacak şekilde netleştirilecek.
 - **V1.1 — Fast Resume (skip unchanged re-hashing):** Skip re-reading/SHA-256 hashing (`currentDigest`) for already-completed photos whose `queued_source_file.revision` (`date_modified` + `size_bytes`) has not changed, so resuming multi-GB libraries jumps to new items in seconds instead of re-hashing existing GBs.
 - **V1.1 — Offline PC Fast-Fail & Connecting/Retry UI State:** Skip the 20s TURN fallback stage in `packages/pairing-native/src/remote_phone.rs` when STUN signaling receives zero answer from an offline PC (preventing ~40s per failed attempt), and separate `connecting` / `retry_wait` (60s backoff while worker stays alive) from active `syncing` ("Yedekleniyor") in `home-status.ts` / `home-page.tsx` so an unreachable PC never looks like an active transfer.
 - **V1.1 — Mobile Onboarding & Desktop Download Guidance:** Replace the first-launch `intro` visual/illustration with a cleaner design, and add Kloda Desktop (`macOS` / `Windows`, `kloda.app`) download + one-tap Share/Copy link guidance in `pairing`/`computer`/`PairingModal`, `connections` (empty PC state), `intro`/`setup` (3-step PC flow), and `settings` (`TR`/`EN`/`DE`).
