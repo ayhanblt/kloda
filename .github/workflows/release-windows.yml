@@ -191,14 +191,12 @@ jobs:
             process.exit(1);
           });
           '@
-          $probe = $probeTemplate
-            .Replace('__INSTALL_DIR__', ($env:MSIX_INSTALL_LOCATION | ConvertTo-Json))
-            .Replace('__FAMILY_NAME__', ($env:MSIX_FAMILY_NAME | ConvertTo-Json))
-            .Replace('__RESULT_PATH__', ($resultPath | ConvertTo-Json))
+          $probe = $probeTemplate.Replace('__INSTALL_DIR__', ($env:MSIX_INSTALL_LOCATION | ConvertTo-Json))
+          $probe = $probe.Replace('__FAMILY_NAME__', ($env:MSIX_FAMILY_NAME | ConvertTo-Json))
+          $probe = $probe.Replace('__RESULT_PATH__', ($resultPath | ConvertTo-Json))
           Set-Content -Path $probePath -Value $probe -Encoding UTF8
           $nodeExe = (Get-Command node).Source
           Invoke-CommandInDesktopPackage -PackageFamilyName $env:MSIX_FAMILY_NAME -AppId 'Kloda' -Command $nodeExe -Args "`"$probePath`""
-          if ($LASTEXITCODE -ne 0) { throw "Invoke-CommandInDesktopPackage failed with exit code $LASTEXITCODE" }
           $deadline = (Get-Date).AddSeconds(30)
           while (-not (Test-Path $resultPath) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
           if (-not (Test-Path $resultPath)) { throw 'Timed out waiting for MSIX smoke probe result file.' }
