@@ -10,7 +10,7 @@ const desktop = join(root, 'apps/desktop');
 const require = createRequire(import.meta.url);
 const unsigned = process.argv.includes('--unsigned');
 const pkg = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8'));
-assert.equal(pkg.version, '1.0.0', 'Desktop package.json version must be 1.0.0');
+assert(/^\d+\.\d+\.\d+$/.test(pkg.version), 'Desktop package.json version must be semver (x.y.z)');
 
 for (const rel of [
   'dist/main/main.js',
@@ -127,7 +127,7 @@ if (process.platform === 'darwin') {
     ['CFBundleIconFile', 'Kloda.icns'],
     ['CFBundleName', 'Kloda'],
     ['CFBundleDisplayName', 'Kloda: Secure Photos & Sync'],
-    ['CFBundleShortVersionString', '1.0.0'],
+    ['CFBundleShortVersionString', pkg.version],
     ['CFBundleVersion', '1'],
   ]) {
     setPlistString(infoPlist, key, value);
@@ -208,7 +208,7 @@ if (process.platform === 'darwin') {
   if (existsSync(winIcon)) {
     cpSync(winIcon, join(output, 'icon.ico'));
     try {
-      execFileSync('rcedit', [join(output, 'Kloda.exe'), '--set-icon', winIcon, '--set-product-version', '1.0.0', '--set-file-version', '1.0.0'], { stdio: 'inherit' });
+      execFileSync('rcedit', [join(output, 'Kloda.exe'), '--set-icon', winIcon, '--set-product-version', pkg.version, '--set-file-version', pkg.version], { stdio: 'inherit' });
     } catch {
       // Optional rcedit; shortcuts & installer still use icon.ico.
     }
@@ -240,7 +240,7 @@ if (process.platform === 'darwin') {
     const isccBin = existsSync(defaultIscc) ? defaultIscc : 'iscc';
     try {
       execFileSync(isccBin, [issPath], { stdio: 'inherit' });
-      const setupExe = join(desktop, 'dist/release/win32/Kloda-1.0.0-windows-x64-setup.exe');
+      const setupExe = join(desktop, `dist/release/win32/Kloda-${pkg.version}-windows-x64-setup.exe`);
       signWinFile(setupExe);
     } catch (error) {
       if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {

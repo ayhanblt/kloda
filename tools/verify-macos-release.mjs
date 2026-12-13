@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,7 @@ if (process.platform !== 'darwin') {
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const desktop = join(root, 'apps/desktop');
+const pkg = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8'));
 const macosDir = join(desktop, 'dist/release/macos');
 const masDir = join(desktop, 'dist/release/mas');
 
@@ -107,8 +108,10 @@ if (existsSync(devApp)) {
   assert(binArch.includes('arm64') && addonArch.includes('arm64'), `Expected arm64 Mach-O binaries: ${binArch} / ${addonArch}`);
   assertNoTestCaMarkers(nativeAddon);
 
-  const dmgPath = join(macosDir, 'Kloda-1.0.0-macos-arm64.dmg');
-  if (existsSync(dmgPath)) {
+  const dmgName = readdirSync(macosDir).find((name) => name === `Kloda-${pkg.version}-macos-arm64.dmg`)
+    ?? readdirSync(macosDir).find((name) => /^Kloda-.*-macos-arm64\.dmg$/.test(name));
+  const dmgPath = dmgName ? join(macosDir, dmgName) : null;
+  if (dmgPath && existsSync(dmgPath)) {
     run('/usr/bin/xcrun', ['stapler', 'validate', dmgPath]);
     const mountDir = mkdtempSync(join(tmpdir(), 'kloda-dmg-verify-'));
     try {
@@ -144,8 +147,10 @@ if (existsSync(masApp)) {
   const nativeAddon = join(masApp, 'Contents/Resources/app/dist/native/kloda_pairing.node');
   assertNoTestCaMarkers(nativeAddon);
 
-  const pkgPath = join(masDir, 'Kloda-1.0.0-mas-arm64.pkg');
-  if (existsSync(pkgPath)) {
+  const pkgName = readdirSync(masDir).find((name) => name === `Kloda-${pkg.version}-mas-arm64.pkg`)
+    ?? readdirSync(masDir).find((name) => /^Kloda-.*-mas-arm64\.pkg$/.test(name));
+  const pkgPath = pkgName ? join(masDir, pkgName) : null;
+  if (pkgPath && existsSync(pkgPath)) {
     const pkgSig = runCombined('/usr/sbin/pkgutil', ['--check-signature', pkgPath]);
     assert(pkgSig.includes('3rd Party Mac Developer Installer'), `Unexpected MAS pkg signature: ${pkgSig}`);
   }

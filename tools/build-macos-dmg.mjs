@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,6 +10,7 @@ if (process.platform !== 'darwin') {
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const desktop = join(root, 'apps/desktop');
+const pkg = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8'));
 const releaseDir = join(desktop, 'dist/release/macos');
 const appPath = join(releaseDir, 'Kloda.app');
 if (!existsSync(appPath)) {
@@ -17,10 +18,10 @@ if (!existsSync(appPath)) {
 }
 
 const archLabel = process.arch === 'arm64' ? 'arm64' : 'x64';
-const finalDmg = join(releaseDir, `Kloda-1.0.0-macos-${archLabel}.dmg`);
+const finalDmg = join(releaseDir, `Kloda-${pkg.version}-macos-${archLabel}.dmg`);
 const rwDmg = join(releaseDir, 'Kloda-staging-rw.dmg');
 const staging = join(releaseDir, 'dmg-staging');
-const volumeName = 'Kloda 1.0.0';
+const volumeName = `Kloda ${pkg.version}`;
 const docsUrl = 'https://github.com/ayhanblt/kloda/blob/main/docs/DOCUMENTATION.md';
 
 rmSync(staging, { recursive: true, force: true });
