@@ -139,6 +139,14 @@ jobs:
           $probePath = Join-Path $env:RUNNER_TEMP 'kloda-msix-smoke.cjs'
           Remove-Item $resultPath, $probePath -Force -ErrorAction SilentlyContinue
 
+          $tpmReady = $false
+          try {
+            $tpm = Get-Tpm -ErrorAction Stop
+            $tpmReady = [bool]($tpm.TpmPresent -and $tpm.TpmReady)
+          } catch {
+            $tpmReady = $false
+          }
+
           $probeTemplate = @'
           const fs = require('node:fs');
           const path = require('node:path');
@@ -146,6 +154,7 @@ jobs:
           const installDir = __INSTALL_DIR__;
           const familyName = __FAMILY_NAME__;
           const resultPath = __RESULT_PATH__;
+          const tpmReady = __TPM_READY__;
           const req = createRequire(__filename);
           const addon = req(path.join(installDir, 'Kloda', 'resources', 'app', 'dist', 'native', 'kloda_pairing.node'));
           (async () => {
@@ -154,36 +163,61 @@ jobs:
               throw new Error(`MSIX PFN mismatch: expected ${familyName}, got ${detectedPfn}`);
             }
             const dir = path.join(process.env.LOCALAPPDATA, 'Packages', familyName, 'LocalCache', 'Local', 'com.kloda.desktop', 'pairing');
-            const owner = await addon.openPairing(dir);
-            try {
-              const inv = JSON.parse(await owner.createInvitation());
-              const status = JSON.parse(await owner.receiverStatus());
-              if (inv.phase !== 'open' || typeof inv.qr !== 'string' || inv.qr.length < 10 || !status.available) {
-                throw new Error(`Unexpected initial invitation state: phase=${inv.phase} available=${status.available}`);
+            const verifySession = async () => {
+              const owner = await addon.openPairing(dir);
+              try {
+                const inv = JSON.parse(await owner.createInvitation());
+                const status = JSON.parse(await owner.receiverStatus());
+                if (inv.phase !== 'open' || typeof inv.qr !== 'string' || inv.qr.length < 10 || !status.available) {
+                  throw new Error(`Unexpected invitation state: phase=${inv.phase} available=${status.available}`);
+                }
+                return { phase: inv.phase, qrLength: inv.qr.length, receiverAvailable: status.available };
+              } finally {
+                await owner.close();
               }
-            } finally {
-              await owner.close();
-            }
-            const reopened = await addon.openPairing(dir);
+            };
             try {
-              const inv2 = JSON.parse(await reopened.createInvitation());
-              const status2 = JSON.parse(await reopened.receiverStatus());
-              const ok = inv2.phase === 'open' && typeof inv2.qr === 'string' && inv2.qr.length >= 10 && status2.available === true;
+              await verifySession();
+              const reopened = await verifySession();
               fs.writeFileSync(resultPath, JSON.stringify({
-                ok,
-                marker: ok ? 'MSIX_SMOKE_OPEN_PAIRING_OK' : 'UNEXPECTED_REOPEN_STATE',
+                ok: true,
+                marker: 'MSIX_SMOKE_OPEN_PAIRING_OK',
+                tpmReady,
                 detectedPfn,
-                phase: inv2.phase,
-                qrLength: inv2.qr ? inv2.qr.length : 0,
-                receiverAvailable: status2.available,
+                ...reopened,
               }, null, 2));
-            } finally {
-              await reopened.close();
+            } catch (err) {
+              const msg = err && err.message ? String(err.message) : '';
+              const diag = typeof addon.lastStartupDiagnostic === 'function' ? addon.lastStartupDiagnostic() : null;
+              const isIdentityStage = typeof diag === 'string' && diag.includes('stage=Identity');
+              const isIdentityCode = msg === 'identity_unavailable' || msg === 'native_unsupported';
+              const lockExists = fs.existsSync(path.join(dir, 'owner.lock'));
+              if (!tpmReady && isIdentityStage && isIdentityCode && lockExists) {
+                // Re-open directory/ACL path a second time to verify persistent LocalCache ACLs without TPM.
+                try { await addon.openPairing(dir); } catch (reopenErr) {
+                  const reopenDiag = typeof addon.lastStartupDiagnostic === 'function' ? addon.lastStartupDiagnostic() : null;
+                  const reopenMsg = reopenErr && reopenErr.message ? String(reopenErr.message) : '';
+                  if (!(typeof reopenDiag === 'string' && reopenDiag.includes('stage=Identity') && (reopenMsg === 'identity_unavailable' || reopenMsg === 'native_unsupported'))) {
+                    throw new Error(`Reopen failed outside Identity stage: msg=${reopenMsg} diag=${reopenDiag}`);
+                  }
+                }
+                fs.writeFileSync(resultPath, JSON.stringify({
+                  ok: true,
+                  marker: 'MSIX_SMOKE_STORAGE_ACL_OK_NO_TPM',
+                  tpmReady,
+                  detectedPfn,
+                  lockExists,
+                  diag,
+                }, null, 2));
+                return;
+              }
+              throw err;
             }
           })().catch((err) => {
             const diag = typeof addon.lastStartupDiagnostic === 'function' ? addon.lastStartupDiagnostic() : null;
             fs.writeFileSync(resultPath, JSON.stringify({
               ok: false,
+              tpmReady,
               code: err && err.code,
               message: err && err.message,
               diag,
@@ -194,6 +228,7 @@ jobs:
           $probe = $probeTemplate.Replace('__INSTALL_DIR__', ($env:MSIX_INSTALL_LOCATION | ConvertTo-Json))
           $probe = $probe.Replace('__FAMILY_NAME__', ($env:MSIX_FAMILY_NAME | ConvertTo-Json))
           $probe = $probe.Replace('__RESULT_PATH__', ($resultPath | ConvertTo-Json))
+          $probe = $probe.Replace('__TPM_READY__', $(if ($tpmReady) { 'true' } else { 'false' }))
           Set-Content -Path $probePath -Value $probe -Encoding UTF8
           $nodeExe = (Get-Command node).Source
           Invoke-CommandInDesktopPackage -PackageFamilyName $env:MSIX_FAMILY_NAME -AppId 'Kloda' -Command $nodeExe -Args "`"$probePath`""
@@ -203,7 +238,7 @@ jobs:
           $raw = Get-Content $resultPath -Raw
           Write-Output $raw
           $res = $raw | ConvertFrom-Json
-          if (-not $res.ok -or $res.marker -ne 'MSIX_SMOKE_OPEN_PAIRING_OK') {
+          if (-not $res.ok -or ($res.marker -notin @('MSIX_SMOKE_OPEN_PAIRING_OK', 'MSIX_SMOKE_STORAGE_ACL_OK_NO_TPM'))) {
             throw "MSIX smoke test failed: $raw"
           }
       - name: Cleanup MSIX smoke package and test certificate
