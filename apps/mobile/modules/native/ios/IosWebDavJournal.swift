@@ -182,6 +182,9 @@ final class IosWebDavJournal {
     try setEnabled(kind: "pc", id: record, enabled: false, revision: "v1")
     return true
   }
+  func disableAllPcDestinations() throws {
+    try database.execute("UPDATE backup_destination SET enabled=0 WHERE kind='pc'", values: [])
+  }
   func enabled(kind: String, id: String, revision: String? = nil) throws -> Bool {
     try database.statement("SELECT enabled,revision FROM backup_destination WHERE kind=? AND id=?", values: [kind, id]) { row in
       let step = sqlite3_step(row)

@@ -191,4 +191,14 @@ describe('phone pairing consumer boundaries', () => {
     expect(remove).toHaveBeenNthCalledWith(2, 'current-pc', false);
     expect(f.controller.getSnapshot().status?.phase).toBe('revoked');
   });
+
+  it('resets unrecoverable continuity_lost state back to idle via resetLocalPairing', async () => {
+    const f = fixture();
+    f.api.status = async () => { throw new PairingError('continuity_lost'); };
+    await f.controller.refresh();
+    expect(f.controller.getSnapshot()).toMatchObject({ status: null, error: 'continuity_lost', uncertain: true });
+    f.api.resetLocalPairing = async () => ({ phase: 'idle' });
+    await f.controller.resetLocalPairing();
+    expect(f.controller.getSnapshot()).toMatchObject({ status: { phase: 'idle' }, error: null, uncertain: false, action: null });
+  });
 });

@@ -107,6 +107,28 @@ internal object AndroidPairingRuntime {
     }
   }
 
+  fun resetOwner(context: Context) = synchronized(lock) {
+    owner?.let {
+      runCatching { KlodaPairingJni.close(it.id) }
+      runCatching { it.platform.nativeClose("") }
+      owner = null
+    }
+    val appContext = context.applicationContext
+    val directory = java.io.File(appContext.noBackupFilesDir, "pairing")
+    if (directory.exists() && !directory.deleteRecursively()) {
+      throw FilesFailure("storage_failure")
+    }
+    runCatching {
+      val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+      val aliases = store.aliases().toList()
+      for (alias in aliases) {
+        if (alias.startsWith("com.kloda.pairing.v1.")) {
+          runCatching { store.deleteEntry(alias) }
+        }
+      }
+    }
+  }
+
   fun queue(context: Context): AndroidFilesQueue = synchronized(lock) {
     files ?: AndroidFilesQueue(context.applicationContext, onStopped = { thread ->
       Thread({

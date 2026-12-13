@@ -55,6 +55,23 @@ public final class KlodaPairingModule: Module {
         }
       }
     }.runOnQueue(.main)
+    AsyncFunction("resetLocalPairing") { (promise: Promise) in
+      MainActor.assumeIsolated {
+        self.refreshVisibility()
+        IosAutomaticCoordinator.shared.invalidateForTrustChange()
+        self.restore.cancel()
+        self.photos.cancel()
+        self.files.pause()
+        self.files.clearPeerState()
+        _ = try? IosWebDavJournal.open().disableAllPcDestinations()
+        self.session.resetLocalPairing { result in
+          if case .success = result {
+            IosAutomaticCoordinator.shared.reconcile()
+          }
+          Self.finish(result, promise: promise)
+        }
+      }
+    }.runOnQueue(.main)
     AsyncFunction("queueStatus") { () throws -> [String: Any] in try self.queueStatus() }
     AsyncFunction("runFiles") { (record: String, promise: Promise) in
       MainActor.assumeIsolated { self.restore.cancel(); self.photos.cancel(); self.refreshVisibility(); self.files.start(record: record, rebackup: nil, session: self.session) { Self.finish($0, promise: promise) } }
@@ -62,11 +79,14 @@ public final class KlodaPairingModule: Module {
     AsyncFunction("rebackupFile") { (record: String, job: String, promise: Promise) in
       MainActor.assumeIsolated { self.restore.cancel(); self.photos.cancel(); self.refreshVisibility(); self.files.start(record: record, rebackup: job, session: self.session) { Self.finish($0, promise: promise) } }
     }.runOnQueue(.main)
+    AsyncFunction("runIcloudOriginals") { (record: String, promise: Promise) in
+      MainActor.assumeIsolated { self.restore.cancel(); self.photos.cancel(); self.refreshVisibility(); self.files.startIcloudOriginals(record: record, session: self.session) { Self.finish($0, promise: promise) } }
+    }.runOnQueue(.main)
     AsyncFunction("pauseFiles") { () throws -> [String: Any] in try IosAutomaticCoordinator.shared.pause(); return try self.queueStatus() }
     AsyncFunction("resumeAutomatic") { () throws -> [String: Any] in
       MainActor.assumeIsolated { self.refreshVisibility() }
       guard self.session.isForegroundActive else { throw IosPairingFailure.native("candidate_stale") }
-      try IosAutomaticCoordinator.shared.resume(); return try self.queueStatus()
+      try IosAutomaticCoordinator.shared.resume(foreground: true); return try self.queueStatus()
     }.runOnQueue(.main)
     AsyncFunction("requestBackupNotifications") { (promise: Promise) in
       MainActor.assumeIsolated { self.refreshVisibility() }

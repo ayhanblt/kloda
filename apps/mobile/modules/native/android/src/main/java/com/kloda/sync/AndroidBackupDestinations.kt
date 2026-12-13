@@ -58,6 +58,20 @@ internal object AndroidBackupDestinations {
     }
     AndroidBackupScheduler.reconcile(context)
   }
+  fun disableAllPcDestinations(context: Context) {
+    val changed = synchronized(AndroidSyncJournal.sourceLock) {
+      AndroidSyncJournal.webdav(context).use {
+        AndroidWebDavJournal(it.writableDatabase)
+        FilesRunContext.invalidate(context)
+        it.writableDatabase.compileStatement("UPDATE backup_destination SET enabled=0 WHERE kind='pc'").executeUpdateDelete() > 0
+      }
+    }
+    AndroidBackupScheduler.clearExecutionError(context)
+    if (changed) {
+      AndroidPairingRuntime.files?.requestPause("settings_changed")
+    }
+    AndroidBackupScheduler.reconcile(context)
+  }
   fun setPcEnabled(context: Context, record: String, enabled: Boolean) {
     validate(record)
     val changed = synchronized(AndroidSyncJournal.sourceLock) {

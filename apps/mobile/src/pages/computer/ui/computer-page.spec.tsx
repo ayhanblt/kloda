@@ -1,8 +1,8 @@
 import { writeFileSync } from 'node:fs';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { AppState, type AppStateStatus } from 'react-native';
+import { Alert, AppState, type AppStateStatus } from 'react-native';
 import { ComputerPage } from './computer-page';
-import { pairing } from '../../../shared/api/pairing';
+import { PairingError, pairing } from '../../../shared/api/pairing';
 import { i18n } from '../../../shared/i18n';
 
 jest.mock('sonner-native', () => ({ toast: { error: jest.fn(), success: jest.fn() } }));
@@ -20,6 +20,7 @@ jest.mock('../../../shared/api/pairing', () => ({
     cancel: jest.fn(),
     resume: jest.fn(),
     removePairing: jest.fn(),
+    resetLocalPairing: jest.fn(),
     close: jest.fn().mockResolvedValue(undefined),
   },
 }));
@@ -102,4 +103,19 @@ it('rejects incomplete evidence and renders across all three locales', async () 
       await view.unmount();
     }
   } finally { await i18n.changeLanguage(original); }
+});
+
+it('allows removing access and resetting local pairing when status fails with continuity_lost', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+    buttons?.find((b) => b.style === 'destructive')?.onPress?.();
+  });
+  jest.mocked(pairing.status).mockRejectedValue(new PairingError('continuity_lost'));
+  jest.mocked(pairing.resetLocalPairing!).mockResolvedValue({ phase: 'idle' });
+  const view = await render(<ComputerPage {...callbacks} />);
+  const resetButton = await view.findByText(i18n.t('pairing.resetLocal.button'));
+  fireEvent.press(resetButton);
+  await waitFor(() => expect(pairing.resetLocalPairing).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(view.getByText(i18n.t('computer.pairTitle'))).toBeTruthy());
+  expect(alert).toHaveBeenCalledTimes(1);
+  await view.unmount();
 });

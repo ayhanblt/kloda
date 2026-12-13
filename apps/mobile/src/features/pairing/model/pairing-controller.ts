@@ -117,6 +117,18 @@ export class PairingController {
     }, revision);
   }
 
+  async resetLocalPairing(): Promise<void> {
+    const { status, action, uncertain, error } = this.snapshot;
+    if (
+      this.closed || action || !uncertain || status?.operationId
+      || (error !== 'continuity_lost' && error !== 'identity_unavailable' && error !== 'storage_failure')
+      || typeof this.api.resetLocalPairing !== 'function'
+    ) return;
+    const revision = ++this.revision;
+    this.publish({ scanLocked: true, action: 'remove' });
+    await this.perform(() => this.api.resetLocalPairing!(), revision);
+  }
+
 
   private async perform(action: () => Promise<PairingStatus>, revision: number): Promise<void> {
     try {

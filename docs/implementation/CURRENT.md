@@ -1,71 +1,9 @@
-# CURRENT — V1 Release Execution Status (25.11.2026)
+# CURRENT — V1 Release Execution Status (13.12.2026)
 
 Single active status tracker. Rules & locked decisions: root [AGENTS.md](../../AGENTS.md).
 Historical Faz3 manifests, evidence, and OpenCode files are archived under `.local-evidence/evidence-archive-2026-11-25/`.
 
-## Active Phase Summary
-
-- [x] **Faz V1-0 — Repository Cleanup, Baseline Reconciliation & Rule Simplification**
-  - Integrated pending Desktop layout/shell (`App.tsx`, `global.css`) and light-theme selected control contrast fix (`4.77:1`), plus Android FTPS scheduler/job updates.
-  - Archived 335 MB `docs/implementation/evidence/` and `.opencode/` to `.local-evidence/evidence-archive-2026-11-25/` and updated `.gitignore`.
-  - Simplified `AGENTS.md` and `CURRENT.md` to a 1-page V1 Release contract.
-- [x] **Faz V1-1 — V1 Provider Visibility & Router/NAS WebDAV (`targetPath` optional + `MKCOL`)**
-  - Hidden non-V1 providers (`google-drive`, `amazon-s3`, `s3-compatible`, `box`, `mega`, `cloudme`, `google-cloud-storage`, `kolab-now`) in mobile Connections UI (`cloud-destinations.ts`).
-  - Allowed empty/root `targetPath` in Mobile, Desktop, Android, and iOS WebDAV layers and added root-verified `MKCOL` subfolder creation when `targetPath` returns `404`, with `TR`/`EN`/`DE` hint parity.
-- [x] **Faz V1-2 — `AfterFirstUnlock` Background Lock Policy (Android & iOS)**
-  - Replaced app-level `KeyguardManager.isDeviceLocked` checks with `UserManager.isUserUnlocked` in Android target vaults & `KlodaPairingPlatform` (`setUnlockedDeviceRequired(false)`), keeping biometric/keyguard gate on `AndroidRecoveryVault`.
-  - Migrated iOS target vaults to `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (upgrading existing entries seamlessly on read), switched Apple pairing identity (`identity_macos.rs`) + snapshot/journal protection to `completeUntilFirstUserAuthentication`, and removed locked-screen background aborts (keeping FaceID/passcode on `IosRecoveryVault`).
-- [x] **Faz V1-3 — OneDrive & Yandex Disk Upload/Download Adapters**
-  - Implemented `AndroidOneDriveTransport` + `IosOneDriveTransport` (Graph `createUploadSession` with 320 KiB chunk multiples, `conflictBehavior=fail`, SHA-256 verification, atomic vault persistence of rotated `refresh_token`).
-  - Implemented `AndroidYandexTransport` + `IosYandexTransport` (`resources/upload` + `move` with `overwrite=false`, 202 async polling, SHA-256 verification).
-  - Enabled `'onedrive'` and `'yandex'` in `enableableProviders` and `CloudTarget` queues (including Photos + Files restore & ADR0029 catalog).
-- [x] **Faz V1-4 — PC Desktop Human-Readable File Layout (`.media` → Real Filenames)**
-  - Added `backup_paths` schema migration (`user_version=5`), staged incoming transfers under `<peer>/.kloda/staging/`, stored durable objects/keeps under `<peer>/.kloda/objects/`, and atomically hardlinked readable files into `<peer>/Files/` and `<peer>/Photos/` with collision-free `name (2).ext` suffixes (keeping photo manifests hidden and preserving legacy `v4` flat backups).
-- [ ] **Faz V1-5 — `1.0.0` Release Signing, R8/ProGuard, Build Flags & Desktop Installers** *(macOS & Android Tamam — Windows 11 + iOS TestFlight Kaldı)*
-  - Monorepo, Android (`app` + `my-module`), iOS (`KlodaSecurePhotosSync` + `KlodaLiveActivity`) ve Desktop sürümleri `1.0.0` yapıldı.
-  - Android (`gradle.properties`) ve iOS (`KlodaSyncRuntime.podspec`) varsayılan V1 native protokolleri (`SMB`, `SFTP`, `FTPS`) açıldı, `S3` kapalı tutuldu (`excludes += '**/libkloda_s3_native.so'`).
-  - R8/ProGuard (`consumer-rules.pro`) için `KlodaPairingJni`, `KlodaPairingPlatform`, `SmbNative*`, `SftpNative*`, `FtpsNative*` (`connect(String,int)` dahil) ve `S3NativeEngine` `-keep` kuralları eklendi; `minifyEnabled` + `shrinkResources` Release profilinde aktif edildi.
-  - Desktop (`kloda_pairing.node`), Android (4 ABI), ve iOS (`KlodaPairingNative.xcframework` + `KlodaSftpNative.xcframework`) Release ikilileri yeniden derlendi; `THIRD_PARTY_NOTICES.md`, `tools/build-desktop-release.mjs` ve B2 fixture-CA (`nm`/`llvm-nm`) doğrulama kapısı (`tools/verify-v1-release.mjs` → `V1_RELEASE_VERIFICATION_PASS`) doğrulandı.
-  - **Tamamlanan Release Paketleri (02.12.2026 — Faz V1-7 dahil):**
-    - macOS Desktop `1.0.0` (`com.kloda.desktop`): `Developer ID Application: Ayhan Bulut (<APPLE_TEAM_ID>)` ile imzalandı, Apple Notarization + `stapler` doğrulamasından geçti (`Kloda.app`, `Kloda-1.0.0-macos-arm64.dmg` `143M` ve `Kloda-1.0.0-macos-arm64.zip` `128M`, Gatekeeper `source=Notarized Developer ID`).
-    - Android `1.0.0`: Ana ekran adı `Kloda` güncellenmiş, upload keystore ile imzalı `app-release.apk` (`182M`) ve `app-release.aab` (`141M`) üretildi.
-    - iOS `1.0.0`: Simulator (`Release`, `arm64`, iPhone 17 Pro) doğrulandı; gerçek cihaz (`KlodaPairingSession.swift`) ve UI güncellemeleri sonrası `1.0.0 (4)` App Store Connect'e yüklendi.
-  - **Kalan Release Adımları:** Aşağıdaki güvenlik/çökme/AdMob/Android UI ve yasal dokümantasyon adımları sonrası mobil/masaüstü derleme yenilemesi, Apple **DSA (Digital Services Act)** incelemesi (`In Review` → `Verified`) onaylandığında `KlodaTestExt` (`<TESTFLIGHT_JOIN_URL>`) Beta Review gönderimi, Windows 11 Desktop `1.0.0` paketleme (`Kloda.exe`) ve mağaza yüklemeleri.
-- [ ] **Faz V1-6 — 18-Item Physical Device Acceptance (Android, Mac, Windows 11 + iOS Simulator / TestFlight Internal Testing)**
-  - **Doğrulanan Android (`SM-S921B`) ↔ macOS (`Kloda.app`) kabulü (01.12.2026):** 2.192+ fotoğraf / ~9 GB canlı aktarım, ekran kapalıyken `AfterFirstUnlock` + `AndroidFilesService` (`dataSync` FGS + `PARTIAL_WAKE_LOCK` + `WifiLock`), bekleyen `queued_source_file` baytları dahil gerçek toplam ilerleme çubuğu ve ön planda anında `resumeAutomatic` başlatması doğrulandı.
-  - **Doğrulanan Aşama 1 protokol, bulut ve UI kabulleri (02.12.2026):**
-    - Keenetic router WebDAV (`HTTP 412` → `404` doğrulamalı fallback, `cloud-destinations.ts` içinde `webdav` için boş kök `targetPath` desteği), SMB3 LAN şifreli aktarım, SFTP sıfır-kimlikli `"Sunucudan parmak izini getir"` (`probeFingerprint` — `packages/sftp-native` + Android/iOS), FTPS birim testi ve hata çevirileri doğrulandı.
-    - Tüm V1 bulut ve protokol hedeflerinde (Android + iOS) okunabilir `Files/`, `Photos/` ve `Photos/.manifests/` dizin yapısı, ref-counted `AndroidFilesService` FGS koruması, fazladan uzaktan tam dosya geri indirmelerinin kaldırılması (final SHA-256 + çakışma kontrolü korunarak), canlı bayt ilerlemesi (`completedBytes`/`totalBytes`), Ana Ekran hedef etiketleri (`Yerel ağ` / `WebDAV` / `Bulut`) ve tüm hedefler için `Duraklat` / `Devam et` / `Şimdi yedekle` kontrolleri doğrulandı.
-    - Desktop `Kloda.app` (macOS Developer ID imzalı): V1 sağlayıcı filtreleme (`ConnectionsPage.tsx`), `ProviderIcon.tsx` ve `Tray menüsü` temizliği derlendi ve doğrulandı.
-  - iOS işlevsel kabul testleri önce bu Mac üzerinde **Xcode iOS Simulator** ile doğrulanır.
-  - Simulator'da doğrulanamayan 4 gerçek iPhone donanım maddesi (**Secure Enclave donanım anahtarı**, **kilitli ekran `AfterFirstUnlock` + `BGProcessingTask`**, **kamera QR tarama**, **Live Activity & FaceID Kurtarma Kodu**) yerel Android/Mac/Windows testlerinden sonra uzak test kullanıcısıyla **TestFlight Internal Testing** üzerinden çalıştırılır.
-
-- [x] **Faz V1-7 — Remote PC Backup (WebRTC DataChannel + Cloudflare Free Worker + TURN + Cellular Toggle)**
-  - **Transport & E2EE (`packages/pairing-native`):** `webrtc@0.21.2` (`crypto-ring`, zero OpenSSL/`aws-lc-rs`) DataChannel (`RemoteStream`) wrapping SPKI-pinned `rustls` TLS 1.3 mTLS (`kloda-file/1` only) + `axum`/`hyper` (`RemotePc` / `RemotePhone`), LAN-first (2.5s probe) → WebRTC fallback (`remote_p2p` / `remote_relay`) → auto-return to LAN (30s probe).
-  - **Signaling & Abuse Protection (`services/remote-signaling/`):** Live at `<KLODA_REMOTE_SIGNALING_URL>` (D1 `<CLOUDFLARE_D1_DATABASE_ID>`, `0001_init.sql` applied; `CHALLENGE_HMAC_SECRET`, `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` uploaded; `poll` 0 D1 write, 20-min TURN tickets, pair rate-limits, 900 GiB/mo global TURN cap).
-  - **Unified Network & Cellular Policy + UI + Releases:** Single `allowCellularBackup` / `kloda.sync.allowCellularBackup` policy (`false` default with data-usage modal); fixed `activity-page.tsx` buttons & duplicate `lan_unavailable` alerts; Desktop remote indicators; rebuilt Desktop/Android/iOS native binaries, passed `verify-v1-release.mjs`, and built signed macOS `Kloda.app` + Android `app-release.apk`/`aab`.
-
-## Next Immediate Step (Tamamlandı — 06.12.2026)
-
-Aşağıdaki 7 yayın-öncesi geliştirme paketi uygulandı ve doğrulandı; yalnızca dış konsol/mağaza ve donanım adımları kaldı:
-
-1. **Güvenlik, Sinyalleşme & Güvenli Depo:**
-   - [x] `services/remote-signaling/`: `auth.ts` içinden `FALLBACK_DEV_SECRET` kaldırıldı (`CHALLENGE_HMAC_SECRET` < 16 karakter veya eksikse HTTP `503 service_misconfigured` fail-closed), `db.ts` + `index.ts` içine saatlik `scheduled()` cron temizliği (`cleanupExpiredRecords`) ve `wrangler.toml` içine `[triggers] crons = ["0 * * * *"]` + `[observability]` / `[observability.logs]` eklendi (`npm test` 5/5 geçti). *(Kalan: `wrangler deploy` ile canlı Worker güncellemesi.)*
-   - [x] **iOS Sil–Kur Keychain Temizliği:** `apps/mobile/ios/KlodaSecurePhotosSync/AppDelegate.swift` açılışında `kloda.install.sentinel.v1` sentinel ile ilk kurulumda eski Keychain kayıtları temizleniyor.
-   - [x] **Uzak PC Erişimi (Cloudflare / TURN) Ayarı:** Rust (`packages/pairing-native` `set_remote_enabled`), Android/iOS native köprüleri + `SettingsPage` ve Desktop (`electron/runtime/` + `DesktopBackground.tsx`) üzerine `TR`/`EN`/`DE` anahtarı eklendi.
-2. **Çökme / Hata Raporlama Akışı (Mobil & Desktop):**
-   - [x] PII içermeyen tanı temizleyicisi (`crash-report.ts`), `ErrorBoundary` + global hata dinleyicisi ve kullanıcı onaylı önizleme diyaloğu (`mailto:ayhanbulut91@gmail.com` + `https://github.com/ayhanblt/kloda/issues/new`) eklendi (`SettingsPage` → "Sorun Bildir" dahil).
-3. **Açık Kaynak Lisans, Yasal Belgeler, README & SBOM:**
-   - [x] `LICENSE` (`GNU AGPLv3` + Section 7 Atıf & Menşe Şartı), `NOTICE`, `TRADEMARK.md`, `PRIVACY_POLICY.md` (Cloudflare DPA + GDPR / KVKK Madde 9 + AdMob), `TERMS_OF_USE.md`, `CONTRIBUTING.md` (CLA + DCO), `SUPPORT_POLICY.md`, `README.md`, güncellenmiş `THIRD_PARTY_NOTICES.md` / `legal.ts` ve `tools/generate-sbom.mjs` → `SBOM.cdx.json` oluşturuldu.
-4. **AdMob Geçiş (Interstitial) Reklam Entegrasyonu:**
-   - [x] `react-native-google-mobile-ads` eklendi (yalnızca Geçiş reklamı, banner yok; Google UMP + iOS ATT rızası; ilk eşleştirme/yedekleme kapısı, 12 dk bekleme süresi, günlük 3 reklam sınırı, yasak ekran/arka plan/aktif yedekleme korumaları ve fail-safe). 3 onaylı tetikleme noktasına bağlandı (manuel yedekleme bitişi, yeni bulut hedefi kurulumu, geri yükleme bitişi). *(Kalan: Mağaza yüklemesi öncesi gerçek AdMob App/Unit ID'lerinin `app.json` + `EXPO_PUBLIC_ADMOB_*` ortam değişkenlerine girilmesi.)*
-5. **Android UI Hata Düzeltmeleri:**
-   - [x] `SourcePage` tam genişlikli fotoğraf/albüm butonları + albüm ikonu, `SchedulePage` klavyesiz iOS tarzı `WheelTimePicker`, `QrScanner` sol-ikon + tam genişlik hizalama + buton ikonu, `PairingModal` koyu scrim (`bg-black/75`) + `Modal` ve güvenli alan (`SafeAreaInsetsContext`) ile Android navbar üstünde tam görünürlük düzeltildi.
-6. **Açık Kaynak Öncesi Dizin Temizliği (`my-module` → `native`):**
-   - [x] `apps/mobile/modules/my-module` → `apps/mobile/modules/native` taşındı; 49 aktif dosya güncellendi. *(Not: `apps/mobile/ios` içinde `pod install`, sandbox proxy SSL hatası nedeniyle yerel ağda `cd apps/mobile/ios && pod install` olarak tamamlanmalıdır.)*
-7. **Son V1 Yayın & Kabul Adımları (Kalan Dış Adımlar):**
-   - Desktop/Android/iOS `pairing-native` ikilileri yeniden derlendi (`verify-v1-release.mjs` → `V1_RELEASE_VERIFICATION_PASS`), `lint` + Desktop Vitest (395/395) + `remote-signaling` (5/5) + Mobile Jest doğrulandı.
-   - Kalanlar: `pod install` (yerel ağ), `wrangler deploy`, gerçek AdMob kimlikleri ile Android/iOS/macOS/Windows 11 (`Kloda.exe`) final paketleri, Apple **DSA** onayı sonrası `KlodaTestExt` (`<TESTFLIGHT_JOIN_URL>`) Beta Review + [v1-ios-testflight-checklist.md](./v1-ios-testflight-checklist.md) donanım testi ve mağaza gönderimleri.
+- **Tamamlanan V1 Temeli:** Faz V1-0..V1-7 (V1 sağlayıcı görünürlüğü, WebDAV kök/`MKCOL`, `AfterFirstUnlock`, OneDrive & Yandex Disk, `.media` → okunabilir dosya düzeni, macOS/Android 1.0.0 release paketleri, WebRTC/TURN Uzak PC + hücresel ayarı) ve 06.12.2026 yayın-öncesi geliştirme paketleri (güvenlik/cron sertleştirme, iOS Keychain temizliği, çökme raporlama, AGPLv3/yasal belgeler/SBOM, AdMob interstitial, Android UI düzeltmeleri, `my-module` → `native`) tamamlandı. *(Kalan dış konsol adımları: `pod install` yerel ağda, `wrangler deploy`, gerçek AdMob kimlikleri, Apple DSA onayı sonrası TestFlight Beta Review & [v1-ios-testflight-checklist.md](./v1-ios-testflight-checklist.md) donanım testi.)*
 
 ## Desktop Mağaza & Dağıtım Güncellemesi (08–09.12.2026)
 
@@ -87,11 +25,35 @@ Aşağıdaki 7 yayın-öncesi geliştirme paketi uygulandı ve doğrulandı; yal
   - App Store Connect (`Kloda: Masaüstü Yedekleme`) mağaza bilgileri tamamlanıp yüklenen `.pkg` build'i seçilerek incelemeye gönderilecek.
   - SignPath Foundation onayı gelince `SIGNPATH_*` secret/variable'ları eklenip `release-windows.yml` (`submit_signpath: true`, `publish_release: true`) çalıştırılacak.
 
+## iOS Testleri & Android Parite Planı (10.12.2026)
+
+Windows (`MMHA`) ile eşleştirilmiş iOS Simulator (`iPhone 17 Pro`) üzerinden yürütülecek sıralı düzeltme ve doğrulama planı *(Not: geçici 3 simülatör dosyası — `KlodaPairingSession.swift` içindeki `#if targetEnvironment(simulator)` kaldırmaları, `identity_macos.rs`, `installation_files.rs` — testler bitene kadar commit edilmeden tutulur; test sonunda `identity_macos.rs` ve `installation_files.rs` `git checkout` ile geri alınır, `KlodaPairingSession.swift` içinde ise kalıcı `resetLocalPairing` korunarak yalnızca `#if` simülatör korumaları geri yüklenir + `node tools/build-native-ios.mjs` çalıştırılır)*:
+
+1. [x] **iOS Photos canlı toplam bayt / öğe ilerlemesi:** *(6. maddede özel `fileSize` KVC çağrısı kaldırıldığı için Dosyalar'da resmi baytlar, Fotoğraflar'da sabit toplam üzerinden `X / N` öğe ilerlemesi `0 / 401 → 28 / 401` kullanılır.)*
+2. [x] **iOS Photos deterministik sıralama:** `IosPhotosSource.assets()` içindeki `PHAsset.fetchAssets` çağrısına `PHFetchOptions` (`creationDate` sıralaması) ekleyerek karışık aktarımı gidermek. *(Not: `67d47ee4-...jpg` UUID isimleri Kloda hash'i değil, iOS Photos'taki gerçek `originalFilename` değeridir.)*
+3. [x] **Aktivite ekranı tekrarlayan hata/durum sadeleştirmesi:** `activity-page.tsx` içinde `queue.run` ile `queue.automaticRun` anlamsal faz eşleştirmesiyle tek özet satırda birleştirildi, `automatic_unavailable` engelleyici hata olmaktan çıkarıldı (`home-status.ts`), `denied` taşkını (`IosPhotosRunner.swift`) engellendi.
+4. [x] **iOS SMB / SFTP / FTPS canlı bayt ilerlemesi (Android `9f015ec0` paritesi):** `IosSmbQueue.swift`, `IosSftpQueue.swift` ve `IosFtpsQueue.swift` içine `IosWebDavQueue.swift` / Android'deki gibi canlı `completedBytes` / `totalBytes` raporlaması eklemek.
+5. [x] **iOS ön planda anında `resumeAutomatic` paritesi (`c906ab44`):** `IosAutomaticCoordinator.resume()` çağrısının ön plandayken aktarımı beklemeden başlatmasını doğrulayıp Android ile eşitlemek.
+6. [x] **Takılan / okunamayan dosya atlama, `resetLocalPairing` & iCloud/kesintisiz aktarım akışı (iOS V1):**
+   - `IosPhotosSource.swift` içinden özel `fileSize` KVC çağrısı kaldırıldı; `resourceList` yalnızca orijinal medya kaynaklarını (`.photo`, `.video`, `.audio`, `.alternatePhoto`, `.pairedVideo` — Live Photo tamlığı zorunlu) alacak şekilde düzeltildi; `.limited` izni `photo_limited_access` olarak ayrıldı.
+   - **Seçenek C (PC-özel, kuyruk başına onaylı, ön plan iCloud):** İlk geçiş `isNetworkAccessAllowed = false` ile yalnızca cihazdakileri yedekler; `.networkAccessRequired` öğeler donmuş onaylı kuyrukta tutulur ve hem Ana Sayfa'da (`home-icloud-banner.tsx`) hem `activity-page.tsx` içinde sakin bilgi kartı + **`[iCloud orijinallerini de yedekle]`** aksiyonu gösterilir.
+   - **`continuity_lost` kurtarma + hızlı iCloud hatası:** `resetLocalPairing` (iOS + Android + `PairingModal`) eklendi; erişilemeyen iCloud'da 3 ardışık hatada `icloud_unavailable` ile hızlı durma ve `onIdle` üzerine yazma engeli eklendi.
+   - **Kesinti & güvenlik korumaları:** Ön planda `isIdleTimerDisabled = true` (duraklat/bitişte `false`), `export()` öncesi aynı hedef + sürüm için doğrulanmış tüm kaynaklar tamsa erken atlama, `NWPathMonitor` Wi-Fi düşüşünde anında `cancelDataRequest`, `thermalState >= .serious` duraklatma, yazarken disk tabanı (`150 MB`) + `ENOSPC` kısmi dosya temizliği ve yalnızca geçici öğe hatalarında sonda 1 tekrar.
+7. [x] **iOS Arka Plan Aktarım Testi:** Ön plandan arka plana geçiş (`uiInactive()` → `files.pause()`) ve geri dönüş (`uiActive()`) yaşam döngüsü Simulator üzerinde doğrulandı; `lldb` ile `_simulateLaunchForTaskWithIdentifier("com.kloda.app.backup.processing")` çağrıldığında Simulator `dasd` servisinin `BGProcessingTaskRequest` kaydını `.unavailable` (`automatic_unavailable`) ile reddettiği gözlendi (gerçek `BGTaskScheduler` zamanlaması fiziksel cihaz TestFlight kontrol listesinde).
+8. [x] **iOS Protokol & Bulut Testleri:** Yerel sözleşme/birim testleri (`test-ios-webdav-journal.py`, `test-ios-sftp-contracts.py`, `test-ios-ftps-contracts.py`, `cloud-destinations.spec.ts`, `connections/*`, `webdav-backups`/`sftp`/`ftps`/`smb` Jest paketleri) geçti; V1 görünürlüğü, `KlodaSyncRuntime.podspec` bayrakları ve 4 protokol kuyruğunda (`WebDAV`/`SMB`/`SFTP`/`FTPS`) canlı bayt ilerlemesi doğrulandı (canlı harici OAuth/SMB/SFTP/FTPS ağ oturumları fiziksel cihaz / canlı hesap adımında).
+9. [x] **iOS Live Activity Kod Doğrulaması:** `IosLiveActivityStatus.swift` (`syncing` fazının `automaticError` / `errorCode` öncesine alınması, `automatic_unavailable` engelleyici hatadan çıkarılması, çoklu `others` hedef desteği), `IosLiveActivity.swift` (`resume(foreground: true)` ve `SMB`/`SFTP`/`FTPS`/bulut hedeflerinin `observe()` içine eklenmesi) ve `with-live-activity.cjs` + `KlodaLiveActivity.strings` (`en`/`tr`/`de`) sağlayıcı anahtarları düzeltilip `xcodebuild` ile derlendi.
+
 ## Post-V1 Queued Roadmap (V1.1 / V2)
 
 - **V1.0.1 — Mobil UI & Metin Düzeltmeleri:**
   - Ana Sayfa (`Durum`) hedef ikonlarında bulut sağlayıcıları (`Dropbox`, `OneDrive`, `Nextcloud`, `Yandex Disk`) için genel bulut ikonu yerine `ProviderIcon` bileşeni gösterilecek.
   - `transfer.errors.review_required` uyarı metni yalnızca geri yükleme değil yedekleme çakışması durumunu da kapsayacak şekilde netleştirilecek.
+- **V1.1 — iOS İleri PhotoKit & Arka Plan İyileştirmeleri (13.12.2026 Kararı):**
+  - iOS Sınırlı Erişim (`Limited Access`) desteği ve sayacın yanında bilgilendirme metni (`Kloda yalnızca izin verdiğiniz fotoğrafları görebiliyor`).
+  - `PHCloudIdentifier` ile telefon değişikliğinde aday eşleştirme ve çapraz cihaz hash doğrulama.
+  - iOS 26+ kullanıcı başlatmalı `BGContinuedProcessingTask` ile arka planda iCloud indirme desteği (ve iOS arka plan Keychain yolunun ayrıca doğrulanması).
+  - Android PC hedefi için `blocked` öğelerde "Atla / Yeniden dene" ekranı; NAS/bulut ("Aktarıldı") ile PC ("Bütünlüğü doğrulandı") durum etiketi ayrımı.
+  - Fiziksel iPhone kabul kriteri notları: Wi-Fi kaybında iptal isteği + yeni indirme başlatmama + kısmi staging temizliği; düşük alanda yeniden ölçüm güvenlik tabanının üstündeyse küçüklere devam; ciddi ısınma ayrı test edilir.
 - **V1.1 — Fast Resume (skip unchanged re-hashing):** Skip re-reading/SHA-256 hashing (`currentDigest`) for already-completed photos whose `queued_source_file.revision` (`date_modified` + `size_bytes`) has not changed, so resuming multi-GB libraries jumps to new items in seconds instead of re-hashing existing GBs.
 - **V1.1 — Offline PC Fast-Fail & Connecting/Retry UI State:** Skip the 20s TURN fallback stage in `packages/pairing-native/src/remote_phone.rs` when STUN signaling receives zero answer from an offline PC (preventing ~40s per failed attempt), and separate `connecting` / `retry_wait` (60s backoff while worker stays alive) from active `syncing` ("Yedekleniyor") in `home-status.ts` / `home-page.tsx` so an unreachable PC never looks like an active transfer.
 - **V1.1 — Mobile Onboarding & Desktop Download Guidance:** Replace the first-launch `intro` visual/illustration with a cleaner design, and add Kloda Desktop (`macOS` / `Windows`, `kloda.app`) download + one-tap Share/Copy link guidance in `pairing`/`computer`/`PairingModal`, `connections` (empty PC state), `intro`/`setup` (3-step PC flow), and `settings` (`TR`/`EN`/`DE`).

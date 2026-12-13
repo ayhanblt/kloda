@@ -12,6 +12,7 @@
     "description": "Ausgewählte Dateien und Fotos werden über das lokale WLAN direkt an deinen Computer gesendet.",
     "running": "Dateien werden gesendet",
     "waiting": "Wartet auf Synchronisierung",
+    "completed": "Sicherung abgeschlossen",
     "peer": "Computer: {{fingerprint}}",
     "count": "{{count}} dauerhaft gespeicherte Aufträge",
     "bytes": "{{acknowledged}} / {{total}} vom PC bestätigt",
@@ -70,6 +71,8 @@
       "cancelled": "Vorgang abgebrochen. Unvollständige Aufträge bleiben erhalten; Erfolg wird nicht angenommen.",
       "manifest_invalid": "Das Photos-Manifest ist unvollständig, nicht unterstützt oder widersprüchlich. Es wird nicht importiert.",
       "photo_permission_lost": "Vollständiger Photos-Zugriff ist zur sicheren Prüfung vorhandener Assets erforderlich. Zugriff erlauben und erneut versuchen; keine doppelte Kopie.",
+      "photo_limited_access": "Kloda V1 benötigt vollen Fotozugriff, um Alben und die gesamte Mediathek vollständig zu prüfen. Erteile in den Einstellungen vollen Zugriff.",
+      "thermal_throttled": "Der iCloud-Download wurde pausiert, da das Gerät warm ist. Nach dem Abkühlen fortsetzen.",
       "photo_review_required": "Photos-Import wartet auf Prüfung. Eine frühere Kopie kann bereits existieren; kein automatischer zweiter Import.",
       "destination_unavailable": "Das Wiederherstellungsziel konnte nicht geschrieben und zurückgelesen werden. Wähle einen anderen Ort; es wird kein Erfolg angenommen.",
       "destination_permission_lost": "Der Zugriff auf das Wiederherstellungsziel ging verloren. Wähle eine neue Datei und versuche es erneut.",
@@ -144,7 +147,8 @@
       "recovery_code_invalid": "Dieser Wiederherstellungscode ist ungültig. Vielleicht ein Tippfehler; prüfe alle Gruppen.",
       "cellular_disabled": "Sicherungen über Mobilfunk sind deaktiviert. Verbinden Sie sich mit einem WLAN oder erlauben Sie mobile Daten in den Einstellungen.",
       "remote_unavailable": "Der gekoppelte Computer ist weder lokal noch per Fernzugriff erreichbar.",
-      "turn_quota_exceeded": "Monatliches Relay-Kontingent erreicht. Nur direkte WLAN-/P2P-Verbindungen verfügbar."
+      "turn_quota_exceeded": "Monatliches Relay-Kontingent erreicht. Nur direkte WLAN-/P2P-Verbindungen verfügbar.",
+      "icloud_unavailable": "iCloud-Originale konnten nicht geladen werden. Prüfe die iCloud-Fotos-Anmeldung und die Internetverbindung auf diesem Gerät."
     },
     "rebackup": "Diese Version erneut sichern",
     "rebackupConfirm": "Diese unveränderte Quellversion ausdrücklich erneut an den gekoppelten Computer senden? Der Computer muss den Dateizugriff erlauben.",
@@ -152,6 +156,11 @@
     "automaticPaused": "Die automatische Sicherung ist pausiert. Sie bleibt pausiert, bis du sie ausdrücklich fortsetzt.",
     "continueAutomatic": "Fortsetzen",
     "pauseExplanation": "Pausieren stoppt die laufende Übertragung und die automatische Sicherung. Jetzt synchronisieren startet nur einen Durchlauf und aktiviert die automatische Sicherung nicht.",
+    "icloud": {
+      "summary": "{{local}} Elemente vom Gerät gesichert. {{pending}} Elemente warten auf den Original-Download aus iCloud.",
+      "action": "Auch iCloud-Originale sichern",
+      "lowSpaceHint": "{{count}} große iCloud-Elemente wurden wegen knappem Speicher übersprungen. Lade diese Originale am Computer aus iCloud herunter, statt sie auf dem Telefon zu löschen."
+    },
     "retryWaiting": "Warten auf erneuten Versuch",
     "runAttempt": "Zugriffsversuch {{attempt}} / 5",
     "retryAt": "Frühestens {{time}} erneut, während Kloda aktiv ist.",
@@ -298,6 +307,12 @@
       "pc_confirmed": "Verbindung zum Computer getrennt. Vorhandene Sicherungen bleiben erhalten.",
       "local_only": "Auf diesem Telefon entfernt. Zum erneuten Verbinden einen neuen QR-Code am Computer scannen.",
       "pc_unconfirmed": "Computer konnte nicht erreicht werden."
+    },
+    "resetLocal": {
+      "title": "Fehlerhafte Kopplung zurücksetzen?",
+      "button": "Zugriff entfernen und zurücksetzen",
+      "consequences": "Löscht den nicht bestätigten Kopplungseintrag auf diesem Telefon; vorhandene Sicherungen auf dem Computer bleiben erhalten. Danach kannst du einen neuen QR-Code scannen.",
+      "confirmBody": "Entfernt die nicht bestätigte Computer-Kopplung und das PC-Sicherungsziel auf diesem Telefon. Vorhandene Sicherungen auf dem Computer bleiben erhalten."
     },
     "phases": {
       "idle": {

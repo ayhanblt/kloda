@@ -4,14 +4,19 @@ import CryptoKit
 import Darwin
 
 final class IosPhotosRunner {
+  static let diskFloorBytes: Int64 = 150_000_000
   let connection: IosFilesConnection
   let check: () throws -> Void
   private(set) var errorCode: String?
+  private(set) var icloudPendingAssetIds: [String] = []
+  private(set) var localCompletedCount: Int = 0
+  private(set) var icloudSpaceSkippedCount: Int = 0
   private var visited = Set<String>()
   init(connection: IosFilesConnection, check: @escaping () throws -> Void) { self.connection = connection; self.check = check }
 
-  func run(record: String, rebackup: String?) throws {
+  func run(record: String, rebackup: String?, allowIcloud: Bool = false, allowedAssetIds: Set<String>? = nil, wifiCheck: (() -> Bool)? = nil, onProgress: ((Int, Int) -> Void)? = nil) throws {
     visited.removeAll(); errorCode = nil
+    icloudPendingAssetIds = []; localCompletedCount = 0; icloudSpaceSkippedCount = 0
     let journal = try IosSyncJournal(), snapshots = try IosFilesSnapshot()
     let selections = try IosPhotosSource.currentSelections()
     let selected = try rebackup.map { id -> IosFilesJob in
@@ -21,23 +26,104 @@ final class IosPhotosRunner {
       }
       return value
     }
+    enum AssetOutcome { case completed, icloudDeferred, failed }
     var seen = Set<String>(), found = false
+    var retryAssets: [(PHAsset, IosPhotosSelection)] = []
+    let handleAsset: (PHAsset, IosPhotosSelection, Bool) throws -> AssetOutcome = { asset, selection, isRetry in
+      try self.check()
+      if allowIcloud {
+        if ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue {
+          throw IosPairingFailure.native("thermal_throttled")
+        }
+        if let wifiCheck, !wifiCheck() {
+          throw IosPairingFailure.native("wifi_required")
+        }
+        if let free = IosPhotosSource.availableDiskSpaceBytes(), free < Self.diskFloorBytes {
+          throw IosPairingFailure.native("local_storage_full")
+        }
+      }
+      do {
+        try self.publish(asset, selection: selection, record: record, selected: selected, allowIcloud: allowIcloud, journal: journal, snapshots: snapshots)
+        return .completed
+      } catch {
+        let code = IosFilesQueue.failure(error).code
+        if code == "icloud_network_required" && !allowIcloud {
+          self.icloudPendingAssetIds.append(asset.localIdentifier)
+          return .icloudDeferred
+        }
+        if code == "local_storage_full" && allowIcloud {
+          self.icloudSpaceSkippedCount += 1
+          if let free = IosPhotosSource.availableDiskSpaceBytes(), free >= Self.diskFloorBytes {
+            return .failed
+          }
+          self.errorCode = code
+          throw error
+        }
+        if ["cancelled", "candidate_stale", "settings_changed", "storage_failure",
+            "photo_permission_lost", "photo_limited_access", "wifi_required", "thermal_throttled",
+            "lan_unavailable", "connection_closed", "remote_unavailable",
+            "denied", "backup_permission_denied", "backup_unavailable", "backup_full", "backup_scope_changed"].contains(code) {
+          self.errorCode = code
+          throw error
+        }
+        if !isRetry && allowIcloud && ["source_unavailable", "outcome_unknown"].contains(code) {
+          retryAssets.append((asset, selection))
+          return .failed
+        }
+        self.errorCode = code
+        return .failed
+      }
+    }
+    var candidates: [(PHAsset, IosPhotosSelection)] = []
     for selection in selections {
       let assets: [PHAsset]
       do { assets = try IosPhotosSource.assets(selection: selection) }
-      catch { errorCode = IosFilesQueue.failure(error).code; continue }
+      catch {
+        let code = IosFilesQueue.failure(error).code; errorCode = code
+        if ["photo_permission_lost", "photo_limited_access"].contains(code) { throw error }
+        continue
+      }
       for asset in assets where seen.insert(asset.localIdentifier).inserted {
         try check()
+        if let allowedAssetIds, !allowedAssetIds.contains(asset.localIdentifier) { continue }
         if let selected, !selected.reference.hasPrefix(IosFilesJob.photosReferencePrefix + asset.localIdentifier + ":") { continue }
         found = true
-        do { try publish(asset, selection: selection, record: record, selected: selected, journal: journal, snapshots: snapshots) }
-        catch {
-          let code = IosFilesQueue.failure(error).code; errorCode = code
-          if ["cancelled", "candidate_stale", "settings_changed", "storage_failure"].contains(code) { throw error }
+        candidates.append((asset, selection))
+      }
+    }
+    var succeeded = 0
+    let total = candidates.count
+    var consecutiveIcloudFailures = 0
+    if total > 0 { onProgress?(0, total) }
+    for (asset, selection) in candidates {
+      try check()
+      switch try handleAsset(asset, selection, false) {
+      case .completed:
+        succeeded += 1
+        consecutiveIcloudFailures = 0
+        onProgress?(succeeded, total)
+      case .icloudDeferred:
+        break
+      case .failed:
+        if allowIcloud {
+          consecutiveIcloudFailures += 1
+          if succeeded == 0 && consecutiveIcloudFailures >= 3 {
+            self.errorCode = "icloud_unavailable"
+            throw IosPairingFailure.native("icloud_unavailable")
+          }
         }
       }
     }
-    if rebackup == nil {
+    if allowIcloud && !retryAssets.isEmpty {
+      Thread.sleep(forTimeInterval: 1.5)
+      for (asset, selection) in retryAssets {
+        if try handleAsset(asset, selection, true) == .completed {
+          succeeded += 1
+          onProgress?(succeeded, total)
+        }
+      }
+    }
+    if rebackup == nil && !allowIcloud {
       for var job in try journal.filesJobs() where job.recordId == record && job.isPhotos
         && !["completed", "owner_deleted"].contains(job.state) && !visited.contains(job.id) {
         let activeSelection = selections.contains { $0.id == job.sourceId }
@@ -50,15 +136,34 @@ final class IosPhotosRunner {
     if selected != nil && !found { throw IosPairingFailure.native("source_unavailable") }
   }
 
-  private func publish(_ asset: PHAsset, selection: IosPhotosSelection, record: String, selected: IosFilesJob?,
+  private func publish(_ asset: PHAsset, selection: IosPhotosSelection, record: String, selected: IosFilesJob?, allowIcloud: Bool,
     journal: IosSyncJournal, snapshots: IosFilesSnapshot) throws {
     let stamp = try IosPhotosSource.stamp(asset: asset)
     let device = try journal.photoIdentity("installation", "photos-v1")
     let assetId = try journal.photoIdentity("asset", asset.localIdentifier)
+    let wire = try journal.photoIdentity("wire", assetId + ":manifest")
+    if selected == nil {
+      let completedManifests = try journal.readFileJobs(
+        "SELECT * FROM files_job WHERE record_id=? AND wire_source_id=? AND state='completed' ORDER BY rowid DESC LIMIT 1",
+        values: [record, wire])
+      if let manifestJob = completedManifests.first {
+        let allResourcesDone = try stamp.resources.allSatisfy { res in
+          let resWire = try journal.photoIdentity("wire", assetId + ":resource-\(res.type)")
+          let done = try journal.readFileJobs(
+            "SELECT * FROM files_job WHERE record_id=? AND wire_source_id=? AND revision=? AND state='completed' LIMIT 1",
+            values: [record, resWire, manifestJob.revision])
+          return !done.isEmpty
+        }
+        if allResourcesDone {
+          localCompletedCount += 1
+          return
+        }
+      }
+    }
     let albums = try IosPhotosSource.albums(asset: asset).map { album in
       try IosPhotoAlbum(id: journal.photoIdentity("album", album.localIdentifier), name: album.title)
     }
-    let exported = try IosPhotosSource.export(asset: asset, check: check, snapshots: snapshots)
+    let exported = try IosPhotosSource.export(asset: asset, allowNetwork: allowIcloud, check: check, snapshots: snapshots)
     defer {
       // A failed upload retains its immutable snapshot for status/resume after process restart.
       let retained = Set((try? journal.filesJobs())?.filter { !["completed", "owner_deleted"].contains($0.state) }.map(\.snapshot) ?? exported.map(\.snapshot))
@@ -73,7 +178,6 @@ final class IosPhotosRunner {
     let signature = IosFilesTransfer.encode(Data(SHA256.hash(data: signatureData)))
     let revision = try journal.photoRevision(asset: assetId, signature: signature)
     let reference = IosFilesJob.photosReferencePrefix + asset.localIdentifier + ":manifest"
-    let wire = try journal.photoIdentity("wire", assetId + ":manifest")
     let prior = try journal.readFileJobs("SELECT * FROM files_job WHERE record_id=? AND wire_source_id=? AND revision=? ORDER BY rowid DESC", values: [record, wire, String(revision)])
     // Reconcile the sidecar first: deleting a selected version must not recreate its resources.
     var previous = prior.first(where: { $0.state == "completed" })
@@ -168,6 +272,7 @@ final class IosPhotosRunner {
         guard current.name == resource.name, current.sha256 == resource.sha256, current.size == resource.size else { throw IosPairingFailure.invalidReply }
       }
     })
+    localCompletedCount += 1
   }
 
   private func upload(_ job: inout IosFilesJob, journal: IosSyncJournal, snapshots: IosFilesSnapshot,
@@ -188,7 +293,7 @@ final class IosPhotosRunner {
       let code = IosFilesQueue.failure(error).code
       job.errorCode = code
       if code == "owner_deleted" { job.state = "owner_deleted" }
-      else if job.state != "completed" { job.state = ["cancelled", "settings_changed", "candidate_stale"].contains(code) ? "paused" : "blocked" }
+      else if job.state != "completed" { job.state = ["cancelled", "settings_changed", "candidate_stale", "denied", "backup_permission_denied"].contains(code) ? "paused" : "blocked" }
       try journal.saveFileJob(job); throw error
     }
   }

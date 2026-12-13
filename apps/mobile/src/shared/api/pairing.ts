@@ -42,6 +42,7 @@ export interface PairingApi {
   cancel(operationId: string): Promise<PairingStatus>;
   resume(recordId: string): Promise<PairingStatus>;
   removePairing(recordId: string, online: boolean): Promise<PairingStatus>;
+  resetLocalPairing?(): Promise<PairingStatus>;
   close(): Promise<void>;
 }
 
@@ -54,6 +55,7 @@ interface NativePairingModule {
   cancel(operationId: string): Promise<unknown>;
   resume(recordId: string): Promise<unknown>;
   removePairing(recordId: string, online: boolean): Promise<unknown>;
+  resetLocalPairing?(): Promise<unknown>;
   close(): Promise<void>;
 }
 
@@ -141,6 +143,10 @@ export const pairing: PairingApi = {
   cancel: (operationId) => invoke((native) => native.cancel(operationId)),
   resume: (recordId) => invoke((native) => native.resume(recordId)),
   removePairing: (recordId, online) => invoke((native) => native.removePairing(recordId, online)),
+  resetLocalPairing: () => invoke((native) => {
+    if (typeof native.resetLocalPairing !== 'function') throw new PairingError('native_unsupported');
+    return native.resetLocalPairing();
+  }),
   close: async () => {
     try { await module().close(); }
     catch (error) { throw new PairingError(pairingErrorCode(error)); }

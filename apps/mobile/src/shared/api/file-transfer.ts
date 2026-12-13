@@ -46,6 +46,11 @@ export interface FileQueue {
   hasMore: boolean;
   errorCode?: string;
   transportMode?: TransportMode;
+  icloudPendingCount?: number;
+  localCompletedCount?: number;
+  icloudSpaceSkippedCount?: number;
+  photoCompletedCount?: number;
+  photoTotalCount?: number;
 }
 export interface CompletedBackup {
   id: string;
@@ -67,6 +72,7 @@ export const photoManifestPrefix = 'kloda-photo-v1-';
 interface NativeFiles {
   rebackupFile(record: string, job: string): Promise<unknown>;
   runFiles(record: string): Promise<unknown>;
+  runIcloudOriginals?(record: string): Promise<unknown>;
   queueStatus(): Promise<unknown>;
   pauseFiles(): Promise<unknown>;
   resumeAutomatic(): Promise<unknown>;
@@ -133,8 +139,20 @@ export function fileQueueFromNative(value: unknown): FileQueue {
   const rawMode = 'transportMode' in value ? value.transportMode : undefined;
   const transportMode = rawMode === 'lan' || rawMode === 'remote_p2p' || rawMode === 'remote_relay' ? rawMode : undefined;
   if (rawMode != null && transportMode === undefined) throw new Error('outcome_unknown');
+  const countField = (key: string): number | undefined => {
+    if (!(key in value)) return undefined;
+    const raw = (value as Record<string, unknown>)[key];
+    if (raw == null) return undefined;
+    if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0) throw new Error('outcome_unknown');
+    return raw;
+  };
   return { automaticRun, running: value.running, jobs, totalJobs, completedJobs, acknowledgedBytes, totalBytes,
     hasMore: value.hasMore, run, automaticPaused, automaticError, notificationsEnabled, transportMode,
+    icloudPendingCount: countField('icloudPendingCount'),
+    localCompletedCount: countField('localCompletedCount'),
+    icloudSpaceSkippedCount: countField('icloudSpaceSkippedCount'),
+    photoCompletedCount: countField('photoCompletedCount'),
+    photoTotalCount: countField('photoTotalCount'),
     errorCode: 'errorCode' in value && value.errorCode != null ? text(value.errorCode) : undefined };
 }
 function automaticRunFromNative(value: unknown): AutomaticRun {
@@ -239,6 +257,10 @@ export const fileTransfer = {
   requestNotifications,
   status: () => invoke((native) => native.queueStatus()),
   run: (recordId: string) => invoke((native) => native.runFiles(recordId)),
+  runIcloudOriginals: (recordId: string) => invoke((native) => {
+    if (typeof native.runIcloudOriginals !== 'function') throw new Error('native_unsupported');
+    return native.runIcloudOriginals(recordId);
+  }),
   rebackup: (record: string, job: string) => invoke((native) => native.rebackupFile(record, job)),
   pause: () => invoke((native) => native.pauseFiles()),
   resumeAutomatic: () => invoke((native) => native.resumeAutomatic()),

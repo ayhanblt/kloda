@@ -52,16 +52,31 @@ enum IosPhotosSource {
   static func assets(selection: IosPhotosSelection) throws -> [PHAsset] {
     try permission()
     guard try currentSelections().contains(selection) else { throw failure("source_changed") }
+    let options = PHFetchOptions()
+    options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
     let result: PHFetchResult<PHAsset>
-    if selection.reference == "photos-library" { result = PHAsset.fetchAssets(with: nil) }
+    if selection.reference == "photos-library" { result = PHAsset.fetchAssets(with: options) }
     else {
       guard let album = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [selection.reference], options: nil).firstObject,
         album.assetCollectionSubtype == .albumRegular else { throw failure("review_required") }
-      result = PHAsset.fetchAssets(in: album, options: nil)
+      result = PHAsset.fetchAssets(in: album, options: options)
     }
     var assets: [PHAsset] = []
     result.enumerateObjects { asset, _, _ in assets.append(asset) }
     return assets
+  }
+  static func estimatedAllSourceBytes(files: [IosFilesSelection]? = nil) -> Int64 {
+    var total: Int64 = 0
+    let fileSelections = files ?? ((try? IosFilesSelection.current()) ?? [])
+    for source in fileSelections {
+      guard let scanned = try? IosSourceScanner().scanDirectory(bookmark: source.bookmark) else { continue }
+      for item in scanned where item.size > 0 { total += item.size }
+    }
+    return total
+  }
+  static func availableDiskSpaceBytes() -> Int64? {
+    let url = URL(fileURLWithPath: NSHomeDirectory())
+    return (try? url.resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity.map(Int64.init)
   }
   static func albums(asset: PHAsset) throws -> [IosPhotosAlbumReference] {
     try permission()
@@ -94,7 +109,7 @@ enum IosPhotosSource {
     guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [expected.localIdentifier], options: nil).firstObject,
       try stamp(asset: asset) == expected else { throw failure("source_changed") }
   }
-  static func export(asset: PHAsset, check: @escaping () throws -> Void,
+  static func export(asset: PHAsset, allowNetwork: Bool = false, check: @escaping () throws -> Void,
     snapshots: IosFilesSnapshot) throws -> [IosPhotosExportedResource] {
     try check()
     let before = try stamp(asset: asset)
@@ -103,7 +118,7 @@ enum IosPhotosSource {
     do {
       for resource in resources {
         try check()
-        let value = try stream(resource, check: check, snapshots: snapshots)
+        let value = try stream(resource, allowNetwork: allowNetwork, check: check, snapshots: snapshots)
         exported.append(value)
       }
       try check()
@@ -114,26 +129,38 @@ enum IosPhotosSource {
       throw error
     }
   }
+  private static let originalMediaTypes: Set<PHAssetResourceType> = [
+    .photo, .video, .audio, .alternatePhoto, .pairedVideo
+  ]
   private static func resourceList(_ asset: PHAsset) throws -> [PHAssetResource] {
-    let resources = PHAssetResource.assetResources(for: asset).sorted { $0.type.rawValue < $1.type.rawValue }
-    guard (1...8).contains(resources.count), Set(resources.map { $0.type.rawValue }).count == resources.count,
-      resources.allSatisfy({ (1...12).contains($0.type.rawValue) && $0.assetLocalIdentifier == asset.localIdentifier
+    let all = PHAssetResource.assetResources(for: asset)
+    let resources = all
+      .filter { originalMediaTypes.contains($0.type) }
+      .sorted { $0.type.rawValue < $1.type.rawValue }
+    guard !resources.isEmpty, (1...8).contains(resources.count),
+      Set(resources.map { $0.type.rawValue }).count == resources.count,
+      resources.allSatisfy({ $0.assetLocalIdentifier == asset.localIdentifier
         && validName($0.originalFilename) && UTType($0.uniformTypeIdentifier)?.preferredMIMEType != nil }) else {
       throw failure("review_required")
     }
+    if asset.mediaSubtypes.contains(.photoLive) {
+      let types = Set(resources.map(\.type))
+      guard types.contains(.photo) && types.contains(.pairedVideo) else {
+        throw failure("review_required")
+      }
+    }
     return resources
   }
-  private static func stream(_ resource: PHAssetResource, check: @escaping () throws -> Void,
+  private static func stream(_ resource: PHAssetResource, allowNetwork: Bool, check: @escaping () throws -> Void,
     snapshots: IosFilesSnapshot) throws -> IosPhotosExportedResource {
     guard let mime = UTType(resource.uniformTypeIdentifier)?.preferredMIMEType else { throw failure("review_required") }
     let (name, handle) = try snapshots.createStaging()
     var retained = false
     defer { try? handle.close(); if !retained { try? snapshots.discard(name) } }
-    let state = StreamState(handle: handle, check: check)
+    let state = StreamState(handle: handle, check: check, enforceDiskFloor: allowNetwork)
     let manager = PHAssetResourceManager.default()
     let options = PHAssetResourceRequestOptions()
-    // A local backup does not implicitly authorize downloading originals from iCloud.
-    options.isNetworkAccessAllowed = false
+    options.isNetworkAccessAllowed = allowNetwork
     let request = manager.requestData(for: resource, options: options,
       dataReceivedHandler: { state.receive($0) }, completionHandler: { state.finish($0) })
     var cancelled = false
@@ -165,21 +192,28 @@ enum IosPhotosSource {
       }
   }
   private static func permission() throws {
+    let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+    if status == .authorized { return }
     // Limited access cannot establish complete album membership for the v1 sidecar.
-    guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else {
-      throw failure("photo_permission_lost")
-    }
+    if status == .limited { throw failure("photo_limited_access") }
+    throw failure("photo_permission_lost")
   }
   private static func failure(_ code: String) -> IosPairingFailure { .native(code) }
 
   private final class StreamState {
+    private static let diskFloorBytes: Int64 = 150_000_000
+    private static let diskCheckStride: Int64 = 4_194_304
     private let condition = NSCondition()
     private let handle: FileHandle
     private let check: () throws -> Void
+    private let enforceDiskFloor: Bool
     private var error: Error?
     private var done = false
     private var count: Int64 = 0
-    init(handle: FileHandle, check: @escaping () throws -> Void) { self.handle = handle; self.check = check }
+    private var nextDiskCheck: Int64 = diskCheckStride
+    init(handle: FileHandle, check: @escaping () throws -> Void, enforceDiskFloor: Bool = false) {
+      self.handle = handle; self.check = check; self.enforceDiskFloor = enforceDiskFloor
+    }
     var failed: Bool { condition.lock(); defer { condition.unlock() }; return error != nil }
     func fail(_ value: Error) { condition.lock(); defer { condition.unlock() }; if error == nil { error = value } }
     func receive(_ data: Data) {
@@ -189,13 +223,21 @@ enum IosPhotosSource {
         try check()
         let (next, overflow) = count.addingReportingOverflow(Int64(data.count))
         guard !overflow else { throw IosPhotosSource.failure("review_required") }
+        if enforceDiskFloor && next >= nextDiskCheck {
+          nextDiskCheck = next + Self.diskCheckStride
+          if let free = IosPhotosSource.availableDiskSpaceBytes(), free < Self.diskFloorBytes {
+            throw IosPhotosSource.failure("local_storage_full")
+          }
+        }
         try data.withUnsafeBytes { bytes in
           var offset = 0
           while offset < bytes.count {
             try check()
             let written = Darwin.write(handle.fileDescriptor, bytes.baseAddress!.advanced(by: offset), min(65_536, bytes.count - offset))
             if written < 0 && errno == EINTR { continue }
-            guard written > 0 else { throw IosFilesSource.ioFailure() }
+            guard written > 0 else {
+              throw errno == ENOSPC ? IosPhotosSource.failure("local_storage_full") : IosFilesSource.ioFailure()
+            }
             offset += written
           }
         }
@@ -204,7 +246,13 @@ enum IosPhotosSource {
     }
     func finish(_ value: Error?) {
       condition.lock(); defer { condition.unlock() }
-      if error == nil, value != nil { error = IosPhotosSource.failure("source_unavailable") }
+      if error == nil, let ns = value as NSError? {
+        if ns.domain == PHPhotosErrorDomain && ns.code == PHPhotosError.networkAccessRequired.rawValue {
+          error = IosPhotosSource.failure("icloud_network_required")
+        } else {
+          error = IosPhotosSource.failure("source_unavailable")
+        }
+      }
       done = true; condition.broadcast()
     }
     func wait() -> Bool {

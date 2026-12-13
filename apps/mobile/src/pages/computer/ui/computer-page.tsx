@@ -23,7 +23,7 @@ export function ComputerPage({ onBack, onActivity, embedded = false }: {
   const { t } = useTranslation();
   const insets = useContext(SafeAreaInsetsContext);
   const Surface = embedded ? View : NativeSafeArea;
-  const { snapshot, foreground, armScan, scan, stopScanning, cancel, resume, refresh, decide, unpair } = usePairing();
+  const { snapshot, foreground, armScan, scan, stopScanning, cancel, resume, refresh, decide, unpair, resetLocalPairing } = usePairing();
   const [scanning, setScanning] = useState(false);
   const [pcScope, setPcScope] = useState<PcScopeStatus | null>(null);
   const completed = useRef<string | null>(null);
@@ -106,6 +106,14 @@ export function ComputerPage({ onBack, onActivity, embedded = false }: {
     Alert.alert(t('pairing.unpair.title'), t('pairing.unpair.confirmBody'), [
       { text: t('pairing.unpair.cancel'), style: 'cancel' },
       { text: t('pairing.unpair.button'), style: 'destructive', onPress: () => { void unpair(recordId); } },
+    ], { cancelable: true });
+  };
+
+  const confirmLocalReset = () => {
+    if (!resetLocalPairing) return;
+    Alert.alert(t('pairing.resetLocal.title'), t('pairing.resetLocal.confirmBody'), [
+      { text: t('pairing.unpair.cancel'), style: 'cancel' },
+      { text: t('pairing.resetLocal.button'), style: 'destructive', onPress: () => { void resetLocalPairing(); } },
     ], { cancelable: true });
   };
 
@@ -221,6 +229,7 @@ export function ComputerPage({ onBack, onActivity, embedded = false }: {
           onResume={() => { void resume(); }}
           onRefresh={handleRefresh}
           onLeave={onBack}
+          onResetLocal={confirmLocalReset}
           onDecide={(decision, operationId, generation) => { void decide(decision, operationId, generation); }}
         />
       )}

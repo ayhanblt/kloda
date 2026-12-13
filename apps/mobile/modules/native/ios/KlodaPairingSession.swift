@@ -1,5 +1,7 @@
-import Foundation
+import CryptoKit
 import Darwin
+import Foundation
+import Security
 
 // Native UI state and opaque owner lifetime; the serial worker never blocks the UI on network I/O.
 final class KlodaPairingSession {
@@ -188,6 +190,58 @@ final class KlodaPairingSession {
           guard let object = value as? [String: Any] else { throw IosPairingFailure.invalidReply }
           return object
         })))
+      } catch { completion(.failure(self.failure(error))) }
+    }
+  }
+
+  func resetLocalPairing(completion: @escaping Completion) {
+    lock.lock()
+    guard active, !destroyed else {
+      lock.unlock()
+      completion(.failure(.native("candidate_stale")))
+      return
+    }
+    let existing = owner
+    owner = nil
+    nativeEpoch = nil
+    poisoned = false
+    invalidateLocked()
+    let ticket = generation
+    lock.unlock()
+    worker.async {
+      do {
+        if let existing {
+          try? IosPairingReply.empty(self.nativeRequest(owner: existing, command: ["kind": "close"]))
+        }
+        let support: URL
+        do {
+          support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: false)
+        } catch { throw IosPairingFailure.native("storage_failure") }
+        let directory = support.appendingPathComponent("kloda-pairing", isDirectory: true)
+        let epochFile = directory.appendingPathComponent("epoch", isDirectory: false)
+        if let epochData = try? Data(contentsOf: epochFile), epochData.count == 16 {
+          let hex = SHA256.hash(data: epochData).map { String(format: "%02x", $0) }.joined()
+          let tag = Data("com.kloda.pairing.v1.\(hex)".utf8)
+          let query: [CFString: Any] = [
+            kSecClass: kSecClassKey,
+            kSecAttrKeyClass: kSecAttrKeyClassPrivate,
+            kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom,
+            kSecAttrApplicationTag: tag,
+            kSecUseDataProtectionKeychain: true,
+          ]
+          _ = SecItemDelete(query as CFDictionary)
+        }
+        if FileManager.default.fileExists(atPath: directory.path) {
+          do { try FileManager.default.removeItem(at: directory) }
+          catch { throw IosPairingFailure.native("storage_failure") }
+        }
+        let newOwner = try self.ownerOnWorker(ticket: ticket)
+        let epoch = try self.check(owner: newOwner, ticket: ticket, foreground: true)
+        let value = try self.nativeRequest(owner: newOwner, command: ["kind": "status"], expectedEpoch: epoch)
+        let status = try IosPairingReply.status(value)
+        _ = try self.check(owner: newOwner, ticket: ticket, foreground: true)
+        completion(.success(status))
       } catch { completion(.failure(self.failure(error))) }
     }
   }

@@ -50,10 +50,12 @@ export function runProgress(run?: Omit<OtherRun, 'state'>, targetLabel?: string)
   }
   return value && targetLabel ? { ...value, targetLabel } : value;
 }
+const isBlockingError = (code?: string | null) => Boolean(code && code !== 'automatic_unavailable');
+
 export function otherTargetState(target: OtherTarget): HomeState {
   const state = target.run?.state;
   if (state === 'needs_attention') return 'attention';
-  if (state === 'exhausted' || target.errorCode || target.automaticError) return 'error';
+  if (state === 'exhausted' || target.errorCode || isBlockingError(target.automaticError)) return 'error';
   if (target.running || state === 'running') return 'syncing';
   // "safe" needs a finished run of this destination; no run yet, waiting or paused stays "waiting".
   return state === 'finished' && !target.run?.errorCode ? 'safe' : 'waiting';
@@ -85,13 +87,26 @@ function baseStatus(value: HomeObservation): { state: HomeState; progress?: Stat
   const pcError = folderPending && folderOnly(value.pcError) ? null : value.pcError;
   const queueError = folderPending && folderOnly(queue?.errorCode) ? null : queue?.errorCode;
   const queueAutoError = folderPending && folderOnly(queue?.automaticError) ? null : queue?.automaticError;
-  const errors = [pc && pcError, dav && value.webdavError, queueError, queueAutoError, webdav?.errorCode, webdav?.automaticError].filter(Boolean);
+  const errors = [
+    pc && pcError,
+    dav && value.webdavError,
+    queueError,
+    isBlockingError(queueAutoError) ? queueAutoError : null,
+    webdav?.errorCode,
+    isBlockingError(webdav?.automaticError) ? webdav?.automaticError : null,
+  ].filter(Boolean);
   const blockedJob = queue?.jobs.some(j => j.state === 'owner_deleted' || (j.state === 'blocked' && !(folderPending && folderOnly(j.errorCode))));
   const runAttention = queue?.run?.state === 'needs_attention' && !(folderPending && folderOnly(queue.run.errorCode));
   const runFailed = queue?.run?.state === 'failed' && !(folderPending && folderOnly(queue.run.errorCode));
   if (runAttention || webdav?.run?.state === 'needs_attention' || blockedJob) return { state: 'attention' };
   if (queue?.running || webdav?.running) {
     if (webdav?.running && webdav.run) return { state: 'syncing', progress: runProgress(webdav.run) };
+    if (queue?.running && queue.photoTotalCount !== undefined && queue.photoTotalCount > 0) {
+      return {
+        state: 'syncing',
+        progress: progress(BigInt(queue.photoCompletedCount ?? 0), BigInt(queue.photoTotalCount), 'operations'),
+      };
+    }
     if (queue?.acknowledgedBytes !== undefined && queue?.totalBytes !== undefined && BigInt(queue.totalBytes) > 0n) {
       return { state: 'syncing', progress: progress(BigInt(queue.acknowledgedBytes), BigInt(queue.totalBytes), 'bytes') };
     }

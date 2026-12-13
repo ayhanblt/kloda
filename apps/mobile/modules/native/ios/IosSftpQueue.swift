@@ -26,6 +26,9 @@ final class IosSftpQueue {
     let lease: IosBackgroundLease?
     let finished: ((IosSftpRun) -> Void)?
     var run: IosSftpRun
+    var completedBytes: Int64 = 0
+    var totalBytes: Int64 = 0
+    var completedIds = Set<String>()
     init(captured: IosSftpProfileCapture, sources: IosSftpSources, lease: IosBackgroundLease?, run: IosSftpRun, finished: ((IosSftpRun) -> Void)?) {
       self.captured = captured; self.sources = sources; self.lease = lease; self.run = run; self.finished = finished
     }
@@ -177,8 +180,21 @@ final class IosSftpQueue {
   private func attempt(_ value: Execution) {
     do {
       try check(value)
+      let estimate = IosPhotosSource.estimatedAllSourceBytes()
+      try IosWebDavContext.synchronized {
+        try self.check(value)
+        value.totalBytes = estimate
+      }
       let journal = try journal(), profiles = IosSftpProfiles(journal: journal), snapshots = try IosFilesSnapshot.sftp()
-      let track = { (job: IosSftpUpload) in try IosWebDavContext.synchronized { try self.check(value); try journal.track(run: value.run, job: job) } }
+      let track = { (job: IosSftpUpload) in
+        try IosWebDavContext.synchronized {
+          try self.check(value)
+          try journal.track(run: value.run, job: job)
+          if job.size > 0 && value.completedIds.insert(job.id).inserted {
+            value.completedBytes += job.size
+          }
+        }
+      }
       let cancelled = { (try? self.check(value)) == nil }
       try IosSftpFiles(profiles: profiles, snapshots: snapshots, track: track).run(cancelled: cancelled)
       try check(value)
@@ -244,7 +260,13 @@ final class IosSftpQueue {
         if let run = try journal.run(target: target) {
           let state = active?.run.id != run.id && (run.phase == "running" || !run.automatic && run.phase == "waiting") ? "paused" : run.phase
           var view: [String: Any] = ["id": run.id, "targetId": target, "automatic": run.automatic, "state": state, "attempts": run.attempts, "osAttempts": run.osAttempts, "counts": try journal.runCounts(run.id)]
-          if let error = run.error { view["errorCode"] = error }; if state == "waiting", let due = run.retryAt { view["retryAt"] = String(due) }; result["run"] = view
+          if let error = run.error { view["errorCode"] = error }; if state == "waiting", let due = run.retryAt { view["retryAt"] = String(due) }
+          if state == "running", let current = active, current.run.id == run.id, current.totalBytes > 0 {
+            let total = current.totalBytes
+            view["completedBytes"] = String(min(total, current.completedBytes))
+            view["totalBytes"] = String(total)
+          }
+          result["run"] = view
         }
       }
       return result

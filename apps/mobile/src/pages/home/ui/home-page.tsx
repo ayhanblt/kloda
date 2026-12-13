@@ -37,6 +37,7 @@ interface StatusViewProps {
   heroPermission?: GalleryPage['permission'] | null;
   heroLoading?: boolean;
   pcFolderPending?: { name?: string } | null;
+  icloudPending?: { local: number; pending: number } | null;
 }
 
 const styles = StyleSheet.create({
@@ -101,11 +102,16 @@ export function HomePage({ sourceCount, navigate }: { sourceCount: number; navig
   const pauseAll = () => { if (hasBaseTarget) void transfer.pause(); void model.otherControls?.pause(); };
   const resumeAll = () => { if (hasBaseTarget) void (manualPaused ? transfer.run() : transfer.resumeAutomatic()); if (otherPaused) void model.otherControls?.run(); };
   const pcFolderPending = pcSelected && model.pcScope?.state === 'not_approved' ? { name: model.pcName ?? undefined } : null;
+  const icloudPending = !transfer.queue?.running && (transfer.queue?.icloudPendingCount ?? 0) > 0
+    ? { local: transfer.queue?.localCompletedCount ?? 0, pending: transfer.queue?.icloudPendingCount ?? 0 }
+    : null;
   const targets: StatusTarget[] = [];
   if (pcSelected) targets.push({ id: 'pc', label: model.pcName || t('computer.title'), kind: 'pc', page: 'computer',
     state: pcFolderPending ? 'folderPending' : homeStatus({ sourceCount, pcSelected, pcScopeState: model.pcScope?.state ?? null, queue: transfer.queue, webdav: { configured: false, enabled: false, running: false }, pcError: transfer.error }).state,
-    progressText: transfer.queue?.running && transfer.queue.totalBytes !== undefined && BigInt(transfer.queue.totalBytes) > 0n
-      ? `${formatBytes(transfer.queue.acknowledgedBytes ?? '0', i18n.language)} / ${formatBytes(transfer.queue.totalBytes, i18n.language)}` : undefined });
+    progressText: transfer.queue?.running && (transfer.queue.photoTotalCount ?? 0) > 0
+      ? `${transfer.queue.photoCompletedCount ?? 0} / ${transfer.queue.photoTotalCount}`
+      : transfer.queue?.running && transfer.queue.totalBytes !== undefined && BigInt(transfer.queue.totalBytes) > 0n
+        ? `${formatBytes(transfer.queue.acknowledgedBytes ?? '0', i18n.language)} / ${formatBytes(transfer.queue.totalBytes, i18n.language)}` : undefined });
   if (webdav.status?.configured) targets.push({ id: webdav.status.targetId ?? 'webdav', label: webdav.status.config ? new URL(webdav.status.config.endpoint).hostname : t('onboarding.webdavTitle'), kind: 'nas', page: 'storage',
     state: webdav.status.enabled ? homeStatus({ sourceCount, pcSelected: false, queue: null, webdav: webdav.status, webdavError: webdav.error ?? transfer.webdavActionError }).state : 'disabled',
     progressText: targetProgressText(webdav.status.running, webdav.status.run, i18n.language) });
@@ -114,25 +120,12 @@ export function HomePage({ sourceCount, navigate }: { sourceCount: number; navig
   return <StatusView state={model.state} progress={model.progress} targets={targets} sourceCount={sourceCount}
     paused={transfer.queue?.automaticPaused === true || webdav.status?.run?.state === 'paused' || otherPaused} working={transfer.working || webdav.working || model.otherControls?.working === true}
     navigate={navigate} run={runAll} pause={pauseAll} resume={resumeAll}
-    heroPhotos={heroPhotos} heroPermission={heroPermission} heroLoading={heroLoading} pcFolderPending={pcFolderPending} />;
+    heroPhotos={heroPhotos} heroPermission={heroPermission} heroLoading={heroLoading} pcFolderPending={pcFolderPending} icloudPending={icloudPending} />;
 }
 
 export function StatusView({
-  state,
-  progress,
-  targets,
-  sourceCount,
-  paused,
-  working,
-  navigate,
-  run,
-  pause,
-  resume,
-  action = true,
-  heroPhotos = [],
-  heroPermission = null,
-  heroLoading = false,
-  pcFolderPending = null,
+  state, progress, targets, sourceCount, paused, working, navigate, run, pause, resume,
+  action = true, heroPhotos = [], heroPermission = null, heroLoading = false, pcFolderPending = null, icloudPending = null,
 }: StatusViewProps) {
   const { t, i18n } = useTranslation();
   const c = useThemeColors();
@@ -309,7 +302,7 @@ export function StatusView({
           navigate={navigate}
         />
       ) : (
-        <ConfiguredHomeSection state={state} targets={targets} navigate={navigate} pcFolderPending={pcFolderPending} />
+        <ConfiguredHomeSection state={state} targets={targets} navigate={navigate} pcFolderPending={pcFolderPending} icloudPending={icloudPending} />
       )}
     </ScrollView>
   );

@@ -128,3 +128,40 @@ test('prefers live byte progress for cloud, webdav and protocol targets without 
   expect(targetProgressText(true, { state: 'running', counts: { operations: '10', completedOperations: '4' } }, 'en')).toBe('4 / 10');
   expect(targetProgressText(false, dropboxRun, 'en')).toBeUndefined();
 });
+
+test('does not treat automatic_unavailable as a blocking home error when backups are safe', () => {
+  expect(homeStatus({
+    ...input,
+    queue: { ...queue, automaticError: 'automatic_unavailable' },
+  }).state).toBe('safe');
+  expect(otherTargetState({
+    id: 'smb',
+    label: 'SMB',
+    kind: 'nas',
+    enabled: true,
+    automaticError: 'automatic_unavailable',
+    run: { state: 'finished' },
+  })).toBe('safe');
+  expect(homeStatus({
+    ...input,
+    queue: { ...queue, automaticError: 'outcome_unknown' },
+  }).state).toBe('error');
+});
+
+test('uses live photo item count progress instead of lockstep bytes when photoTotalCount is set', () => {
+  const result = homeStatus({
+    ...input,
+    queue: {
+      ...queue,
+      running: true,
+      acknowledgedBytes: '14680064',
+      totalBytes: '14680064',
+      photoCompletedCount: 14,
+      photoTotalCount: 28,
+    },
+  });
+  expect(result).toEqual({
+    state: 'syncing',
+    progress: { kind: 'operations', completed: '14', total: '28', percent: 50 },
+  });
+});

@@ -209,6 +209,21 @@ class KlodaPairingModule : Module() {
                 }
             }
         }
+        AsyncFunction("resetLocalPairing") { guarded { synchronized(ownerLock) {
+            checkUi()
+            val context = appContext.reactContext?.applicationContext ?: fail("native_unsupported")
+            FilesRunContext.invalidate(context)
+            restore?.pause(); photosRestore?.pause(); photosRequests.cancel()
+            files?.pause("paused")
+            files?.clearPeerState()
+            AndroidFilesService.stop()
+            AndroidBackupDestinations.disableAllPcDestinations(context)
+            AndroidPairingRuntime.resetOwner(context)
+            AndroidPairingRuntime.authorizeUi(uiToken)
+            invoke { KlodaPairingJni.status(it) }.also {
+                AndroidBackupScheduler.reconcile(context)
+            }
+        } } }
         AsyncFunction("close") { closeOwner() }
         OnDestroy {
             destroyed = true; foreground = false

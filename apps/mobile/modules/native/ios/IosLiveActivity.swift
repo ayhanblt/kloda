@@ -44,7 +44,7 @@ final class IosLiveActivity: @unchecked Sendable {
     resumeRequested = nil
     resumeLock.unlock()
     guard requested else { return }
-    try? IosAutomaticCoordinator.shared.resume()
+    try? IosAutomaticCoordinator.shared.resume(foreground: true)
     queue.async { self.tick() }
   }
 
@@ -89,10 +89,40 @@ final class IosLiveActivity: @unchecked Sendable {
     let pc = coordinator.currentPairedPcEnabled()
     // Same WebDAV status the home screen reads (KlodaBackupModule.webDavStatus), including the automatic error.
     var webdav = try IosWebDavQueue.shared.status()
-    if let code = IosWebDavAutomaticCoordinator.shared.error() { webdav["automaticError"] = code }
+    let webdavAutoError = IosWebDavAutomaticCoordinator.shared.error()
+    if let code = webdavAutoError { webdav["automaticError"] = code }
     var queue = try coordinator.files.status(recordId: coordinator.currentPairedRecordId(), filterByRecord: true)
     for (key, value) in try coordinator.status() { queue[key] = value }
-    return IosLiveActivityStatus.state(pc: pc, queue: queue, webdav: webdav)
+    var others: [[String: Any]] = []
+#if KLODA_SMB_NATIVE
+    var smb = try IosSmbQueue.shared.status()
+    smb["kind"] = "smb"
+    if let code = IosSmbAutomaticCoordinator.shared.error() { smb["automaticError"] = code }
+    others.append(smb)
+#endif
+#if KLODA_SFTP_NATIVE
+    var sftp = try IosSftpQueue.shared.status()
+    sftp["kind"] = "sftp"
+    if let code = IosSftpAutomaticCoordinator.shared.error() { sftp["automaticError"] = code }
+    others.append(sftp)
+#endif
+#if KLODA_FTPS_NATIVE
+    var ftps = try IosFtpsQueue.shared.status()
+    ftps["kind"] = "ftp"
+    if let code = IosFtpsAutomaticCoordinator.shared.error() { ftps["automaticError"] = code }
+    others.append(ftps)
+#endif
+    for row in (try? KlodaCloudModule.summaries()) ?? [] where row["enabled"] as? Bool == true {
+      var item = row
+      if let provider = row["provider"] as? String {
+        item["kind"] = provider == "yandex" ? "yandex-disk" : provider
+      }
+      let run = row["run"] as? [String: Any]
+      item["running"] = run?["state"] as? String == "running"
+      if let code = webdavAutoError { item["automaticError"] = code }
+      others.append(item)
+    }
+    return IosLiveActivityStatus.state(pc: pc, queue: queue, webdav: webdav, others: others)
   }
 }
 #endif

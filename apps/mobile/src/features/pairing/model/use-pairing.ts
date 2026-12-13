@@ -68,6 +68,8 @@ export function usePairing() {
       activeSession.current ? controller.current?.removePairing(recordId, online) : undefined,
     unpair: (recordId: string) =>
       activeSession.current ? controller.current?.unpair(recordId) : undefined,
+    resetLocalPairing: () =>
+      activeSession.current ? controller.current?.resetLocalPairing() : undefined,
     decide: (decision: 'approve' | 'deny', operationId: string, generation: string) =>
       controller.current?.decide(decision, operationId, generation),
   };

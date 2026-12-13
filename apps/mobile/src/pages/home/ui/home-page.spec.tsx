@@ -63,3 +63,22 @@ test('formats byte progress in MB/GB and renders a quiet skeleton while hero pho
   expect(screen.getByText('150 MB / 2 GB backed up')).toBeTruthy();
   expect(JSON.stringify(screen.toJSON())).not.toContain('animate-pulse');
 });
+
+test('shows yellow iCloud banner under hero and navigates to activity when pressed', async () => {
+  const navigate = jest.fn();
+  await render(<ThemeProvider><StatusView
+    state="safe"
+    icloudPending={{ local: 28, pending: 373 }}
+    targets={[{ id: 'owned', label: 'MMHA', kind: 'pc', state: 'safe', page: 'computer' }]}
+    sourceCount={1}
+    paused={false}
+    working={false}
+    navigate={navigate}
+    run={jest.fn()}
+    pause={jest.fn()}
+    resume={jest.fn()}
+  /></ThemeProvider>);
+  const banner = screen.getByRole('button', { name: /373.*Review/i });
+  await fireEvent.press(banner);
+  expect(navigate).toHaveBeenCalledWith('activity');
+});

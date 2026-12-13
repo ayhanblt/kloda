@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, View } from 'react-native';
-import type { TransferJob } from '../../../shared/api/file-transfer';
+import type { FileJob } from '../../../shared/api/file-transfer';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
 import { formatBytes } from '../../../shared/lib/format-bytes';
 import { ByteProgress } from '../../../shared/ui/byte-progress';
@@ -17,11 +17,11 @@ export function CompactJobsCard({
   canShowJobError,
   onRebackup,
 }: {
-  jobs: TransferJob[];
+  jobs: FileJob[];
   working: boolean;
   queueRunning: boolean;
   canShowJobError: (code: string | undefined) => boolean;
-  onRebackup: (job: TransferJob) => void;
+  onRebackup: (job: FileJob) => void;
 }) {
   const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(false);

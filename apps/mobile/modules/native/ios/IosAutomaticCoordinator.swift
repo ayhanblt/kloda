@@ -95,9 +95,10 @@ final class IosAutomaticCoordinator {
 #endif
     try IosAutomaticPause.stop(actions)
   }
-  func resume() throws {
+  func resume(foreground activeForeground: Bool = false) throws {
     try worker.sync {
       pauseBarrier = true
+      if activeForeground { foreground = true }
       let journal = try IosSyncJournal()
       try journal.setAutomaticPaused(false); pauseBarrier = false
       try plan(journal, allowForeground: foreground)

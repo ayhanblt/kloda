@@ -92,3 +92,42 @@ it('keeps compact single-line pause/sync buttons and avoids duplicate transport 
   expect(surface.getByText(i18n.t('transfer.syncNow')).props.numberOfLines).toBe(1);
   await surface.unmount();
 });
+
+it('shows transfer.completed and suppresses duplicate automaticRun 1/5 lines when finished cleanly', async () => {
+  jest.mocked(fileTransfer.status).mockResolvedValue({
+    running: false,
+    jobs: [],
+    totalJobs: '48',
+    completedJobs: '48',
+    hasMore: false,
+    automaticError: 'automatic_unavailable',
+    run: { id: 'run-1', recordId: 'AAAAAAAAAAAAAAAAAAAAAA', state: 'finished', attempts: 1 },
+    automaticRun: { updated: 1, state: 'finished', attempts: 1 },
+  });
+  const surface = await render(<ActivityPage onBack={() => undefined} />);
+  await waitFor(() => expect(surface.getByText(i18n.t('transfer.completed'))).toBeTruthy());
+  expect(surface.queryByText(i18n.t('transfer.waiting'))).toBeNull();
+  expect(surface.queryByText(i18n.t('transfer.runAttempt', { attempt: 1 }))).toBeNull();
+  expect(surface.queryByText(i18n.t('transfer.osAttempt', { attempt: 1 }))).toBeNull();
+  expect(surface.queryByText(i18n.t('transfer.runStates.finished'))).toBeNull();
+  expect(surface.getByText(i18n.t('transfer.errors.automatic_unavailable')).props.accessibilityRole).toBeUndefined();
+  await surface.unmount();
+});
+
+it('renders live PC byte progress while running', async () => {
+  jest.mocked(fileTransfer.status).mockResolvedValue({
+    running: true,
+    jobs: [],
+    totalJobs: '10',
+    completedJobs: '5',
+    acknowledgedBytes: '5242880',
+    totalBytes: '10485760',
+    hasMore: false,
+  });
+  const surface = await render(<ActivityPage onBack={() => undefined} />);
+  await waitFor(() => expect(surface.getByText(i18n.t('transfer.running'))).toBeTruthy());
+  expect(surface.getByText(/5 MB \/ 10 MB/)).toBeTruthy();
+  expect(surface.getByText('5 / 10')).toBeTruthy();
+  expect(surface.getByRole('progressbar').props.accessibilityValue?.now).toBe(50);
+  await surface.unmount();
+});

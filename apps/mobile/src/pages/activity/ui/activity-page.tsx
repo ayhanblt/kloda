@@ -16,6 +16,8 @@ import { Text } from '../../../shared/ui/text';
 import { NativeSafeArea } from '../../../shared/ui/native-safe-area';
 import { useFileTransfer } from '../../../features/file-transfer/model/use-file-transfer';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
+import { formatBytes } from '../../../shared/lib/format-bytes';
+import { ByteProgress } from '../../../shared/ui/byte-progress';
 import { BackLink, IconTile, RichCard } from '../../../shared/ui/rich';
 import { OwnBackups } from '../../../widgets/own-backups/own-backups';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
@@ -24,11 +26,11 @@ import { useThemeColors } from '../../../shared/theme/theme-provider';
 // with `targetLabel` (the provider's translation key) and returning to the Destinations tab.
 export function ActivityPage({ onBack, view = 'activity', embedded = false, target, targetLabel }: { onBack: () => void; view?: 'activity' | 'backups'; embedded?: boolean; target?: string; targetLabel?: string }) {
   const colors = useThemeColors();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const insets = useContext(SafeAreaInsetsContext);
   const transfer = useFileTransfer();
   const webdav = useWebDavBackup();
-  const { queue, error, working, peer, run, pause, resumeAutomatic, restoring, cancelRestore } = transfer;
+  const { queue, error, working, peer, run, runIcloudOriginals, pause, resumeAutomatic, restoring, cancelRestore } = transfer;
   const Surface = embedded ? View : NativeSafeArea;
   const targetName = target && targetLabel ? t(targetLabel) : undefined;
   const [tab, setTab] = useState<ActivityTab>('now');
@@ -68,6 +70,7 @@ export function ActivityPage({ onBack, view = 'activity', embedded = false, targ
   const transportErrorCodes = new Set([
     'lan_unavailable', 'connection_closed', 'wifi_required',
     'cellular_disabled', 'remote_unavailable', 'turn_quota_exceeded',
+    'denied', 'backup_permission_denied',
   ]);
   const latestRunSucceeded = queue?.run?.state === 'finished' && !queue.run.errorCode;
   const shownErrorCodes = new Set<string>();
@@ -84,6 +87,35 @@ export function ActivityPage({ onBack, view = 'activity', embedded = false, targ
     return true;
   };
   const activeJobs = queue ? activityNowJobs(queue) : [];
+  const runStateKey = queue?.run ? `transfer.runStates.${queue.run.state}` : null;
+  const autoStateKey = queue?.automaticRun
+    ? queue.automaticRun.accessAttempts !== undefined && queue.automaticRun.state === 'exhausted'
+      ? 'transfer.runStates.needs_attention'
+      : queue.automaticRun.accessAttempts !== undefined && queue.automaticRun.state === 'waiting' && queue.automaticRun.errorCode !== 'os_interrupted'
+        ? 'transfer.retryWaiting' : `transfer.osStates.${queue.automaticRun.state}`
+    : null;
+  const sameRunPhase = Boolean(
+    queue?.run && queue?.automaticRun && (
+      queue.run.state === queue.automaticRun.state
+      || (queue.run.state === 'needs_attention' && queue.automaticRun.state === 'exhausted')
+    ),
+  );
+  const autoDuplicateOfRun = Boolean(
+    sameRunPhase && !queue?.automaticRun?.retryAt
+    && (!queue?.automaticRun?.errorCode || queue?.automaticRun?.errorCode === queue?.run?.errorCode),
+  );
+  const pcStatusKey = queue?.run?.state === 'retry_wait'
+    ? 'transfer.retryWaiting'
+    : queue?.running
+      ? 'transfer.running'
+      : latestRunSucceeded && Number(queue?.completedJobs ?? 0) > 0
+        ? 'transfer.completed'
+        : 'transfer.waiting';
+  const ackBytes = BigInt(queue?.acknowledgedBytes ?? '0');
+  const totBytes = BigInt(queue?.totalBytes ?? '0');
+  const photoTotal = queue?.photoTotalCount ?? 0;
+  const photoDone = queue?.photoCompletedCount ?? 0;
+  const pcPercent = photoTotal > 0 ? Math.round((photoDone / photoTotal) * 100) : (totBytes > 0n ? Number(ackBytes * 100n / totBytes) : 0);
   return (
     <Surface className="flex-1 bg-background">
       {!scrollChrome && header}
@@ -116,39 +148,78 @@ export function ActivityPage({ onBack, view = 'activity', embedded = false, targ
                 <IconTile tone="brand"><FolderSync color={colors['brand-text']} size={18} /></IconTile>
                 <View className="min-w-0 flex-1">
                   <Text accessibilityRole="header" className="text-base font-inter-semibold text-primary-text">{t('destinations.pc')}</Text>
-                  <Text className="font-sans text-xs text-secondary-text">{t(queue?.run?.state === 'retry_wait' ? 'transfer.retryWaiting' : queue?.running ? 'transfer.running' : 'transfer.waiting')}</Text>
+                  <Text className="font-sans text-xs text-secondary-text">{t(pcStatusKey)}</Text>
                 </View>
                 {queue && <Text className="font-sans text-xs text-secondary-text">{t('transfer.count', { count: queue.totalJobs })}</Text>}
               </View>
+              {queue?.running && (
+                <View className="gap-1.5">
+                  <View className="flex-row items-center justify-between gap-2">
+                    <Text className="min-w-0 flex-1 font-sans text-xs text-secondary-text">
+                      {photoTotal > 0
+                        ? formatBytes(queue.acknowledgedBytes ?? '0', i18n.language)
+                        : t('transfer.bytes', {
+                          acknowledged: formatBytes(queue.acknowledgedBytes ?? '0', i18n.language),
+                          total: totBytes > 0n ? formatBytes(queue.totalBytes ?? '0', i18n.language) : t('transfer.unknownBytes'),
+                        })}
+                    </Text>
+                    <Text className="shrink-0 font-sans text-xs text-secondary-text">
+                      {photoTotal > 0 ? `${photoDone} / ${photoTotal}` : `${queue.completedJobs ?? '0'} / ${queue.totalJobs}`}
+                    </Text>
+                  </View>
+                  {(photoTotal > 0 || totBytes > 0n) && <ByteProgress label={t('destinations.pc')} percent={pcPercent} />}
+                </View>
+              )}
               {queue?.transportMode && <Text className="font-sans text-xs font-inter-medium text-brand-text">{t(`transfer.transport.${queue.transportMode}`)}</Text>}
               {peer && <Text selectable numberOfLines={1} className="font-sans text-xs leading-4 text-tertiary-text">{t('transfer.peer', { fingerprint: peer })}</Text>}
               {queue?.run && <View accessibilityLiveRegion="polite" className="gap-0.5">
-                <View className="flex-row flex-wrap items-center gap-x-2">
-                  <Text className="font-sans text-xs leading-4 text-secondary-text">{t('transfer.runAttempt', { attempt: queue.run.attempts })}</Text>
-                  <Text className="font-sans text-xs leading-4 text-secondary-text">{t(`transfer.runStates.${queue.run.state}`)}</Text>
-                </View>
+                {(!latestRunSucceeded || activeJobs.length > 0 || queue.run.attempts > 1) && (
+                  <View className="flex-row flex-wrap items-center gap-x-2">
+                    {(!latestRunSucceeded || queue.run.attempts > 1) && (
+                      <Text className="font-sans text-xs leading-4 text-secondary-text">{t('transfer.runAttempt', { attempt: queue.run.attempts })}</Text>
+                    )}
+                    {(!latestRunSucceeded || activeJobs.length > 0) && (
+                      <Text className="font-sans text-xs leading-4 text-secondary-text">{t(`transfer.runStates.${queue.run.state}`)}</Text>
+                    )}
+                  </View>
+                )}
                 {queue.run.retryAt && <Text className="font-sans text-xs leading-4 text-secondary-text">{t('transfer.retryAt', { time: new Date(Number(queue.run.retryAt)).toLocaleString() })}</Text>}
                 {showErrorCode(queue.run.errorCode) && <Text accessibilityRole="alert" className="font-sans text-xs leading-4 text-danger-text">
                   {t(`transfer.errors.${queue.run.errorCode}`, { defaultValue: t('transfer.errors.outcome_unknown') })}
                 </Text>}
               </View>}
-              {queue?.automaticRun && <View accessibilityLiveRegion="polite" className="gap-0.5">
+              {queue?.automaticRun && !autoDuplicateOfRun && <View accessibilityLiveRegion="polite" className="gap-0.5">
                 <Text className="font-sans text-xs leading-4 text-secondary-text">{t('transfer.osAttempt', { attempt: queue.automaticRun.attempts })}</Text>
-                {(queue.automaticRun.accessAttempts ?? 0) > 0 && <Text className="font-sans text-xs leading-4 text-secondary-text">{t('transfer.runAttempt', { attempt: queue.automaticRun.accessAttempts })}</Text>}
-                <Text className="font-sans text-xs leading-4 text-secondary-text">{t(queue.automaticRun.accessAttempts !== undefined && queue.automaticRun.state === 'exhausted'
-                  ? 'transfer.runStates.needs_attention'
-                  : queue.automaticRun.accessAttempts !== undefined && queue.automaticRun.state === 'waiting' && queue.automaticRun.errorCode !== 'os_interrupted'
-                    ? 'transfer.retryWaiting' : `transfer.osStates.${queue.automaticRun.state}`)}</Text>
+                {(queue.automaticRun.accessAttempts ?? 0) > 0 && queue.automaticRun.accessAttempts !== queue.run?.attempts && <Text className="font-sans text-xs leading-4 text-secondary-text">{t('transfer.runAttempt', { attempt: queue.automaticRun.accessAttempts })}</Text>}
+                {autoStateKey && autoStateKey !== runStateKey && <Text className="font-sans text-xs leading-4 text-secondary-text">{t(autoStateKey)}</Text>}
                 {queue.automaticRun.retryAt && <Text className="font-sans text-xs leading-4 text-secondary-text">{t('transfer.retryAt', { time: new Date(Number(queue.automaticRun.retryAt)).toLocaleString() })}</Text>}
                 {showErrorCode(queue.automaticRun.errorCode) && <Text accessibilityRole="alert" className="font-sans text-xs leading-4 text-danger-text">{t(`transfer.errors.${queue.automaticRun.errorCode}`, { defaultValue: t('transfer.errors.outcome_unknown') })}</Text>}
               </View>}
               {queue?.notificationsEnabled === false && <Text accessibilityLiveRegion="polite" className="font-sans text-xs leading-4 text-secondary-text">{t('transfer.notificationsDisabled')}</Text>}
               {queue?.automaticPaused === true && <Text accessibilityLiveRegion="polite" className="font-sans text-xs leading-4 text-secondary-text">{t('transfer.automaticPaused')}</Text>}
-              {showErrorCode(queue?.automaticError) && <Text accessibilityRole="alert" className="font-sans text-xs leading-4 text-danger-text">{t(`transfer.errors.${queue?.automaticError}`, { defaultValue: t('transfer.errors.outcome_unknown') })}</Text>}
+              {showErrorCode(queue?.automaticError) && (
+                queue?.automaticError === 'automatic_unavailable'
+                  ? <Text className="font-sans text-xs leading-4 text-secondary-text">{t('transfer.errors.automatic_unavailable')}</Text>
+                  : <Text accessibilityRole="alert" className="font-sans text-xs leading-4 text-danger-text">{t(`transfer.errors.${queue?.automaticError}`, { defaultValue: t('transfer.errors.outcome_unknown') })}</Text>
+              )}
               {!queue && !error && <Text className="font-sans text-xs leading-4 text-secondary-text">{t('pairing.loading')}</Text>}
               {showErrorCode(error) && <Text accessibilityRole="alert" className="font-sans text-xs leading-4 text-danger-text">{t(`transfer.errors.${error}`, { defaultValue: t('transfer.errors.outcome_unknown') })}</Text>}
             </RichCard>
             {view === 'activity' && queue?.automaticPaused !== undefined && <Text className="px-1 font-sans text-xs leading-4 text-tertiary-text">{t('transfer.pauseExplanation')}</Text>}
+            {!queue?.running && (queue?.icloudPendingCount ?? 0) > 0 && <RichCard className="gap-2.5 p-3.5">
+              <Text className="font-sans text-xs leading-4 text-secondary-text">
+                {t('transfer.icloud.summary', { local: queue?.localCompletedCount ?? 0, pending: queue?.icloudPendingCount ?? 0 })}
+              </Text>
+              {(queue?.icloudSpaceSkippedCount ?? 0) > 0 && <Text className="font-sans text-xs leading-4 text-tertiary-text">
+                {t('transfer.icloud.lowSpaceHint', { count: queue?.icloudSpaceSkippedCount ?? 0 })}
+              </Text>}
+              <PairingButton size="sm" variant="secondary" label={t('transfer.icloud.action')} disabled={working} onPress={() => { void runIcloudOriginals(); }} />
+            </RichCard>}
+            {!queue?.running && (queue?.icloudPendingCount ?? 0) === 0 && (queue?.icloudSpaceSkippedCount ?? 0) > 0 && <RichCard className="gap-1.5 p-3.5">
+              <Text className="font-sans text-xs leading-4 text-secondary-text">
+                {t('transfer.icloud.lowSpaceHint', { count: queue?.icloudSpaceSkippedCount ?? 0 })}
+              </Text>
+            </RichCard>}
             <CompactJobsCard
               jobs={activeJobs}
               working={working}

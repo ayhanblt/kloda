@@ -20,6 +20,7 @@ final class IosWebDavQueue {
     var run: IosWebDavRun
     var completedBytes: Int64 = 0
     var totalBytes: Int64 = 0
+    var completedIds = Set<String>()
     init(journal: IosWebDavJournal, destination: IosCloudTarget, binding: String, run: IosWebDavRun,
       lease: IosBackgroundLease?, onFinish: ((IosWebDavRun) -> Void)?) {
       self.journal = journal; self.destination = destination; self.binding = binding; self.run = run
@@ -166,6 +167,11 @@ final class IosWebDavQueue {
   private func attempt(_ execution: Execution) {
     do {
       try check(execution)
+      let estimate = IosPhotosSource.estimatedAllSourceBytes()
+      try IosWebDavContext.synchronized {
+        try self.check(execution)
+        execution.totalBytes = estimate
+      }
       let snapshots = try IosFilesSnapshot.webdav()
       let check = { try self.check(execution) }
       let transport = try execution.destination.transport(snapshots: snapshots, check: check)
@@ -175,6 +181,9 @@ final class IosWebDavQueue {
           try IosWebDavContext.synchronized {
             try self.check(execution)
             try IosWebDavContext.complete(value, destination: execution.destination, journal: execution.journal)
+            if value.size > 0 && execution.completedIds.insert(value.id).inserted {
+              execution.completedBytes += value.size
+            }
           }
         }, track: { value in
           try IosWebDavContext.synchronized { try self.check(execution); try execution.journal.track(run: execution.run, job: value) }

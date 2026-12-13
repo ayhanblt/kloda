@@ -18,7 +18,7 @@ import { useThemeColors } from '../../../shared/theme/theme-provider';
 export function PairingPage({ onBack, onContinue }: { onBack: () => void; onContinue?: () => void }) {
   const colors = useThemeColors();
   const { t } = useTranslation();
-  const { snapshot, foreground, armScan, scan, stopScanning, cancel, resume, refresh, decide, removePairing } = usePairing();
+  const { snapshot, foreground, armScan, scan, stopScanning, cancel, resume, refresh, decide, removePairing, resetLocalPairing } = usePairing();
   const [scanning, setScanning] = useState(false);
   const [help, setHelp] = useState(false);
   const completed = useRef<string | null>(null);
@@ -60,6 +60,14 @@ export function PairingPage({ onBack, onContinue }: { onBack: () => void; onCont
       { text: t('pairing.unpair.cancel'), style: 'cancel' },
       { text: t('pairing.unpair.online'), onPress: () => { void removePairing(recordId, true); } },
       { text: t('pairing.unpair.offline'), style: 'destructive', onPress: () => { void removePairing(recordId, false); } },
+    ], { cancelable: true });
+  };
+
+  const confirmLocalReset = () => {
+    if (!resetLocalPairing) return;
+    Alert.alert(t('pairing.resetLocal.title'), t('pairing.resetLocal.confirmBody'), [
+      { text: t('pairing.unpair.cancel'), style: 'cancel' },
+      { text: t('pairing.resetLocal.button'), style: 'destructive', onPress: () => { void resetLocalPairing(); } },
     ], { cancelable: true });
   };
 
@@ -110,6 +118,7 @@ export function PairingPage({ onBack, onContinue }: { onBack: () => void; onCont
           onResume={() => { void resume(); }}
           onRefresh={() => { void refresh(); }}
           onLeave={onBack}
+          onResetLocal={confirmLocalReset}
           onDecide={(decision, operationId, generation) => { void decide(decision, operationId, generation); }}
         />
       )}

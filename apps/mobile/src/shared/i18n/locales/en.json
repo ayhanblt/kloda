@@ -12,6 +12,7 @@
     "description": "Selected files and photos go directly to your computer over local Wi-Fi.",
     "running": "Sending files",
     "waiting": "Waiting for sync",
+    "completed": "Backup complete",
     "peer": "Computer: {{fingerprint}}",
     "count": "{{count}} retained jobs",
     "bytes": "{{acknowledged}} / {{total}} acknowledged by PC",
@@ -70,6 +71,8 @@
       "cancelled": "Operation cancelled. Incomplete work is retained; no success is assumed.",
       "manifest_invalid": "The Photos manifest is incomplete, unsupported or inconsistent. Nothing is imported from it.",
       "photo_permission_lost": "Full Photos access is required to verify existing assets safely. Grant access and retry; no duplicate is created.",
+      "photo_limited_access": "Kloda V1 requires Full Photos Access to verify albums and the complete library. Grant Full Access in Settings.",
+      "thermal_throttled": "iCloud download paused because the device is warm. Resume once it cools down.",
       "photo_review_required": "Photos import needs review. A previous copy may already exist; no automatic second import is attempted.",
       "destination_unavailable": "The restore destination could not be written and read back. Choose another location; no restore success is assumed.",
       "destination_permission_lost": "Restore destination access was lost. Choose a new file and retry.",
@@ -144,7 +147,8 @@
       "recovery_code_invalid": "This recovery code isn't valid. There may be a typo; check every group.",
       "cellular_disabled": "Mobile data backups are disabled. Connect to Wi-Fi or allow cellular backup in Settings.",
       "remote_unavailable": "The paired computer could not be reached over local Wi-Fi or remote connection.",
-      "turn_quota_exceeded": "Monthly remote relay limit reached. Falling back to direct Wi-Fi/P2P connections."
+      "turn_quota_exceeded": "Monthly remote relay limit reached. Falling back to direct Wi-Fi/P2P connections.",
+      "icloud_unavailable": "Could not download iCloud originals. Check your iCloud Photos sign-in and internet connection on this device."
     },
     "rebackup": "Back up this version again",
     "rebackupConfirm": "Explicitly send this unchanged source version again to the currently paired computer? The computer must approve file access.",
@@ -152,6 +156,11 @@
     "automaticPaused": "Automatic backup is paused. It will stay paused until you explicitly continue.",
     "continueAutomatic": "Resume",
     "pauseExplanation": "Pause stops the current transfer and automatic backup. Sync now starts one run only; it does not enable automatic backup.",
+    "icloud": {
+      "summary": "{{local}} items backed up from this device. {{pending}} items are waiting to download their originals from iCloud.",
+      "action": "Back up iCloud originals too",
+      "lowSpaceHint": "{{count}} large iCloud items were skipped due to low storage. Download those originals from iCloud on your computer instead of deleting from your phone."
+    },
     "retryWaiting": "Waiting to retry",
     "runAttempt": "Access attempt {{attempt}} / 5",
     "retryAt": "Next retry no earlier than {{time}} while Kloda is active.",
@@ -298,6 +307,12 @@
       "pc_confirmed": "Disconnected from this computer. Existing backups were preserved.",
       "local_only": "Removed on this phone. Scan a new QR code on your computer to reconnect.",
       "pc_unconfirmed": "Could not reach the computer."
+    },
+    "resetLocal": {
+      "title": "Reset broken pairing?",
+      "button": "Remove access and reset",
+      "consequences": "Clears the unverified pairing record on this phone; existing backups on your computer are not deleted. You can scan a new QR code to reconnect.",
+      "confirmBody": "Removes the unverified computer pairing and PC backup destination on this phone. Existing backups on your computer are not deleted."
     },
     "phases": {
       "idle": {

@@ -19,10 +19,11 @@ interface Props {
   onResume: () => void;
   onRefresh: () => void;
   onLeave: () => void;
+  onResetLocal?: () => void;
   onDecide: (decision: 'approve' | 'deny', operationId: string, generation: string) => void;
 }
 
-export function PairingModal({ snapshot, onCancel, onResume, onRefresh, onLeave, onDecide }: Props) {
+export function PairingModal({ snapshot, onCancel, onResume, onRefresh, onLeave, onResetLocal, onDecide }: Props) {
   const colors = useThemeColors();
   const { t } = useTranslation();
   const insets = useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
@@ -34,6 +35,8 @@ export function PairingModal({ snapshot, onCancel, onResume, onRefresh, onLeave,
   const phase = status?.phase ?? 'connecting';
   // An in-flight repair decision must not keep reading as the instruction to decide.
   const deciding = repair && (action === 'approve' || action === 'deny');
+  const canResetLocal = uncertain && !operationId && !action && !!onResetLocal
+    && (error === 'continuity_lost' || error === 'identity_unavailable' || error === 'storage_failure');
   const copy = action === 'remove' ? 'pairing.unpair' : deciding ? 'pairing.repairWorking' : null;
 
   return (
@@ -77,6 +80,12 @@ export function PairingModal({ snapshot, onCancel, onResume, onRefresh, onLeave,
             <Text className="font-sans text-sm leading-5 text-secondary-text">{t('pairing.cancelConsequences')}</Text>
             <PairingButton label={t('pairing.cancel')} variant="secondary" disabled={!operationId || action === 'cancel'} onPress={onCancel} />
           </>}
+          {canResetLocal && (
+            <>
+              <Text className="font-sans text-sm leading-5 text-secondary-text">{t('pairing.resetLocal.consequences')}</Text>
+              <PairingButton label={t('pairing.resetLocal.button')} variant="destructive" onPress={onResetLocal} />
+            </>
+          )}
           {!operationId && !action && (
             <>
               <Text className="font-sans text-sm leading-5 text-secondary-text">{t('pairing.leaveConsequences')}</Text>

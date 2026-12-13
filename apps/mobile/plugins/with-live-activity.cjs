@@ -13,7 +13,8 @@ const FONTS = ['Inter-Regular.ttf', 'Inter-SemiBold.ttf'];
 const KEYS = ['statusUi.states.syncing', 'statusUi.states.waiting', 'statusUi.states.safe', 'statusUi.states.attention',
   'statusUi.states.error', 'statusUi.lines.error', 'statusUi.pause', 'statusUi.resume', 'statusUi.progressLabel',
   'statusUi.progress.operations', 'ui.lockScreen.live', 'ui.lockScreen.open', 'ui.lockScreen.paused', 'ui.lockScreen.pc',
-  'ui.providers.webdav'];
+  'ui.providers.webdav', 'ui.providers.smb', 'ui.providers.sftp', 'ui.providers.ftp',
+  'ui.providers.nextcloud', 'ui.providers.dropbox', 'ui.providers.onedrive', 'ui.providers.yandex-disk'];
 const EXTENSION_SOURCES = ['KlodaLiveActivityWidget.swift', 'KlodaLiveActivityViews.swift', 'KlodaLiveActivityCopy.swift',
   'KlodaLiveActivityIntents.swift', 'KlodaBackupAttributes.swift', 'KlodaLiveActivityTheme.swift'];
 const APP_SOURCES = ['KlodaLiveActivityIntents.swift', 'KlodaBackupAttributes.swift'];

@@ -25,7 +25,8 @@ async function read(label: (key: string) => string): Promise<OtherTarget[]> {
   for (const result of s3Status) {
     if (result.status !== 'fulfilled' || !result.value.configured) continue;
     const value = result.value;
-    targets.push({ id: value.provider, label: label(`ui.providers.${value.provider}`), kind: 'cloud', driver: 's3', enabled: value.enabled, running: value.running, run: value.run });
+    targets.push({ id: value.provider, label: label(`ui.providers.${value.provider}`), kind: 'cloud', driver: 's3', enabled: value.enabled, running: value.running,
+      run: value.run ? { state: value.run.state, errorCode: value.run.errorCode } : undefined });
   }
   return targets;
 }

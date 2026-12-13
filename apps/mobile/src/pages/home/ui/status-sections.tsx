@@ -6,6 +6,7 @@ import { IconTile, PrivacyNote, SectionLabel } from '../../../shared/ui/rich';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
 import type { NavigateMobile } from '../../../shared/model/mobile-navigation';
 import type { DestinationKind, HomeState } from '../model/home-status';
+import { HomeIcloudBanner } from './home-icloud-banner';
 
 export interface StatusTarget {
   id: string;
@@ -166,11 +167,13 @@ export function ConfiguredHomeSection({
   targets,
   navigate,
   pcFolderPending = null,
+  icloudPending = null,
 }: {
   state: HomeState;
   targets: StatusTarget[];
   navigate: NavigateMobile;
   pcFolderPending?: { name?: string } | null;
+  icloudPending?: { local: number; pending: number } | null;
 }) {
   const { t } = useTranslation();
   const c = useThemeColors();
@@ -196,6 +199,9 @@ export function ConfiguredHomeSection({
           <Text className="min-w-0 flex-1 font-sans text-sm text-primary-text">{t(`statusUi.lines.${state}`)}</Text>
           <ChevronRight size={18} color={c['text-tertiary']} />
         </Pressable>
+      )}
+      {icloudPending && (
+        <HomeIcloudBanner local={icloudPending.local} pending={icloudPending.pending} onPress={() => navigate('activity')} />
       )}
 
       <SectionLabel
