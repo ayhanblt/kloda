@@ -74,8 +74,8 @@ function showWindow(): BrowserWindow {
   if (process.platform === 'darwin') void app.dock?.show();
   const window = mainWindow ?? createWindow();
   if (window.isMinimized()) window.restore();
-  window.show();
-  window.focus();
+  if (!window.isVisible()) window.show();
+  if (!window.isFocused()) window.focus();
   return window;
 }
 

@@ -148,10 +148,10 @@ h1[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
 .desktop-content .pairing-page { background: var(--bg); }
 .desktop-content .pairing-card { border-radius: 20px; border-color: var(--border-subtle); background: var(--surface-1); box-shadow: var(--card-highlight); }
 .desktop-content .pairing-button { min-height: 48px; background: var(--surface-2); border-color: var(--border-strong); color: var(--text-primary); }
-.desktop-content .pairing-button-primary { background: var(--button-brand); color: var(--on-brand); border-color: var(--button-brand); }
-.desktop-content .pairing-button-primary:hover:enabled { filter: brightness(1.04); }
-.desktop-content .pairing-button-quiet { background: transparent; border-color: transparent; }
 .desktop-content .pairing-button:hover:enabled { filter: brightness(.97); }
+.desktop-content .pairing-button-primary { background: var(--button-brand); color: var(--on-brand); border-color: var(--button-brand); }
+.desktop-content .pairing-button-primary:hover:enabled { background: var(--button-brand); color: var(--on-brand); border-color: var(--button-brand); filter: brightness(1.04); }
+.desktop-content .pairing-button-quiet { background: transparent; border-color: transparent; }
 .desktop-content code, .desktop-content bdi { overflow-wrap: anywhere; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
 @keyframes kloda-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }

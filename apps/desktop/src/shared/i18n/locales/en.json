@@ -231,7 +231,9 @@
       "cellular_disabled": "Mobile data backups are disabled. Connect to Wi-Fi or allow cellular backup in Settings.",
       "remote_unavailable": "The paired computer could not be reached over local Wi-Fi or remote connection.",
       "turn_quota_exceeded": "Monthly remote relay limit reached. Falling back to direct Wi-Fi/P2P connections."
-    }
+    },
+    "qrEnlarge": "Enlarge QR",
+    "qrCloseEnlarged": "Close enlarged QR"
   },
   "background": {
     "title": "Receiver status and background settings",

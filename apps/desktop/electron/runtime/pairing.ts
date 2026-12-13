@@ -9,34 +9,33 @@ import { restoreParentFocus, showKlodaConfirmDialog } from './consent-dialog.js'
 import { resolveDesktopDeviceName } from './device-name.js';
 import type { NativePairingOwner } from './native-pairing-owner.js';
 import { deviceScope, scopeSnapshot } from './pairing-scope.js';
+import { code, generation, reference, trusted } from './pairing-validation.js';
 import { recordSecurityBookmarks } from './security-bookmarks.js';
 
 interface NativeAddon { openPairing(directory: string): Promise<NativePairingOwner>; setDeviceName?(name: string): void; setRemoteSignalingUrl?(url?: string | null): void; setRemoteEnabled?(enabled: boolean): void }
 const require = createRequire(import.meta.url);
-const errorCodes: Record<string, true> = {
-  invalid_qr: true, unsupported_version: true, lan_unavailable: true, cellular_disabled: true,
-  remote_unavailable: true, turn_quota_exceeded: true, native_unsupported: true,
-  identity_unavailable: true, continuity_lost: true, tls_rejected: true, proof_rejected: true,
-  invitation_expired: true, candidate_stale: true, already_paired: true, storage_failure: true,
-  connection_closed: true, outcome_unknown: true, cancelled: true, revoked: true,
-  acl_busy: true, acl_unavailable: true, backup_unavailable: true, backup_permission_denied: true,
-  backup_path_rejected: true, backup_scope_changed: true,
-  backup_full: true, backup_busy: true,
-};
+const BLUR_ABANDON_DELAY_MS = 250;
 let owner: Promise<NativePairingOwner> | null = null;
 let resolvedOwner: NativePairingOwner | null = null;
 let closing: Promise<void> | null = null;
 let closeFailed = false;
 let suspending: Promise<void> | null = null;
 let startupError: string | undefined;
-let renderer: { contents: WebContents; generation: number; scopeConsent: boolean } | null = null;
+let renderer: { contents: WebContents; generation: number; scopeConsent: boolean; blurTimer: ReturnType<typeof setTimeout> | null } | null = null;
 
 export function bindPairingWindow(window: BrowserWindow): void {
   if (renderer) void suspendPairing().catch(() => undefined);
-  const binding = { contents: window.webContents, generation: 0, scopeConsent: false };
+  const binding = { contents: window.webContents, generation: 0, scopeConsent: false, blurTimer: null as ReturnType<typeof setTimeout> | null };
   renderer = binding;
+  const clearBlurTimer = () => {
+    if (binding.blurTimer) {
+      clearTimeout(binding.blurTimer);
+      binding.blurTimer = null;
+    }
+  };
   const abandon = () => {
     if (renderer !== binding) return;
+    clearBlurTimer();
     binding.generation += 1;
     void suspendPairing().catch(() => undefined);
   };
@@ -44,24 +43,35 @@ export function bindPairingWindow(window: BrowserWindow): void {
   binding.contents.on('render-process-gone', abandon);
   window.on('hide', abandon);
   window.on('minimize', abandon);
-  window.on('blur', () => { if (!binding.scopeConsent) abandon(); });
+  window.on('focus', clearBlurTimer);
+  window.on('blur', () => {
+    if (binding.scopeConsent || renderer !== binding) return;
+    clearBlurTimer();
+    binding.blurTimer = setTimeout(() => {
+      binding.blurTimer = null;
+      if (renderer === binding && !binding.scopeConsent &&
+        (window.isDestroyed() || !window.isVisible() || window.isMinimized() || !window.isFocused())) {
+        abandon();
+      }
+    }, BLUR_ABANDON_DELAY_MS);
+  });
   binding.contents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
     if (isMainFrame && !isInPlace) abandon();
   });
 }
 
-async function nativeOwner(event: IpcMainInvokeEvent, window: () => BrowserWindow | null): Promise<NativePairingOwner> {
+async function nativeOwner(event: IpcMainInvokeEvent, window: () => BrowserWindow | null, requireFocus = true): Promise<NativePairingOwner> {
   const binding = renderer;
   const generation = binding?.generation;
   if (closing) await closing;
   if (suspending) await suspending;
-  trusted(event, window());
+  trusted(event, window(), false, requireFocus);
   if (!binding || renderer !== binding || binding.contents !== event.sender || binding.generation !== generation || closeFailed) {
     throw Object.assign(new Error('outcome_unknown'), { code: 'outcome_unknown' });
   }
   await startNativeReceiver();
   const native = await owner!;
-  trusted(event, window());
+  trusted(event, window(), false, requireFocus);
   if (renderer !== binding || binding.generation !== generation || closing || closeFailed) {
     throw Object.assign(new Error('candidate_stale'), { code: 'candidate_stale' });
   }
@@ -132,36 +142,6 @@ export async function closeNativePairing(): Promise<void> {
     }
   })();
   try { await closing; } finally { closing = null; }
-}
-
-function trusted(event: IpcMainInvokeEvent, window: BrowserWindow | null, cleanupOnly = false): void {
-  if (!window || window.isDestroyed() ||
-    (!cleanupOnly && (!window.isVisible() || window.isMinimized() || !window.isFocused())) ||
-    event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame) {
-    throw Object.assign(new Error('candidate_stale'), { code: 'candidate_stale' });
-  }
-  const actual = new URL(event.senderFrame.url);
-  const expected = process.env.VITE_DEV_SERVER_URL ? new URL(process.env.VITE_DEV_SERVER_URL)
-    : new URL('../../renderer/index.html', import.meta.url);
-  if (actual.protocol !== expected.protocol || actual.origin !== expected.origin || actual.pathname !== expected.pathname || actual.search !== expected.search) {
-    throw Object.assign(new Error('candidate_stale'), { code: 'candidate_stale' });
-  }
-}
-function reference(value: unknown): asserts value is string {
-  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(value)) throw Object.assign(new Error('candidate_stale'), { code: 'candidate_stale' });
-}
-function generation(value: unknown): asserts value is string {
-  if (typeof value !== 'string' || !/^[0-9]{1,20}$/.test(value)) throw Object.assign(new Error('candidate_stale'), { code: 'candidate_stale' });
-}
-function code(error: unknown): string {
-  if (error && typeof error === 'object') {
-    const source = error as Record<string, unknown>;
-    for (const field of ['code', 'message'] as const) {
-      const value = Object.hasOwn(source, field) ? source[field] : undefined;
-      if (typeof value === 'string' && Object.hasOwn(errorCodes, value)) return value;
-    }
-  }
-  return 'outcome_unknown';
 }
 
 async function approveBackup(
@@ -237,13 +217,13 @@ export function registerPairingHandlers(window: () => BrowserWindow | null): voi
       return { ok: true, value };
     } catch (error) { return { ok: false, code: code(error) }; }
   });
-  const handle = (method: string, action: (native: NativePairingOwner, ...args: unknown[]) => Promise<unknown>) => {
+  const handle = (method: string, action: (native: NativePairingOwner, ...args: unknown[]) => Promise<unknown>, requireFocus = true) => {
     ipcMain.handle(`kloda:pairing:${method}`, async (event, ...args: unknown[]) => {
-      try { return { ok: true, value: await action(await nativeOwner(event, window), ...args) }; }
+      try { return { ok: true, value: await action(await nativeOwner(event, window, requireFocus), ...args) }; }
       catch (error) { return { ok: false, code: code(error) }; }
     });
   };
-  handle('status', async (native) => JSON.parse(await native.status()) as unknown);
+  handle('status', async (native) => JSON.parse(await native.status()) as unknown, false);
   handle('create', async (native) => JSON.parse(await native.createInvitation()) as unknown);
   handle('approve', async (native, operation, candidate) => {
     reference(operation); generation(candidate);

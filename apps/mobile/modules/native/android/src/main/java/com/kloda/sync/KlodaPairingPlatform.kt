@@ -8,6 +8,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
+import android.util.Log
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -16,8 +17,54 @@ import java.security.Signature
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 
+/** Pure hardware-key policy checks, extracted for JVM unit testing without Android KeyStore. */
+internal object KlodaPairingKeyPolicy {
+    fun validateKeyAttributes(
+        keySize: Int,
+        origin: Int,
+        purposes: Int,
+        isUserAuthenticationRequired: Boolean,
+        digests: Set<String>,
+    ): String? {
+        if (keySize != 256) return "invalid_key_size"
+        if (origin != KeyProperties.ORIGIN_GENERATED) return "invalid_origin"
+        if (purposes != KeyProperties.PURPOSE_SIGN) return "invalid_purposes"
+        if (isUserAuthenticationRequired) return "user_auth_required"
+        if (digests != setOf(KeyProperties.DIGEST_SHA256)) return "invalid_digests"
+        return null
+    }
+
+    fun classifyHardwareSecurity(
+        sdkInt: Int,
+        securityLevel: Int,
+        isInsideSecureHardware: Boolean,
+    ): Pair<String, String?> {
+        if (sdkInt >= 31) {
+            return when (securityLevel) {
+                KeyProperties.SECURITY_LEVEL_STRONGBOX -> "strongbox" to null
+                KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT -> "hardware_tee" to null
+                // Upgraded Keymaster HAL devices (e.g. Xiaomi/MIUI Android 12+) report UNKNOWN_SECURE (-2) for hardware-backed keys.
+                KeyProperties.SECURITY_LEVEL_UNKNOWN_SECURE -> "secure_hardware" to null
+                else -> "native_unsupported" to "unsupported_security_level:$securityLevel"
+            }
+        }
+        return if (isInsideSecureHardware) {
+            "secure_hardware" to null
+        } else {
+            "native_unsupported" to "not_inside_secure_hardware"
+        }
+    }
+}
+
 /** Native JNI object only: this is not an Expo module or a JS signing API. */
 internal class KlodaPairingPlatform(context: Context) {
+    companion object {
+        private const val TAG = "KlodaPairing"
+        @Volatile
+        var lastFailureReason: String? = null
+            private set
+    }
+
     private val applicationContext = context.applicationContext
     private val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     private var alias: String? = null
@@ -55,42 +102,61 @@ internal class KlodaPairingPlatform(context: Context) {
     @Synchronized fun nativeCreateIdentity(tag: String): String = open(tag, true)
     @Synchronized fun nativeOpenIdentity(tag: String): String = open(tag, false)
 
+    private fun recordFailure(reason: String, code: String): String {
+        lastFailureReason = reason
+        Log.w(TAG, "open failed: reason=$reason")
+        return code
+    }
+
     private fun open(tag: String, create: Boolean): String {
-        if (!tag.matches(Regex("com\\.kloda\\.pairing\\.v1\\.[0-9a-f]{64}"))) return "identity_unavailable"
-        if (alias != null && alias != tag) return "identity_unavailable"
+        if (!tag.matches(Regex("com\\.kloda\\.pairing\\.v1\\.[0-9a-f]{64}"))) {
+            return recordFailure("invalid_tag_format", "identity_unavailable")
+        }
+        if (alias != null && alias != tag) {
+            return recordFailure("alias_mismatch", "identity_unavailable")
+        }
         return try {
             requireUnlocked()
             if (!store.containsAlias(tag)) {
-                if (!create) return "continuity_lost"
+                if (!create) return recordFailure("missing_alias", "continuity_lost")
                 generate(tag)
             }
-            val key = store.getKey(tag, null) as? PrivateKey ?: return "identity_unavailable"
+            val key = store.getKey(tag, null) as? PrivateKey
+                ?: return recordFailure("missing_private_key", "identity_unavailable")
             val info = KeyFactory.getInstance("EC", "AndroidKeyStore").getKeySpec(key, KeyInfo::class.java)
-            if (info.keySize != 256 || info.origin != KeyProperties.ORIGIN_GENERATED ||
-                info.purposes != KeyProperties.PURPOSE_SIGN || info.isUserAuthenticationRequired ||
-                info.digests.toSet() != setOf(KeyProperties.DIGEST_SHA256)) return "native_unsupported"
-            val hardware = if (Build.VERSION.SDK_INT >= 31) {
-                when (info.securityLevel) {
-                    KeyProperties.SECURITY_LEVEL_STRONGBOX -> "strongbox"
-                    KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT -> "hardware_tee"
-                    else -> return "native_unsupported"
-                }
-            } else {
-                @Suppress("DEPRECATION")
-                if (!info.isInsideSecureHardware) return "native_unsupported"
-                // Before API31 KeyInfo cannot distinguish TEE from secure element.
-                "secure_hardware"
-            }
-            val public = store.getCertificate(tag)?.publicKey as? ECPublicKey ?: return "identity_unavailable"
+            val attrFailure = KlodaPairingKeyPolicy.validateKeyAttributes(
+                keySize = info.keySize,
+                origin = info.origin,
+                purposes = info.purposes,
+                isUserAuthenticationRequired = info.isUserAuthenticationRequired,
+                digests = info.digests.toSet(),
+            )
+            if (attrFailure != null) return recordFailure(attrFailure, "native_unsupported")
+            val securityLevel = if (Build.VERSION.SDK_INT >= 31) info.securityLevel else KeyProperties.SECURITY_LEVEL_UNKNOWN
+            @Suppress("DEPRECATION")
+            val insideSecureHardware = info.isInsideSecureHardware
+            val (hardware, securityFailure) = KlodaPairingKeyPolicy.classifyHardwareSecurity(
+                sdkInt = Build.VERSION.SDK_INT,
+                securityLevel = securityLevel,
+                isInsideSecureHardware = insideSecureHardware,
+            )
+            if (securityFailure != null) return recordFailure(securityFailure, hardware)
+            val public = store.getCertificate(tag)?.publicKey as? ECPublicKey
+                ?: return recordFailure("missing_public_key", "identity_unavailable")
             val expected = java.security.AlgorithmParameters.getInstance("EC").apply {
                 init(ECGenParameterSpec("secp256r1"))
             }.getParameterSpec(java.security.spec.ECParameterSpec::class.java)
             if (public.params.order != expected.order || public.params.generator != expected.generator ||
-                public.params.curve != expected.curve || public.params.cofactor != expected.cofactor) return "native_unsupported"
+                public.params.curve != expected.curve || public.params.cofactor != expected.cofactor) {
+                return recordFailure("invalid_ec_params", "native_unsupported")
+            }
             alias = tag
             privateKey = key
+            lastFailureReason = null
             hardware
-        } catch (_: Exception) { "identity_unavailable" }
+        } catch (error: Exception) {
+            recordFailure("exception:${error::class.java.simpleName}", "identity_unavailable")
+        }
     }
 
     private fun generate(tag: String) {

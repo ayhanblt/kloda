@@ -231,7 +231,9 @@
       "cellular_disabled": "Sicherungen über Mobilfunk sind deaktiviert. Verbinden Sie sich mit einem WLAN oder erlauben Sie mobile Daten in den Einstellungen.",
       "remote_unavailable": "Der gekoppelte Computer ist weder lokal noch per Fernzugriff erreichbar.",
       "turn_quota_exceeded": "Monatliches Relay-Kontingent erreicht. Nur direkte WLAN-/P2P-Verbindungen verfügbar."
-    }
+    },
+    "qrEnlarge": "QR-Code vergrößern",
+    "qrCloseEnlarged": "Vergrößerten QR-Code schließen"
   },
   "background": {
     "title": "Empfängerstatus und Hintergrundeinstellungen",

@@ -5,7 +5,7 @@
   font-size: 15px;
   line-height: 1.5;
 }
-.pairing-layout { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.pairing-layout { display: grid; grid-template-columns: minmax(0, 430px) minmax(0, 1fr); gap: 24px; align-items: start; }
 .pairing-card, .pairing-quickpanel {
   min-width: 0;
   border: 1px solid var(--border-subtle);
@@ -27,7 +27,14 @@
   background: var(--surface-2);
   padding: 16px;
 }
-.pairing-qr-image { display: block; width: 360px; max-width: 100%; height: auto; user-select: none; }
+.pairing-qr-stage-light {
+  background: #ffffff;
+  border: 1px solid var(--border-subtle);
+  padding: 12px;
+}
+.pairing-qr-image { display: block; width: 380px; max-width: 100%; height: auto; user-select: none; }
+.pairing-qr-modal { width: min(100%, 580px); }
+.pairing-qr-image-enlarged { display: block; width: min(72vmin, 500px); max-width: 100%; height: auto; margin-inline: auto; user-select: none; }
 .pairing-qr-placeholder, .pairing-state-stage { flex-direction: column; text-align: center; gap: 16px; color: var(--text-secondary); }
 .pairing-qr-placeholder { display: flex; align-items: center; }
 .pairing-state-stage h3 { color: var(--text-primary); font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
@@ -51,9 +58,9 @@
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease;
 }
-.pairing-button:hover:not(:disabled) { border-color: var(--border-strong); background: var(--surface-2); }
+.pairing-button:not(.pairing-button-primary):hover:not(:disabled) { border-color: var(--border-strong); background: var(--surface-2); }
 .pairing-button-primary { background: var(--button-brand); border-color: var(--button-brand); color: var(--on-brand); }
-.pairing-button-primary:hover:not(:disabled) { filter: brightness(1.04); }
+.pairing-button.pairing-button-primary:hover:not(:disabled) { background: var(--button-brand); border-color: var(--button-brand); color: var(--on-brand); filter: brightness(1.04); }
 .pairing-button-danger { color: var(--danger-text); background: var(--surface-2); border-color: transparent; }
 .pairing-button:disabled { cursor: not-allowed; opacity: .45; }
 .pairing-button:focus-visible, .desktop-navigation button:focus-visible {

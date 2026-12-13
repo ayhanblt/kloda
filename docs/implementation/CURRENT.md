@@ -21,9 +21,36 @@ Historical Faz3 manifests, evidence, and OpenCode files are archived under `.loc
 - **Yasal Belgeler & `kloda.app` Senkronu:**
   - `PRIVACY_POLICY.md`, `TERMS_OF_USE.md`, `SUPPORT_POLICY.md`, `docs/DOCUMENTATION.md` ve `docs/release/STORE_DISTRIBUTION.md` Mac App Store / Microsoft Store reklamsız masaüstü açıklamalarıyla güncellendi; `kloda.app` web sitesi de buna ve dinamik `releases/latest` API'sine geçirildi.
 - **Kalan Dış Adımlar (Desktop Mağazaları):**
-  - Microsoft Partner Center `EN`/`TR`/`DE` listeleme tamamlanıp `.msix` incelemeye gönderilecek.
-  - App Store Connect (`Kloda: Masaüstü Yedekleme`) mağaza bilgileri tamamlanıp yüklenen `.pkg` build'i seçilerek incelemeye gönderilecek.
   - SignPath Foundation onayı gelince `SIGNPATH_*` secret/variable'ları eklenip `release-windows.yml` (`submit_signpath: true`, `publish_release: true`) çalıştırılacak.
+
+## Güncel Mağaza Durumu (13.12.2026)
+
+- **Android (Google Play):** 14 günlük kapalı test sürecinde (bekleniyor). AdMob mağaza çıkışından sonra eklenecek.
+- **iOS (App Store):** Mağaza onayında; Apple'ın istediği son video iOS Simulator'dan çekilip gönderildi, yanıt bekleniyor. AdMob çıkıştan sonra eklenecek.
+- **Microsoft Store (`MSIX`):** Yayına çıktı (`ms-windows-store://pdp/?productid=9N1RXDCJBXWW` / https://apps.microsoft.com/detail/9N1RXDCJBXWW), ancak V1.0.1 acil hotfix gerekiyor (MSIX QR `storage_failure`).
+- **macOS App Store (`MAS`):** Onay aşamasında; istenen ek bilgiler paylaşıldı, yanıt bekleniyor.
+
+## Acil V1.0.1 Hotfix & Mağaza Doğrulama Planı (Sıradaki Oturum)
+
+1. [ ] **Windows Microsoft Store (`MSIX`) QR / `storage_failure` Düzeltmesi:**
+   - **Kök Neden:** `packages/pairing-native/src/installation_windows_security.rs` (`user_directory_inner`) yalnızca `user` / `system` / `administrators` yazma ACE'lerine izin veriyor; MSIX `Packages\<PFN>\LocalCache\Local` dizinindeki paketin kendi AppContainer SID'sini (`S-1-15-2-...`) `UnexpectedDirectoryWriter` olarak reddedip `storage_failure` ("Yerel modül eşleştirme kaydını saklayamadı. Tamamlandığı varsayılamaz.") döndürüyor.
+   - **Yapılacak:** `installation_windows_security.rs` içinde MSIX AppContainer SID (`GetCurrentPackageFamilyName` / paket kimliği kapısı altında) ve `installation_windows_path.rs` ilk kurulumda `LocalCache\Local` oluşturma + `protected_inner` MSIX ACL davranışı düzeltilip birim testleriyle doğrulanacak.
+2. [x] **Android Farklı Cihazlarda `native_unsupported` ("Bu derlemede güvenli yerel eşleştirme kullanılamıyor.") Düzeltmesi + macOS Çapraz Makine Kontrolü:**
+   - **Kök Neden:** `apps/mobile/modules/native/android/src/main/java/com/kloda/sync/KlodaPairingPlatform.kt` (satır 68–89) Android 12+ (`SDK_INT >= 31`) cihazlarda `KeyProperties.SECURITY_LEVEL_UNKNOWN_SECURE` (`-2`, Xiaomi/MIUI gibi eski Keymaster HAL'dan yükseltilen cihazlarda yaygın) değerini reddedip `native_unsupported` dönüyor; ayrıca hangi Keystore kontrolünün başarısız olduğu teşhis edilemiyor.
+   - **Yapılan:** `KlodaPairingKeyPolicy` çıkarılarak `SECURITY_LEVEL_UNKNOWN_SECURE` (`-2`) donanım destekli güvenli anahtar (`"secure_hardware"`) olarak kabul edildi, gizli bilgi içermeyen `lastFailureReason` + `Log.w` teşhisi eklendi ve `KlodaPairingPlatformTest.kt` (`./gradlew :native:testDebugUnitTest` geçti) yazıldı. Release `app-release.aab` ve `app-release.apk` içinde `arm64-v8a` ve `armeabi-v7a` ABI'lerinde 4 V1 `.so` kütüphanesinin (`libkloda_pairing_native.so`, `libkloda_storage_native.so`, `libkloda_sftp_native.so`, `libkloda_ftps_native.so`) tam olduğu doğrulandı. macOS tarafında `tools/verify-macos-release.mjs` ile Developer ID `.app`/`.dmg` ve MAS `.app`/`.pkg` imzaları, provisioning profilleri (`ProvisionsAllDevices=true`, `Platform=OSX`), entitlements ve `arm64` mimarisi doğrulandı *(Not: macOS paketi şu an yalnızca `arm64` Apple Silicon içindir; Intel/T2-olmayan Mac'lerde Secure Enclave donanımı bulunmadığından `native_unsupported` beklenir).*
+3. [x] **Desktop Sarı Buton Hover Kontrast Hatası:**
+   - **Kök Neden:** `apps/desktop/src/pages/pairing/pairing.css` satır 54 `.pairing-button:hover:not(:disabled)` (`background: var(--surface-2)`) özgüllüğü `.desktop-content .pairing-button-primary` kuralını ezerek hover'da arka planı siyaha çeviriyor, koyu metin (`--on-brand`) okunmaz oluyor.
+   - **Yapılan:** `pairing.css` içinde `:not(.pairing-button-primary)` istisnası ve `global.css` + `pairing.css` içinde `.pairing-button-primary:hover` için `--button-brand` / `--on-brand` koruması eklendi.
+4. [x] **macOS Dock İkonuna Tıklayınca QR Kaybolması / Yenilenmesi:**
+   - **Kök Neden:** `apps/desktop/electron/runtime/pairing.ts` satır 47 `window.on('blur', () => { if (!binding.scopeConsent) abandon(); })` ve `apps/desktop/electron/main.ts` satır 158 `app.on('activate', showWindow)` etkileşimi — QR açıkken Dock ikonuna tıklandığında aktif davet iptal edilip ekran sıfırlanıyor.
+   - **Yapılan:** `pairing.ts` içinde 250 ms geçici `blur` gecikmesi (`focus` gelirse iptal edilir) eklendi, `status` salt-okunur yoklaması pencere görünürken geçici `blur`'a dayanıklı hale getirildi (tüm mutasyon/onay işleyicileri `window.isFocused()` zorunluluğunu korur) ve `main.ts` `showWindow()` gereksiz `show()`/`focus()` çağrılarından arındırıldı (`pairing.spec.ts` geçti).
+5. [x] **Desktop QR Okunabilirlik & Boyut İyileştirmesi:**
+   - **Kök Neden:** `apps/desktop/src/features/pair-device/InvitationQr.tsx` koyu temada ters polarite (`--surface-1` üzerine `--text-primary`), yüksek yoğunluklu `errorCorrectionLevel: 'H'`, dar sessiz bölge (`-1.5`) ve küçük görünüm kullanıyor.
+   - **Yapılan:** Her temada yüksek kontrastlı `#ffffff` zemin + `#000000` modüller, `errorCorrectionLevel: 'M'`, orta logo kesintisi olmadan `4` modül quiet zone (`viewBox="-4 -4 ..."`), daha geniş sol sütun (`430px`) ve `TR`/`EN`/`DE` çevirili büyütme modalı (`InvitationQr.spec.tsx` geçti) eklendi.
+6. [x] **Zorunlu Mağaza Öncesi Temiz Ortam Doğrulama Kapısı (Clean-Machine Pre-Submission Gate — macOS/Android/CI Hazırlığı):**
+   - **Windows MSIX CI Smoke Testi:** `.github/workflows/release-windows.yml` içine `smoke-test-msix` işi (`Add-AppxPackage` + `Invoke-CommandInDesktopPackage` ile `openPairing` / `createInvitation` kontrolü, `publish-release` kapısına bağlı) eklendi *(canlı Windows runner & `installation_windows_security.rs` AppContainer SID düzeltmesi bir sonraki Windows oturumunda kesinleştirilecek)*.
+   - **macOS `.dmg` & MAS `.pkg` Temiz Paket Kapısı:** `tools/verify-macos-release.mjs` (`codesign --verify --deep --strict`, `spctl`, `xcrun stapler validate`, `pkgutil --check-signature`, entitlements, provisioning ve test CA taraması) ve `178/178` `pairing-native` Rust testi doğrulandı.
+   - **Android Çoklu Keystore/ABI Doğrulama Kapısı:** `KlodaPairingPlatformTest.kt` (`:native:testDebugUnitTest`) + AAB/APK ABI (`arm64-v8a`, `armeabi-v7a`) doğrulaması tamamlandı.
 
 ## iOS Testleri & Android Parite Planı (10.12.2026)
 

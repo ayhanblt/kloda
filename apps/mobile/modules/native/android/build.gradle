@@ -12,6 +12,7 @@ dependencies {
   implementation('androidx.browser:browser:1.9.0')
   // Google Drive authorization through Play services (ADR0028 §1): 22.0.0, Android SDK License, checked 2026-11-02.
   implementation('com.google.android.gms:play-services-auth:22.0.0')
+  testImplementation('junit:junit:4.13.2')
 }
 
 android {

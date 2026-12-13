@@ -157,6 +157,23 @@ it.each(['blur', 'hide', 'minimize'])('keeps the existing receiver alive after %
   expect(boundary.open).toHaveBeenCalledOnce();
 });
 
+it('preserves active pairing across a transient blur/focus cycle (e.g. macOS Dock activate)', async () => {
+  vi.useFakeTimers();
+  try {
+    await runtime.startNativeReceiver();
+    fixture.focus(false);
+    fixture.window.emit('blur');
+    await vi.advanceTimersByTimeAsync(100);
+    fixture.focus(true);
+    fixture.window.emit('focus');
+    await vi.advanceTimersByTimeAsync(300);
+    expect(boundary.suspend).not.toHaveBeenCalled();
+    expect(await boundary.handlers.get('kloda:pairing:status')!(fixture.event)).toEqual({ ok: true, value: snapshot });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('route cleanup suspends invitations without closing or reopening the receiver', async () => {
   await runtime.startNativeReceiver();
   expect(await boundary.handlers.get('kloda:pairing:close')!(fixture.event)).toEqual({ ok: true, value: undefined });
