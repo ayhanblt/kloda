@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { initializeDesktopProfile, isMsixLocalCacheRedirect, selectDesktopProfile } from './desktop-profile.js';
+import {
+  initializeDesktopProfile,
+  isMsixLocalCacheRedirect,
+  resolveWindowsProfileDirectory,
+  selectDesktopProfile,
+} from './desktop-profile.js';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -106,6 +111,17 @@ describe('desktop profile isolation', () => {
         'darwin',
       ),
     ).toBe(false);
+  });
+
+  it('resolves Windows MSIX profile directory to LocalCache\\Local even when host directory exists', () => {
+    const base = join('C:', 'Users', 'Alice', 'AppData', 'Local');
+    expect(resolveWindowsProfileDirectory(base, 'com.kloda.desktop', 'AyhanBulut.Kloda_5xwxzqvff59f0')).toBe(
+      join(base, 'Packages', 'AyhanBulut.Kloda_5xwxzqvff59f0', 'LocalCache', 'Local', 'com.kloda.desktop'),
+    );
+    expect(resolveWindowsProfileDirectory(base, 'com.kloda.desktop', null)).toBe(join(base, 'com.kloda.desktop'));
+    expect(resolveWindowsProfileDirectory(base, 'com.kloda.desktop', '../escape')).toBe(
+      join(base, 'com.kloda.desktop'),
+    );
   });
 
 });

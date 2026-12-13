@@ -16,11 +16,11 @@ pub(crate) enum Stage {
     Initialized,
     #[cfg(test)]
     Fixture(FixtureStep),
-    #[cfg(test)]
+    #[cfg(any(target_os = "windows", test))]
     SecurityRule(SecurityRule),
 }
 
-#[cfg(test)]
+#[cfg(any(target_os = "windows", test))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SecurityRule {
     Principals,
@@ -71,6 +71,10 @@ pub(crate) enum Operation {
     FileValidation,
     PathSelectionValidation,
     LeafNameValidation,
+    LocalSyntax,
+    RoamingRedirection,
+    LegacyPathMismatch,
+    MissingAncestor,
     FinalPath,
     FinalPathValidation,
     VolumeInformation,
@@ -114,6 +118,20 @@ struct State {
 #[cfg(any(target_os = "windows", test))]
 thread_local! {
     static STATE: std::cell::Cell<Option<State>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(any(target_os = "windows", test))]
+static LAST_DIAGNOSTIC: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+pub(crate) fn last_diagnostic() -> Option<String> {
+    #[cfg(any(target_os = "windows", test))]
+    {
+        LAST_DIAGNOSTIC.lock().ok().and_then(|guard| guard.clone())
+    }
+    #[cfg(not(any(target_os = "windows", test)))]
+    {
+        None
+    }
 }
 
 // Only fixed enum labels and numeric OS codes can reach the diagnostic output.
@@ -212,11 +230,19 @@ pub(crate) fn run<T>(action: impl FnOnce() -> Result<T>) -> Result<T> {
     #[cfg(any(target_os = "windows", test))]
     {
         let observed = STATE.with(|state| state.get());
-        #[cfg(target_os = "windows")]
-        if result.is_err() {
-            if let Some(failure) = observed.and_then(|s| s.failure) {
+        if result.is_ok() {
+            if let Ok(mut guard) = LAST_DIAGNOSTIC.lock() {
+                *guard = None;
+            }
+        } else if let Some(failure) = observed.and_then(|s| s.failure) {
+            let formatted = line(failure);
+            if let Ok(mut guard) = LAST_DIAGNOSTIC.lock() {
+                *guard = Some(formatted.clone());
+            }
+            #[cfg(target_os = "windows")]
+            {
                 use std::io::Write;
-                let _ = writeln!(std::io::stderr(), "{}", line(failure));
+                let _ = writeln!(std::io::stderr(), "{formatted}");
             }
         }
         #[cfg(all(test, not(target_os = "windows")))]

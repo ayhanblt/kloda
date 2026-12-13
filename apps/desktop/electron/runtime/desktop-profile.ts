@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const desktopDisplayName = 'Kloda: Secure Photos & Sync';
 export const desktopProfiles = {
@@ -49,6 +51,31 @@ export function isMsixLocalCacheRedirect(
   return /^[a-z0-9._-]+$/.test(pfn) && !pfn.includes('..');
 }
 
+export function resolveWindowsProfileDirectory(
+  resolvedAppData: string,
+  applicationId: string,
+  msixPfn: string | null,
+): string {
+  if (msixPfn && /^[a-zA-Z0-9._-]+$/.test(msixPfn) && !msixPfn.includes('..')) {
+    return join(resolvedAppData, 'Packages', msixPfn, 'LocalCache', 'Local', applicationId);
+  }
+  return join(resolvedAppData, applicationId);
+}
+
+function resolveMsixPackageFamilyName(): string | null {
+  if (process.platform !== 'win32') return null;
+  try {
+    const require = createRequire(import.meta.url);
+    const addon = require(fileURLToPath(new URL('../../native/kloda_pairing.node', import.meta.url))) as {
+      windowsPackageFamilyName?: () => string | null;
+    };
+    const pfn = addon.windowsPackageFamilyName?.();
+    return typeof pfn === 'string' && /^[a-zA-Z0-9._-]+$/.test(pfn) && !pfn.includes('..') ? pfn : null;
+  } catch {
+    return null;
+  }
+}
+
 export function initializeDesktopProfile(app: DesktopApplication): DesktopProfile {
   const pkg = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as {
     klodaDesktop?: unknown;
@@ -69,7 +96,11 @@ export function initializeDesktopProfile(app: DesktopApplication): DesktopProfil
   if (!appData || !isAbsolute(appData)) throw new Error('Local desktop application data is unavailable.');
   mkdirSync(appData, { recursive: true });
   const resolvedAppData = realpathSync(appData);
-  const directory = join(resolvedAppData, profile.applicationId);
+  const msixPfn = process.platform === 'win32' && app.isPackaged ? resolveMsixPackageFamilyName() : null;
+  const directory =
+    process.platform === 'win32'
+      ? resolveWindowsProfileDirectory(resolvedAppData, profile.applicationId, msixPfn)
+      : join(resolvedAppData, profile.applicationId);
   mkdirSync(directory, { recursive: true });
   const actual = realpathSync(directory);
   let targetDirectory = directory;

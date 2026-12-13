@@ -15,10 +15,10 @@ use windows_sys::Win32::{
     System::SystemServices::ACCESS_ALLOWED_ACE_TYPE,
 };
 
-// Test builds name the failed predicate; production evaluates the same expression directly.
+// Windows builds record the failed predicate label (no paths); non-Windows evaluates directly.
 macro_rules! rule {
     ($name:ident, $expression:expr) => {{
-        #[cfg(test)]
+        #[cfg(any(target_os = "windows", test))]
         {
             diagnostic::at(
                 crate::startup_diagnostics::Stage::SecurityRule(
@@ -27,7 +27,7 @@ macro_rules! rule {
                 || $expression,
             )
         }
-        #[cfg(not(test))]
+        #[cfg(not(any(target_os = "windows", test)))]
         {
             $expression
         }
@@ -248,6 +248,22 @@ fn is_trusted_user_directory_owner(
         || same(owner, &principals.system)
 }
 
+fn is_allowed_user_directory_writer(
+    sid: PSID,
+    ace_flags: u32,
+    principals: &super::principal::Principals,
+) -> bool {
+    same(sid, &principals.user)
+        || same(sid, &principals.system)
+        || same(sid, &principals.administrators)
+        || principals
+            .msix_package
+            .as_ref()
+            .is_some_and(|pkg| same(sid, &pkg.app_container) || same(sid, &pkg.capability))
+        || (ace_flags & INHERITED_ACE != 0
+            && is_orphaned_local_account_sid(sid, principals.machine_domain))
+}
+
 fn user_directory_inner(handle: HANDLE) -> Result<()> {
     let principals = rule!(Principals, principals())?;
     let security = security(handle)?;
@@ -267,11 +283,7 @@ fn user_directory_inner(handle: HANDLE) -> Result<()> {
         let ace = unsafe { &*ace };
         if ace.Header.AceFlags as u32 & INHERIT_ONLY_ACE == 0
             && ace.Mask & mutation != 0
-            && !same(sid, &principals.user)
-            && !same(sid, &principals.system)
-            && !same(sid, &principals.administrators)
-            && !(ace.Header.AceFlags as u32 & INHERITED_ACE != 0
-                && is_orphaned_local_account_sid(sid, principals.machine_domain))
+            && !is_allowed_user_directory_writer(sid, ace.Header.AceFlags as u32, principals)
         {
             #[cfg(test)]
             {
@@ -424,6 +436,109 @@ mod tests {
         assert!(!is_trusted_user_directory_owner(
             other.as_mut_ptr().cast(),
             principals
+        ));
+    }
+
+    #[test]
+    fn msix_writer_policy_accepts_only_verified_package_sids() {
+        use super::super::principal::{derive_msix_package_sids, Principals};
+        use std::ffi::OsStr;
+
+        let base = principals().unwrap();
+        let own = derive_msix_package_sids(OsStr::new("AyhanBulut.Kloda_5xwxzqvff59f0"))
+            .expect("valid PFN must derive AppContainer and capability SIDs");
+        let foreign = derive_msix_package_sids(OsStr::new("Other.ForeignPackage_8wekyb3d8bbwe"))
+            .expect("foreign PFN must derive distinct SIDs");
+
+        // Verify exact S-1-15-2 vs S-1-15-3 relationship on the 7 package hash subauthorities.
+        unsafe {
+            assert_eq!(*GetSidSubAuthority(own.app_container.pointer(), 0), 2);
+            assert_eq!(*GetSidSubAuthority(own.capability.pointer(), 0), 3);
+            for i in 1..8 {
+                assert_eq!(
+                    *GetSidSubAuthority(own.app_container.pointer(), i),
+                    *GetSidSubAuthority(own.capability.pointer(), i)
+                );
+            }
+        }
+
+        let msix_principals = Principals {
+            user: base.user.clone(),
+            system: base.system.clone(),
+            administrators: base.administrators.clone(),
+            machine_domain: base.machine_domain,
+            msix_package: Some(own.clone()),
+        };
+
+        // Accepts own package's AppContainer SID (S-1-15-2-...) and capability SID (S-1-15-3-...).
+        assert!(is_allowed_user_directory_writer(
+            own.app_container.pointer(),
+            INHERITED_ACE,
+            &msix_principals
+        ));
+        assert!(is_allowed_user_directory_writer(
+            own.capability.pointer(),
+            INHERITED_ACE,
+            &msix_principals
+        ));
+        assert!(is_allowed_user_directory_writer(
+            own.capability.pointer(),
+            0,
+            &msix_principals
+        ));
+
+        // Rejects foreign package SIDs, generic ALL APPLICATION PACKAGES, World, Authenticated Users.
+        assert!(!is_allowed_user_directory_writer(
+            foreign.app_container.pointer(),
+            INHERITED_ACE,
+            &msix_principals
+        ));
+        assert!(!is_allowed_user_directory_writer(
+            foreign.capability.pointer(),
+            INHERITED_ACE,
+            &msix_principals
+        ));
+
+        let well_known = |kind: WELL_KNOWN_SID_TYPE| -> [u32; SECURITY_MAX_SID_SIZE as usize / 4] {
+            let mut buf = [0u32; SECURITY_MAX_SID_SIZE as usize / 4];
+            let mut size = SECURITY_MAX_SID_SIZE;
+            assert_ne!(
+                unsafe { CreateWellKnownSid(kind, null_mut(), buf.as_mut_ptr().cast(), &mut size) },
+                0
+            );
+            buf
+        };
+        for kind in [
+            WinBuiltinAnyPackageSid,
+            WinWorldSid,
+            WinAuthenticatedUserSid,
+            WinBuiltinUsersSid,
+        ] {
+            let mut sid = well_known(kind);
+            assert!(!is_allowed_user_directory_writer(
+                sid.as_mut_ptr().cast(),
+                INHERITED_ACE,
+                &msix_principals
+            ));
+        }
+
+        // Non-MSIX context rejects even the package's own SIDs.
+        let non_msix_principals = Principals {
+            user: base.user.clone(),
+            system: base.system.clone(),
+            administrators: base.administrators.clone(),
+            machine_domain: base.machine_domain,
+            msix_package: None,
+        };
+        assert!(!is_allowed_user_directory_writer(
+            own.app_container.pointer(),
+            INHERITED_ACE,
+            &non_msix_principals
+        ));
+        assert!(!is_allowed_user_directory_writer(
+            own.capability.pointer(),
+            INHERITED_ACE,
+            &non_msix_principals
         ));
     }
 }

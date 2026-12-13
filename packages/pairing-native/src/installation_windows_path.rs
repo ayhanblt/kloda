@@ -30,7 +30,7 @@ extern "system" {
     ) -> i32;
 }
 
-fn msix_package_family_name() -> Option<OsString> {
+pub(super) fn msix_package_family_name() -> Option<OsString> {
     const ERROR_INSUFFICIENT_BUFFER: i32 = 122;
     let mut len = 0u32;
     if unsafe { GetCurrentPackageFamilyName(&mut len, null_mut()) } != ERROR_INSUFFICIENT_BUFFER
@@ -48,6 +48,10 @@ fn msix_package_family_name() -> Option<OsString> {
         .position(|&unit| unit == 0)
         .unwrap_or(buffer.len());
     (trimmed > 0).then(|| OsString::from_wide(&buffer[..trimmed]))
+}
+
+pub(crate) fn msix_package_family_name_string() -> Option<String> {
+    msix_package_family_name().and_then(|value| value.into_string().ok())
 }
 
 fn resolve_local_root(known_local: PathBuf, pfn: Option<OsString>) -> PathBuf {
@@ -68,17 +72,22 @@ struct Folders {
 }
 static FOLDERS: LazyLock<Result<Folders>> = LazyLock::new(|| {
     let known_local = known_folder(&FOLDERID_LocalAppData)?;
-    local_syntax(&known_local)?;
+    diagnostic::validation(Operation::LocalSyntax, local_syntax(&known_local))?;
     let roaming = known_folder(&FOLDERID_RoamingAppData)?
         .to_string_lossy()
         .to_lowercase();
     let normalized = known_local.to_string_lossy().to_lowercase();
     // LocalAppData redirection into the actual roaming KnownFolder is never adopted.
     if normalized == roaming || normalized.starts_with(&(roaming + "\\")) {
+        diagnostic::record(
+            Some(Operation::RoamingRedirection),
+            PairingError::StorageFailure,
+            None,
+        );
         return Err(PairingError::StorageFailure);
     }
     let local = resolve_local_root(known_local, msix_package_family_name());
-    local_syntax(&local)?;
+    diagnostic::validation(Operation::LocalSyntax, local_syntax(&local))?;
     Ok(Folders {
         development: local.join("com.kloda.desktop.dev").join("pairing"),
         production: local.join("com.kloda.desktop").join("pairing"),
@@ -184,10 +193,31 @@ pub(super) fn create_directory(path: &Path) -> Result<()> {
     })
 }
 
+fn create_inherited_directory(path: &Path) -> Result<()> {
+    let name = wide(path)?;
+    if unsafe { CreateDirectoryW(name.as_ptr(), null_mut()) } == 0 {
+        let code = unsafe { GetLastError() };
+        if code != ERROR_ALREADY_EXISTS {
+            diagnostic::record(
+                Some(Operation::CreateDirectory),
+                PairingError::StorageFailure,
+                Some(code),
+            );
+            return Err(PairingError::StorageFailure);
+        }
+    }
+    Ok(())
+}
+
+fn should_create_msix_ancestor(ancestor: &Path, local_root: &Path, is_msix: bool) -> bool {
+    is_msix && (ancestor == local_root || local_root.parent() == Some(ancestor))
+}
+
 pub(super) fn directories_profile() -> Result<Vec<File>> {
     let folders = FOLDERS.as_ref().map_err(|error| *error)?;
     let profile = compiled_legacy()?.parent().ok_or(PairingError::StorageFailure)?;
-    local_syntax(profile)?;
+    diagnostic::validation(Operation::LocalSyntax, local_syntax(profile))?;
+    let is_msix = msix_package_family_name().is_some();
     let mut handles = Vec::with_capacity(profile.components().count());
     let ancestors: Vec<_> = profile.ancestors().collect();
     for ancestor in ancestors.into_iter().rev() {
@@ -202,8 +232,13 @@ pub(super) fn directories_profile() -> Result<Vec<File>> {
             true,
             false,
         )?;
-        if file.is_none() && ancestor == profile {
-            create_directory(ancestor)?;
+        let create_msix = should_create_msix_ancestor(ancestor, &folders.local, is_msix);
+        if file.is_none() && (ancestor == profile || create_msix) {
+            if create_msix {
+                create_inherited_directory(ancestor)?;
+            } else {
+                create_directory(ancestor)?;
+            }
             file = handles::open(
                 ancestor,
                 FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL,
@@ -213,7 +248,14 @@ pub(super) fn directories_profile() -> Result<Vec<File>> {
                 false,
             )?;
         }
-        let file = file.ok_or(PairingError::StorageFailure)?;
+        let Some(file) = file else {
+            diagnostic::record(
+                Some(Operation::MissingAncestor),
+                PairingError::StorageFailure,
+                None,
+            );
+            return Err(PairingError::StorageFailure);
+        };
         if handles.is_empty() {
             handles::local_ntfs(&file, ancestor)?;
         }
@@ -231,6 +273,7 @@ pub(super) fn directories(directory: &Path, create: bool) -> Result<Vec<File>> {
         return Err(PairingError::StorageFailure);
     }
     let profile = compiled_legacy()?.parent().ok_or(PairingError::StorageFailure)?;
+    let is_msix = msix_package_family_name().is_some();
     let mut handles = Vec::with_capacity(directory.components().count());
     let ancestors: Vec<_> = directory.ancestors().collect();
     for ancestor in ancestors.into_iter().rev() {
@@ -245,8 +288,13 @@ pub(super) fn directories(directory: &Path, create: bool) -> Result<Vec<File>> {
             true,
             false,
         )?;
-        if file.is_none() && create && (ancestor == profile || ancestor == directory) {
-            create_directory(ancestor)?;
+        let create_msix = create && should_create_msix_ancestor(ancestor, &folders.local, is_msix);
+        if file.is_none() && create && (ancestor == profile || ancestor == directory || create_msix) {
+            if create_msix {
+                create_inherited_directory(ancestor)?;
+            } else {
+                create_directory(ancestor)?;
+            }
             file = handles::open(
                 ancestor,
                 FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL,
@@ -256,7 +304,14 @@ pub(super) fn directories(directory: &Path, create: bool) -> Result<Vec<File>> {
                 false,
             )?;
         }
-        let file = file.ok_or(PairingError::StorageFailure)?;
+        let Some(file) = file else {
+            diagnostic::record(
+                Some(Operation::MissingAncestor),
+                PairingError::StorageFailure,
+                None,
+            );
+            return Err(PairingError::StorageFailure);
+        };
         if handles.is_empty() {
             handles::local_ntfs(&file, ancestor)?;
         }
@@ -338,6 +393,29 @@ mod tests {
                 r"C:\Users\Alice\AppData\Local\Packages\Kloda.SecurePhotosSync_8wekyb3d8bbwe\LocalCache\Local"
             )
         );
+    }
+
+    #[test]
+    fn should_create_msix_ancestor_targets_only_local_cache_hierarchy_under_msix() {
+        let local_root = PathBuf::from(
+            r"C:\Users\Alice\AppData\Local\Packages\Kloda.SecurePhotosSync_8wekyb3d8bbwe\LocalCache\Local",
+        );
+        let local_cache = PathBuf::from(
+            r"C:\Users\Alice\AppData\Local\Packages\Kloda.SecurePhotosSync_8wekyb3d8bbwe\LocalCache",
+        );
+        let pkg_dir = PathBuf::from(
+            r"C:\Users\Alice\AppData\Local\Packages\Kloda.SecurePhotosSync_8wekyb3d8bbwe",
+        );
+        let app_data = PathBuf::from(r"C:\Users\Alice\AppData\Local");
+        let profile = local_root.join("com.kloda.desktop");
+
+        assert!(should_create_msix_ancestor(&local_cache, &local_root, true));
+        assert!(should_create_msix_ancestor(&local_root, &local_root, true));
+        assert!(!should_create_msix_ancestor(&pkg_dir, &local_root, true));
+        assert!(!should_create_msix_ancestor(&app_data, &local_root, true));
+        assert!(!should_create_msix_ancestor(&profile, &local_root, true));
+        assert!(!should_create_msix_ancestor(&local_cache, &local_root, false));
+        assert!(!should_create_msix_ancestor(&local_root, &local_root, false));
     }
 }
 

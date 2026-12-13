@@ -49,6 +49,23 @@ pub fn set_remote_enabled(enabled: bool) {
     crate::remote_config::set_remote_enabled(enabled);
 }
 
+#[napi]
+pub fn last_startup_diagnostic() -> Option<String> {
+    crate::startup_diagnostics::last_diagnostic()
+}
+
+#[napi]
+pub fn windows_package_family_name() -> Option<String> {
+    #[cfg(target_os = "windows")]
+    {
+        crate::installation_files::msix_package_family_name_string()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        None
+    }
+}
+
 pub struct RequestTask {
     owner: Arc<PairingOwner>,
     action: Option<Action>,

@@ -30,6 +30,7 @@ mod generation;
 mod bootstrap;
 pub(crate) use bootstrap::bootstrap_if_fresh;
 pub(crate) use generation::{selected, Selected};
+pub(crate) use path::msix_package_family_name_string;
 
 struct OwnerPins {
     _owner: File,

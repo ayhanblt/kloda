@@ -139,6 +139,11 @@ fn seed_database(directory: &Path, spki: &crate::key::Spki, epoch: [u8; 16]) -> 
 
 pub(crate) fn bootstrap_if_fresh(legacy: &Path) -> Result<()> {
     if legacy != path::compiled_legacy()? {
+        diagnostic::record(
+            Some(crate::startup_diagnostics::Operation::LegacyPathMismatch),
+            PairingError::StorageFailure,
+            None,
+        );
         return Err(PairingError::StorageFailure);
     }
     let profile = legacy.parent().ok_or(PairingError::StorageFailure)?;

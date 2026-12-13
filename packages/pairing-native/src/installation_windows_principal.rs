@@ -2,7 +2,7 @@ use super::security::os_check;
 use crate::error::{PairingError, Result};
 use crate::startup_diagnostics::Operation;
 use std::{
-    ffi::c_void,
+    ffi::{c_void, OsStr},
     fs::File,
     mem::{size_of, size_of_val},
     os::windows::io::{AsRawHandle, FromRawHandle},
@@ -18,10 +18,14 @@ use windows_sys::Win32::{
     },
 };
 
+#[derive(Clone)]
 pub(super) struct Sid([u32; SECURITY_MAX_SID_SIZE as usize / 4]);
 impl Sid {
-    fn pointer(&self) -> PSID {
+    pub(super) fn pointer(&self) -> PSID {
         self.0.as_ptr().cast_mut().cast()
+    }
+    fn mut_pointer(&mut self) -> PSID {
+        self.0.as_mut_ptr().cast()
     }
     fn well_known(kind: WELL_KNOWN_SID_TYPE) -> Result<Self> {
         let mut sid = Self([0; SECURITY_MAX_SID_SIZE as usize / 4]);
@@ -33,11 +37,62 @@ impl Sid {
         Ok(sid)
     }
 }
+
+#[derive(Clone)]
+pub(super) struct MsixPackageSids {
+    pub(super) app_container: Sid,
+    pub(super) capability: Sid,
+}
+
+fn build_app_package_sid(base_rid: u32, hash: &[u8]) -> Option<Sid> {
+    if hash.len() < 28 {
+        return None;
+    }
+    let mut sid = Sid([0; SECURITY_MAX_SID_SIZE as usize / 4]);
+    let authority = SID_IDENTIFIER_AUTHORITY {
+        Value: [0, 0, 0, 0, 0, 15],
+    };
+    if unsafe { InitializeSid(sid.mut_pointer(), &authority, 8) } == 0 {
+        return None;
+    }
+    unsafe {
+        *GetSidSubAuthority(sid.mut_pointer(), 0) = base_rid;
+        for index in 0..7 {
+            let start = index * 4;
+            let value = u32::from_le_bytes(hash[start..start + 4].try_into().ok()?);
+            *GetSidSubAuthority(sid.mut_pointer(), (index + 1) as u32) = value;
+        }
+    }
+    (unsafe { IsValidSid(sid.pointer()) } != 0).then_some(sid)
+}
+
+// Windows computes AppContainer SIDs as S-1-15-2-<7 LE u32s of SHA-256(UTF-16LE(lowercase(PFN)))>
+// and grants LocalCache/LocalState/TempState access to the matching S-1-15-3-... package capability SID.
+// DeriveAppContainerSidFromAppContainerName returns S_OK + NULL inside packaged MSIX processes, so derive directly.
+pub(super) fn derive_msix_package_sids(name: &OsStr) -> Option<MsixPackageSids> {
+    let text = name.to_str()?;
+    if text.is_empty() || text.contains('\0') {
+        return None;
+    }
+    let lower = text.to_lowercase();
+    let mut utf16le = Vec::with_capacity(lower.len() * 2);
+    for unit in lower.encode_utf16() {
+        utf16le.extend_from_slice(&unit.to_le_bytes());
+    }
+    let digest = ring::digest::digest(&ring::digest::SHA256, &utf16le);
+    let hash = digest.as_ref();
+    Some(MsixPackageSids {
+        app_container: build_app_package_sid(2, hash)?,
+        capability: build_app_package_sid(3, hash)?,
+    })
+}
+
 pub(super) struct Principals {
     pub(super) user: Sid,
     pub(super) system: Sid,
     pub(super) administrators: Sid,
     pub(super) machine_domain: Option<[u32; 3]>,
+    pub(super) msix_package: Option<MsixPackageSids>,
 }
 fn local_machine_domain() -> Option<[u32; 3]> {
     use windows_sys::Win32::System::SystemInformation::{
@@ -127,6 +182,9 @@ static PRINCIPALS: LazyLock<Result<Principals>> = LazyLock::new(|| {
         system: Sid::well_known(WinLocalSystemSid)?,
         administrators: Sid::well_known(WinBuiltinAdministratorsSid)?,
         machine_domain: local_machine_domain(),
+        msix_package: super::path::msix_package_family_name()
+            .as_deref()
+            .and_then(derive_msix_package_sids),
     })
 });
 pub(super) fn principals() -> Result<&'static Principals> {
@@ -184,4 +242,38 @@ pub(super) fn with_attributes<T>(
         lpSecurityDescriptor: descriptor,
         bInheritHandle: 0,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::windows::ffi::OsStrExt;
+
+    #[link(name = "userenv")]
+    extern "system" {
+        fn DeriveAppContainerSidFromAppContainerName(
+            psz_app_container_name: *const u16,
+            ppsid_app_container_sid: *mut PSID,
+        ) -> i32;
+    }
+
+    #[test]
+    fn sha256_msix_sid_derivation_matches_win32_derive_app_container_sid() {
+        for pfn in [
+            "AyhanBulut.Kloda_5xwxzqvff59f0",
+            "Other.ForeignPackage_8wekyb3d8bbwe",
+        ] {
+            let derived = derive_msix_package_sids(OsStr::new(pfn))
+                .expect("valid PFN must derive AppContainer and capability SIDs");
+            let wide: Vec<u16> = OsStr::new(pfn).encode_wide().chain([0]).collect();
+            let mut win32_sid = null_mut();
+            let hr = unsafe { DeriveAppContainerSidFromAppContainerName(wide.as_ptr(), &mut win32_sid) };
+            assert_eq!(hr, 0);
+            assert!(!win32_sid.is_null());
+            let equal = unsafe { EqualSid(derived.app_container.pointer(), win32_sid) };
+            unsafe { FreeSid(win32_sid) };
+            assert_ne!(equal, 0, "derived SID must match Win32 API for {pfn}");
+        }
+        assert!(derive_msix_package_sids(OsStr::new("")).is_none());
+    }
 }
