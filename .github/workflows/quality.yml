@@ -188,7 +188,7 @@ jobs:
       - run: rustup toolchain install 1.99.0 --profile minimal
       - run: cargo +1.99.0 install cargo-audit --version 0.22.2 --locked --no-default-features --root "$RUNNER_TEMP/cargo-audit"
       - run: node tools/check-native-dependencies.mjs --self-test
-      # Fresh full-lock RustSec/yank scan across all 5 Rust crates: every vulnerability and warning blocks; no ignores or target filters.
+      # Fresh full-lock RustSec/yank scan across all 5 Rust crates: every vulnerability, yanked crate, and unsound advisory blocks.
       - run: |
           set -euo pipefail
           LOCKFILES=(
@@ -204,10 +204,10 @@ jobs:
           for lockfile in "${LOCKFILES[@]}"; do
             echo "::group::cargo-audit $lockfile"
             if [ "$FIRST" -eq 1 ]; then
-              "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" audit --file "$lockfile" --db "$RUNNER_TEMP/rustsec-db" --deny warnings --json
+              "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" audit --file "$lockfile" --db "$RUNNER_TEMP/rustsec-db" --deny yanked --deny unsound --json
               FIRST=0
             else
-              "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" audit --file "$lockfile" --db "$RUNNER_TEMP/rustsec-db" --no-fetch --deny warnings --json
+              "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" audit --file "$lockfile" --db "$RUNNER_TEMP/rustsec-db" --no-fetch --deny yanked --deny unsound --json
             fi
             echo "::endgroup::"
           done

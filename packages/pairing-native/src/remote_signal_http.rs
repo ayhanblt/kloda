@@ -11,6 +11,7 @@ use tokio::net::TcpStream;
 static HTTPS_CONFIG: LazyLock<Arc<ClientConfig>> = LazyLock::new(|| {
     let mut roots = RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    #[allow(deprecated)] // Policy requires ring-only TLS (no aws-lc-rs).
     let mut provider = rustls::crypto::ring::default_provider();
     provider.cipher_suites = vec![
         rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256,

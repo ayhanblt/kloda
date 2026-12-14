@@ -53,6 +53,7 @@ impl ProducesTickets for DisabledTickets {
 }
 
 static PROVIDER: LazyLock<Arc<rustls::crypto::CryptoProvider>> = LazyLock::new(|| {
+    #[allow(deprecated)] // Policy requires ring-only TLS (no aws-lc-rs).
     let mut provider = rustls::crypto::ring::default_provider();
     provider.cipher_suites = vec![rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256];
     provider.kx_groups = vec![rustls::crypto::ring::kx_group::SECP256R1];

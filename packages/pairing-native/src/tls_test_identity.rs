@@ -60,6 +60,7 @@ impl Identity {
         )
         .unwrap();
         let private = PrivatePkcs8KeyDer::from(document.as_ref().to_vec()).into();
+        #[allow(deprecated)] // Policy requires ring-only TLS (no aws-lc-rs).
         let key = Arc::new(
             CertifiedKey::from_der(
                 vec![CertificateDer::from(cert)],
