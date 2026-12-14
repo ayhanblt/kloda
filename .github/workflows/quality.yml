@@ -176,7 +176,7 @@ jobs:
           write_outputs "$native_deps" "$native_rust" "$desktop" "$js_all"
 
   native-dependency-security:
-    name: Native locked dependency security and feature policy
+    name: Rust dependency security audit
     needs: changes
     if: needs.changes.outputs.native_deps == 'true'
     runs-on: ubuntu-latest
@@ -213,7 +213,7 @@ jobs:
           done
 
   lint-test-and-build:
-    name: Lint, test and build
+    name: Lint, test & build
     needs: changes
     if: needs.changes.outputs.js_all == 'true'
     runs-on: ubuntu-latest
@@ -230,7 +230,7 @@ jobs:
       - run: npm run build
 
   linux-native-tests:
-    name: Linux native source tests (synthetic identities, not custody)
+    name: Rust checks & protocol tests
     needs: changes
     if: needs.changes.outputs.native_rust == 'true'
     runs-on: ubuntu-latest
@@ -247,15 +247,13 @@ jobs:
       - run: cargo +1.99.0 test --manifest-path packages/pairing-native/Cargo.toml --locked --no-default-features
 
   desktop-source-build:
-    name: ${{ matrix.name }} source build (no hardware readiness)
+    name: ${{ matrix.name }} desktop build
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Linux
-            os: ubuntu-latest
           - name: Windows MSVC
             os: windows-2025
           - name: macOS

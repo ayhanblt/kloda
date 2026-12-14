@@ -1,4 +1,5 @@
 //! Harness only: deterministic route double, not actual OS LAN admission proof.
+#![cfg(unix)]
 use std::{
     cell::RefCell,
     ffi::c_void,

@@ -47,14 +47,27 @@ pub(super) fn identity(_: &Dir) -> Result<[u8; 24]> {
     Err(PairingError::NativeUnsupported)
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 pub(crate) fn sync_dir(directory: &Dir) -> Result<()> {
-    directory
-        .try_clone()
-        .map_err(target_error)?
-        .into_std_file()
-        .sync_all()
-        .map_err(target_error)
+    use std::os::unix::io::{AsRawFd, FromRawFd};
+    // Reopen as an O_RDONLY directory fd so fsync works on Linux when cap-std holds an O_PATH fd.
+    let fd = unsafe {
+        libc::openat(
+            directory.as_raw_fd(),
+            c".".as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
+        )
+    };
+    if fd < 0 {
+        return Err(target_error(io::Error::last_os_error()));
+    }
+    let file = unsafe { std::fs::File::from_raw_fd(fd) };
+    file.sync_all().map_err(target_error)
+}
+
+#[cfg(not(any(unix, windows)))]
+pub(crate) fn sync_dir(_: &Dir) -> Result<()> {
+    Err(PairingError::NativeUnsupported)
 }
 
 #[cfg(windows)]
