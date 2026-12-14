@@ -10,7 +10,7 @@ import { DesktopSyncRuntime } from './runtime.js';
 
 const network = vi.hoisted(() => ({ upload: vi.fn(), inspect: vi.fn(), finalize: vi.fn() }));
 vi.mock('electron', () => ({
-  dialog: {}, safeStorage: { isEncryptionAvailable: () => true, encryptString: (value: string) => Buffer.from(value),
+  dialog: {}, safeStorage: { isEncryptionAvailable: () => true, getSelectedStorageBackend: () => 'gnome_libsecret', encryptString: (value: string) => Buffer.from(value),
     decryptString: (value: Buffer) => value.toString() },
 }));
 vi.mock('./webdav.js', () => ({ NodeWebDavClient: class {

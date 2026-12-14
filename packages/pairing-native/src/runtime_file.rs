@@ -241,9 +241,8 @@ impl Actor {
             self.remote_phone = Some(crate::remote_phone::RemotePhone::new()?);
         }
         let context = &self.context;
-        let check_policy = || {
-            crate::remote_phone::check_remote_policy(crate::route::network_class(context))
-        };
+        let check_policy =
+            || crate::remote_phone::check_remote_policy(crate::route::network_class(context));
         let channel = self
             .remote_phone
             .as_ref()

@@ -19,10 +19,13 @@ impl Store {
         if record.role != RecordRole::Pc {
             return Err(PairingError::CandidateStale);
         }
-        let mut statement = self.conn.prepare(
-            "SELECT s.folder,s.root,s.peer_root,s.revision,s.state,s.permissions,sf.peer_folder
+        let mut statement = self
+            .conn
+            .prepare(
+                "SELECT s.folder,s.root,s.peer_root,s.revision,s.state,s.permissions,sf.peer_folder
              FROM backup_scopes s LEFT JOIN scope_folders sf ON sf.sid=s.sid WHERE s.sid=?1",
-        ).map_err(acl_storage)?;
+            )
+            .map_err(acl_storage)?;
         let mut rows = statement.query([sid.as_slice()]).map_err(acl_storage)?;
         let Some(row) = rows.next().map_err(acl_storage)? else {
             return Ok(None);
@@ -127,11 +130,8 @@ impl Store {
                 )
                 .map_err(acl_storage)?;
             } else {
-                tx.execute(
-                    "DELETE FROM scope_folders WHERE sid=?1",
-                    [sid.as_slice()],
-                )
-                .map_err(acl_storage)?;
+                tx.execute("DELETE FROM scope_folders WHERE sid=?1", [sid.as_slice()])
+                    .map_err(acl_storage)?;
             }
             Ok(())
         })

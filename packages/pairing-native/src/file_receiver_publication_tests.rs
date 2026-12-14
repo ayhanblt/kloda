@@ -65,7 +65,10 @@ fn publication_response_loss_recovers_only_the_durable_owned_file_and_restores_o
         ),
         Err(Error::OutcomeUnknown)
     ));
-    assert_eq!(fs::read(final_path(&folder, &id)).unwrap(), b"preserved-original");
+    assert_eq!(
+        fs::read(final_path(&folder, &id)).unwrap(),
+        b"preserved-original"
+    );
     drop(store);
     let mut store = directory.store(key("pc"));
     store.conn.execute_batch("DROP TRIGGER fault").unwrap();

@@ -136,7 +136,8 @@ fn hostile_correctly_signed_profiles_are_not_accepted() {
 fn device_name_in_certificate_ou_preserves_spki_and_passes_strict_validation() {
     let (spki, signer) = hardware();
     let now = 1_767_225_600u64;
-    let unnamed = create_named(Role::Phone, &spki, now, now + 86_400, signer.clone(), None).unwrap();
+    let unnamed =
+        create_named(Role::Phone, &spki, now, now + 86_400, signer.clone(), None).unwrap();
     let named = create_named(
         Role::Phone,
         &spki,

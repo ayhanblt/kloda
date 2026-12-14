@@ -11,6 +11,7 @@ use tokio::net::TcpStream;
 static HTTPS_CONFIG: LazyLock<Arc<ClientConfig>> = LazyLock::new(|| {
     let mut roots = RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    #[allow(deprecated)] // Policy requires ring-only TLS (no aws-lc-rs).
     let mut provider = rustls::crypto::ring::default_provider();
     provider.cipher_suites = vec![
         rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256,
@@ -47,7 +48,9 @@ fn parse_endpoint(base: &str) -> Result<Endpoint> {
         .split_once('/')
         .map_or((rest, String::new()), |(a, p)| (a, format!("/{p}")));
     let (host, port) = if let Some((h, p)) = authority.rsplit_once(':') {
-        let port = p.parse::<u16>().map_err(|_| PairingError::RemoteUnavailable)?;
+        let port = p
+            .parse::<u16>()
+            .map_err(|_| PairingError::RemoteUnavailable)?;
         (h.to_owned(), port)
     } else {
         (authority.to_owned(), if https { 443 } else { 80 })
@@ -88,8 +91,8 @@ pub(super) async fn post_json<I: Serialize, O: for<'de> Deserialize<'de>>(
         .body(Body::from(bytes))
         .map_err(|_| PairingError::InvalidRequest)?;
     let response = if ep.https {
-        let name = ServerName::try_from(ep.host.clone())
-            .map_err(|_| PairingError::RemoteUnavailable)?;
+        let name =
+            ServerName::try_from(ep.host.clone()).map_err(|_| PairingError::RemoteUnavailable)?;
         let tls = tokio_rustls::TlsConnector::from(HTTPS_CONFIG.clone())
             .connect(name, stream)
             .await

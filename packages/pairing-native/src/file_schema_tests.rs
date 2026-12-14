@@ -7,7 +7,9 @@ fn old_schema(directory: &Directory, version: i64) {
     if version < 6 {
         store
             .conn
-            .execute_batch("DROP TABLE scope_folders; DROP TABLE peer_names; PRAGMA user_version=5;")
+            .execute_batch(
+                "DROP TABLE scope_folders; DROP TABLE peer_names; PRAGMA user_version=5;",
+            )
             .unwrap();
     }
     if version < 5 {

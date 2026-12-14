@@ -107,5 +107,8 @@ fn completed_result_is_not_authority_after_current_file_grant_is_revoked() {
         ));
     }
     assert!(store.record(&[1; 16]).unwrap().unwrap().state == RecordState::Complete);
-    assert_eq!(fs::read(final_path(&folder, &id)).unwrap(), b"retained-completed");
+    assert_eq!(
+        fs::read(final_path(&folder, &id)).unwrap(),
+        b"retained-completed"
+    );
 }

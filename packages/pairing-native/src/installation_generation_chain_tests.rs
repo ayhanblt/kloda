@@ -9,15 +9,31 @@ fn pair(role: NamespaceRole, revision: u64, predecessor: [u8; 32]) -> [Record; 2
     let mut spki = [0x43; 32];
     spki[..8].copy_from_slice(&revision.to_be_bytes());
     let intent = Record::new(
-        Kind::Intent, role, revision,
-        Bindings { generation, epoch_commitment: epoch, predecessor_digest: predecessor },
-        [0; 32], [0; 32],
-    ).unwrap();
+        Kind::Intent,
+        role,
+        revision,
+        Bindings {
+            generation,
+            epoch_commitment: epoch,
+            predecessor_digest: predecessor,
+        },
+        [0; 32],
+        [0; 32],
+    )
+    .unwrap();
     let activation = Record::new(
-        Kind::Activation, role, revision,
-        Bindings { generation, epoch_commitment: epoch, predecessor_digest: predecessor },
-        intent.digest(), spki,
-    ).unwrap();
+        Kind::Activation,
+        role,
+        revision,
+        Bindings {
+            generation,
+            epoch_commitment: epoch,
+            predecessor_digest: predecessor,
+        },
+        intent.digest(),
+        spki,
+    )
+    .unwrap();
     [intent, activation]
 }
 
@@ -33,13 +49,22 @@ fn chain(role: NamespaceRole, count: usize) -> Vec<Record> {
 }
 
 fn encoded(records: &[Record]) -> Vec<(String, [u8; LEN])> {
-    records.iter().map(|record| (
-        leaf_name(record.kind(), record.revision(), false).unwrap(), record.encode()
-    )).collect()
+    records
+        .iter()
+        .map(|record| {
+            (
+                leaf_name(record.kind(), record.revision(), false).unwrap(),
+                record.encode(),
+            )
+        })
+        .collect()
 }
 
 fn validate(role: NamespaceRole, values: &[(String, [u8; LEN])]) -> Result<Inventory> {
-    let entries: Vec<_> = values.iter().map(|(name, bytes)| Entry { name, bytes }).collect();
+    let entries: Vec<_> = values
+        .iter()
+        .map(|(name, bytes)| Entry { name, bytes })
+        .collect();
     validate_inventory(role, &entries)
 }
 
@@ -49,13 +74,18 @@ fn complete_chain_uses_bound_revision_not_enumeration_order() {
     let records = chain(role, 3);
     let mut entries = encoded(&records);
     entries.reverse();
-    let Inventory::Selected(head) = validate(role, &entries).unwrap() else { panic!("head required") };
+    let Inventory::Selected(head) = validate(role, &entries).unwrap() else {
+        panic!("head required")
+    };
     assert_eq!(head.revision, 3);
     assert_eq!(head.generation, records[5].generation());
     assert_eq!(head.epoch_commitment, records[5].epoch_commitment());
     assert_eq!(head.spki_commitment, records[5].spki_commitment());
     assert_eq!(head.activation_digest, records[5].digest());
-    assert!(matches!(validate_inventory(role, &[]), Ok(Inventory::Empty)));
+    assert!(matches!(
+        validate_inventory(role, &[]),
+        Ok(Inventory::Empty)
+    ));
 }
 
 #[test]
@@ -70,7 +100,11 @@ fn incomplete_or_unknown_inventory_never_falls_back_to_valid_prefix() {
     let mut duplicate = base.clone();
     duplicate.push(base[0].clone());
     assert!(validate(role, &duplicate).is_err());
-    for name in ["unknown", "owner.lock", "activation-0000000000000003.pending"] {
+    for name in [
+        "unknown",
+        "owner.lock",
+        "activation-0000000000000003.pending",
+    ] {
         let mut entries = base.clone();
         entries.push((name.into(), records[3].encode()));
         assert!(validate(role, &entries).is_err());
@@ -98,7 +132,9 @@ fn role_leaf_predecessor_intent_and_generation_bindings_are_mandatory() {
     // Changing a final SPKI alone is structurally valid: native identity must bind it.
     let mut unproven_key = base;
     unproven_key[3].1[132] ^= 1;
-    let Inventory::Selected(head) = validate(role, &unproven_key).unwrap() else { panic!("head") };
+    let Inventory::Selected(head) = validate(role, &unproven_key).unwrap() else {
+        panic!("head")
+    };
     assert_ne!(head.spki_commitment, records[3].spki_commitment());
 }
 
@@ -109,19 +145,43 @@ fn subsequent_activation_cannot_reuse_generation_epoch_or_key() {
     let second = pair(role, 2, first[1].digest());
     for reused in 0..3 {
         let intent = Record::new(
-            Kind::Intent, role, 2,
+            Kind::Intent,
+            role,
+            2,
             Bindings {
-                generation: if reused == 0 { first[0].generation() } else { second[0].generation() },
-                epoch_commitment: if reused == 1 { first[0].epoch_commitment() } else { second[0].epoch_commitment() },
+                generation: if reused == 0 {
+                    first[0].generation()
+                } else {
+                    second[0].generation()
+                },
+                epoch_commitment: if reused == 1 {
+                    first[0].epoch_commitment()
+                } else {
+                    second[0].epoch_commitment()
+                },
                 predecessor_digest: first[1].digest(),
-            }, [0; 32], [0; 32],
-        ).unwrap();
+            },
+            [0; 32],
+            [0; 32],
+        )
+        .unwrap();
         let activation = Record::new(
-            Kind::Activation, role, 2,
-            Bindings { generation: intent.generation(), epoch_commitment: intent.epoch_commitment(), predecessor_digest: first[1].digest() },
+            Kind::Activation,
+            role,
+            2,
+            Bindings {
+                generation: intent.generation(),
+                epoch_commitment: intent.epoch_commitment(),
+                predecessor_digest: first[1].digest(),
+            },
             intent.digest(),
-            if reused == 2 { first[1].spki_commitment() } else { second[1].spki_commitment() },
-        ).unwrap();
+            if reused == 2 {
+                first[1].spki_commitment()
+            } else {
+                second[1].spki_commitment()
+            },
+        )
+        .unwrap();
         let records = [first[0].clone(), first[1].clone(), intent, activation];
         assert!(validate(role, &encoded(&records)).is_err());
     }
@@ -140,7 +200,10 @@ fn inventory_capacity_and_record_lengths_are_bounded() {
     assert!(validate(role, &too_many).is_err());
     let sample = &maximum[0];
     for length in [0, LEN - 1] {
-        let entries = [Entry { name: &sample.0, bytes: &sample.1[..length] }];
+        let entries = [Entry {
+            name: &sample.0,
+            bytes: &sample.1[..length],
+        }];
         assert!(validate_inventory(role, &entries).is_err());
     }
 }

@@ -136,9 +136,8 @@ impl Actor {
                     };
                     if let Some(peer) = record.peer.clone() {
                         if self.backup_status(&record).state == "approved" {
-                            targets.push(crate::remote_pc::make_target(
-                                record.sid, &local_fp, peer,
-                            ));
+                            targets
+                                .push(crate::remote_pc::make_target(record.sid, &local_fp, peer));
                         }
                     }
                 }

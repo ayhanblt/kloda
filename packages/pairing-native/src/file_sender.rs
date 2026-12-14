@@ -205,9 +205,7 @@ impl Channel {
             Command::Create { .. } | Command::List { .. } | Command::Scope => None,
         };
         if let Command::Chunk { id, offset, length } = &task.command {
-            let old = self
-                .operation(id)
-                .ok_or(PairingError::CandidateStale)?;
+            let old = self.operation(id).ok_or(PairingError::CandidateStale)?;
             let end = offset
                 .checked_add(*length as u64)
                 .ok_or(PairingError::InvalidRequest)?;

@@ -41,7 +41,10 @@ fn scalar(token: &File, class: TOKEN_INFORMATION_CLASS) -> Result<u32> {
         );
     }
     status?;
-    diagnostic::validation(Operation::TokenInformation, decode_scalar(class, value, length))
+    diagnostic::validation(
+        Operation::TokenInformation,
+        decode_scalar(class, value, length),
+    )
 }
 
 fn decode_scalar(class: TOKEN_INFORMATION_CLASS, value: u32, length: u32) -> Result<u32> {

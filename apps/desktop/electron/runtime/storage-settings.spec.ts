@@ -11,6 +11,7 @@ import { ElectronCredentialVault } from './vault.js';
 const fixture = vi.hoisted(() => ({ available: true, encrypt: vi.fn(), verify: vi.fn() }));
 vi.mock('electron', () => ({ dialog: {}, safeStorage: {
   isEncryptionAvailable: () => fixture.available,
+  getSelectedStorageBackend: () => 'gnome_libsecret',
   encryptString: (value: string) => fixture.encrypt(value),
   decryptString: (value: Buffer) => value.toString().replace('fixture-cipher:', ''),
 } }));

@@ -288,5 +288,7 @@ fn readable_peer_folder_reuses_same_device_and_disambiguates_collisions() {
     let second = store.backup_scope(&[3; 16]).unwrap().unwrap();
     assert_eq!(second.peer_folder.as_deref(), Some("Galaxy S24 (2)"));
     assert_ne!(second.binding.peer, first.binding.peer);
-    assert!(std::path::Path::new(&folder).join("Galaxy S24 (2)").is_dir());
+    assert!(std::path::Path::new(&folder)
+        .join("Galaxy S24 (2)")
+        .is_dir());
 }

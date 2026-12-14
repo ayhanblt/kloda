@@ -1,13 +1,8 @@
-use super::{handles, principal, security};
 use crate::error::{PairingError, Result};
 use crate::startup_diagnostics::{self as diagnostic, Operation};
 use std::{
     ffi::OsString,
-    fs::File,
-    os::windows::{
-        ffi::{OsStrExt, OsStringExt},
-        io::AsRawHandle,
-    },
+    os::windows::ffi::{OsStrExt, OsStringExt},
     path::{Component, Path, PathBuf, Prefix},
     ptr::null_mut,
     sync::LazyLock,
@@ -15,12 +10,14 @@ use std::{
 use windows_sys::{
     core::GUID,
     Win32::{
-        Foundation::{GetLastError, ERROR_ALREADY_EXISTS},
-        Storage::FileSystem::*,
         System::Com::CoTaskMemFree,
         UI::Shell::{FOLDERID_LocalAppData, FOLDERID_RoamingAppData, SHGetKnownFolderPath},
     },
 };
+
+#[path = "installation_windows_path_dirs.rs"]
+mod dirs;
+pub(super) use dirs::{create_directory, directories, directories_profile};
 
 #[link(name = "kernel32")]
 extern "system" {
@@ -160,11 +157,16 @@ fn selection(directory: &Path) -> Result<&'static Folders> {
     let folders = FOLDERS.as_ref().map_err(|error| *error)?;
     local_syntax(directory)?;
     let legacy = compiled_legacy()?;
-    let role = legacy.parent().ok_or(PairingError::StorageFailure)?.join("pairing-generations");
+    let role = legacy
+        .parent()
+        .ok_or(PairingError::StorageFailure)?
+        .join("pairing-generations");
     let generation = directory.parent() == Some(role.as_path())
-        && directory.file_name().and_then(|v| v.to_str()).is_some_and(super::generation::generation_name);
-    if directory != legacy && directory != role && !generation
-    {
+        && directory
+            .file_name()
+            .and_then(|v| v.to_str())
+            .is_some_and(super::generation::generation_name);
+    if directory != legacy && directory != role && !generation {
         return Err(PairingError::StorageFailure);
     }
     Ok(folders)
@@ -172,159 +174,11 @@ fn selection(directory: &Path) -> Result<&'static Folders> {
 
 pub(super) fn compiled_legacy() -> Result<&'static Path> {
     let folders = FOLDERS.as_ref().map_err(|error| *error)?;
-    Ok(if cfg!(feature = "desktop-production") { &folders.production } else { &folders.development })
-}
-
-pub(super) fn create_directory(path: &Path) -> Result<()> {
-    let name = wide(path)?;
-    principal::with_attributes(true, |attributes| {
-        if unsafe { CreateDirectoryW(name.as_ptr(), attributes) } == 0 {
-            let code = unsafe { GetLastError() };
-            if code != ERROR_ALREADY_EXISTS {
-                diagnostic::record(
-                    Some(Operation::CreateDirectory),
-                    PairingError::StorageFailure,
-                    Some(code),
-                );
-                return Err(PairingError::StorageFailure);
-            }
-        }
-        Ok(())
+    Ok(if cfg!(feature = "desktop-production") {
+        &folders.production
+    } else {
+        &folders.development
     })
-}
-
-fn create_inherited_directory(path: &Path) -> Result<()> {
-    let name = wide(path)?;
-    if unsafe { CreateDirectoryW(name.as_ptr(), null_mut()) } == 0 {
-        let code = unsafe { GetLastError() };
-        if code != ERROR_ALREADY_EXISTS {
-            diagnostic::record(
-                Some(Operation::CreateDirectory),
-                PairingError::StorageFailure,
-                Some(code),
-            );
-            return Err(PairingError::StorageFailure);
-        }
-    }
-    Ok(())
-}
-
-fn should_create_msix_ancestor(ancestor: &Path, local_root: &Path, is_msix: bool) -> bool {
-    is_msix && (ancestor == local_root || local_root.parent() == Some(ancestor))
-}
-
-pub(super) fn directories_profile() -> Result<Vec<File>> {
-    let folders = FOLDERS.as_ref().map_err(|error| *error)?;
-    let profile = compiled_legacy()?.parent().ok_or(PairingError::StorageFailure)?;
-    diagnostic::validation(Operation::LocalSyntax, local_syntax(profile))?;
-    let is_msix = msix_package_family_name().is_some();
-    let mut handles = Vec::with_capacity(profile.components().count());
-    let ancestors: Vec<_> = profile.ancestors().collect();
-    for ancestor in ancestors.into_iter().rev() {
-        if ancestor.as_os_str().is_empty() {
-            continue;
-        }
-        let mut file = handles::open(
-            ancestor,
-            FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL,
-            FILE_SHARE_READ,
-            OPEN_EXISTING,
-            true,
-            false,
-        )?;
-        let create_msix = should_create_msix_ancestor(ancestor, &folders.local, is_msix);
-        if file.is_none() && (ancestor == profile || create_msix) {
-            if create_msix {
-                create_inherited_directory(ancestor)?;
-            } else {
-                create_directory(ancestor)?;
-            }
-            file = handles::open(
-                ancestor,
-                FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL,
-                FILE_SHARE_READ,
-                OPEN_EXISTING,
-                true,
-                false,
-            )?;
-        }
-        let Some(file) = file else {
-            diagnostic::record(
-                Some(Operation::MissingAncestor),
-                PairingError::StorageFailure,
-                None,
-            );
-            return Err(PairingError::StorageFailure);
-        };
-        if handles.is_empty() {
-            handles::local_ntfs(&file, ancestor)?;
-        }
-        if ancestor == folders.local || ancestor == profile {
-            security::user_directory(file.as_raw_handle())?;
-        }
-        handles.push(file);
-    }
-    Ok(handles)
-}
-
-pub(super) fn directories(directory: &Path, create: bool) -> Result<Vec<File>> {
-    let folders = diagnostic::validation(Operation::PathSelectionValidation, selection(directory))?;
-    if create && directory != compiled_legacy()? {
-        return Err(PairingError::StorageFailure);
-    }
-    let profile = compiled_legacy()?.parent().ok_or(PairingError::StorageFailure)?;
-    let is_msix = msix_package_family_name().is_some();
-    let mut handles = Vec::with_capacity(directory.components().count());
-    let ancestors: Vec<_> = directory.ancestors().collect();
-    for ancestor in ancestors.into_iter().rev() {
-        if ancestor.as_os_str().is_empty() {
-            continue;
-        }
-        let mut file = handles::open(
-            ancestor,
-            FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL,
-            FILE_SHARE_READ,
-            OPEN_EXISTING,
-            true,
-            false,
-        )?;
-        let create_msix = create && should_create_msix_ancestor(ancestor, &folders.local, is_msix);
-        if file.is_none() && create && (ancestor == profile || ancestor == directory || create_msix) {
-            if create_msix {
-                create_inherited_directory(ancestor)?;
-            } else {
-                create_directory(ancestor)?;
-            }
-            file = handles::open(
-                ancestor,
-                FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL,
-                FILE_SHARE_READ,
-                OPEN_EXISTING,
-                true,
-                false,
-            )?;
-        }
-        let Some(file) = file else {
-            diagnostic::record(
-                Some(Operation::MissingAncestor),
-                PairingError::StorageFailure,
-                None,
-            );
-            return Err(PairingError::StorageFailure);
-        };
-        if handles.is_empty() {
-            handles::local_ntfs(&file, ancestor)?;
-        }
-        if ancestor == folders.local || ancestor == profile {
-            security::user_directory(file.as_raw_handle())?;
-        }
-        if ancestor == directory || (ancestor.starts_with(profile) && ancestor != profile) {
-            security::protected(file.as_raw_handle(), true, false)?;
-        }
-        // Denying WRITE/DELETE sharing pins every checked ancestor for the owner lifetime.
-        handles.push(file);
-    }
-    Ok(handles)
 }
 
 pub(super) fn sqlite(path: &Path) -> bool {
@@ -352,72 +206,8 @@ pub(super) fn leaf(path: &Path) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn leaf_allowlist_still_rejects_partial_and_unknown_files() {
-        for name in [
-            "epoch",
-            "initialized",
-            "owner.lock",
-            "listener-port",
-            "certificate.der",
-            "pairing.sqlite3",
-            "pairing.sqlite3-wal",
-            "pairing.sqlite3-shm",
-            "pairing.sqlite3-journal",
-        ] {
-            assert_eq!(leaf(Path::new(name)), Ok(()));
-        }
-        for name in [
-            "epoch.pending",
-            "certificate.der.pending",
-            "unrecognized",
-            "",
-        ] {
-            assert_eq!(leaf(Path::new(name)), Err(PairingError::StorageFailure));
-        }
-    }
-
-    #[test]
-    fn resolve_local_root_maps_msix_package_family_to_local_cache() {
-        let base = PathBuf::from(r"C:\Users\Alice\AppData\Local");
-        assert_eq!(resolve_local_root(base.clone(), None), base);
-        assert_eq!(
-            resolve_local_root(
-                base,
-                Some(OsString::from("Kloda.SecurePhotosSync_8wekyb3d8bbwe"))
-            ),
-            PathBuf::from(
-                r"C:\Users\Alice\AppData\Local\Packages\Kloda.SecurePhotosSync_8wekyb3d8bbwe\LocalCache\Local"
-            )
-        );
-    }
-
-    #[test]
-    fn should_create_msix_ancestor_targets_only_local_cache_hierarchy_under_msix() {
-        let local_root = PathBuf::from(
-            r"C:\Users\Alice\AppData\Local\Packages\Kloda.SecurePhotosSync_8wekyb3d8bbwe\LocalCache\Local",
-        );
-        let local_cache = PathBuf::from(
-            r"C:\Users\Alice\AppData\Local\Packages\Kloda.SecurePhotosSync_8wekyb3d8bbwe\LocalCache",
-        );
-        let pkg_dir = PathBuf::from(
-            r"C:\Users\Alice\AppData\Local\Packages\Kloda.SecurePhotosSync_8wekyb3d8bbwe",
-        );
-        let app_data = PathBuf::from(r"C:\Users\Alice\AppData\Local");
-        let profile = local_root.join("com.kloda.desktop");
-
-        assert!(should_create_msix_ancestor(&local_cache, &local_root, true));
-        assert!(should_create_msix_ancestor(&local_root, &local_root, true));
-        assert!(!should_create_msix_ancestor(&pkg_dir, &local_root, true));
-        assert!(!should_create_msix_ancestor(&app_data, &local_root, true));
-        assert!(!should_create_msix_ancestor(&profile, &local_root, true));
-        assert!(!should_create_msix_ancestor(&local_cache, &local_root, false));
-        assert!(!should_create_msix_ancestor(&local_root, &local_root, false));
-    }
-}
+#[path = "installation_windows_path_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 pub(super) fn fixture_base() -> Result<PathBuf> {

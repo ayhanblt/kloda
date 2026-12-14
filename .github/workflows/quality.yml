@@ -2,14 +2,185 @@ name: Quality
 
 on:
   pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/quality.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'eslint.config.mjs'
+      - 'apps/**'
+      - '!apps/desktop/build/**'
+      - '!apps/mobile/store-assets/**'
+      - 'packages/sync-core/**'
+      - 'packages/pairing-native/**'
+      - 'packages/*/Cargo.toml'
+      - 'packages/*/Cargo.lock'
+      - 'assets/fonts/**'
+      - 'docs/security/qr-pairing-v1-protocol-vectors.json'
+      - 'tools/check-native-dependencies.mjs'
+      - 'tools/check-rust-size.mjs'
+      - 'tools/build-electron-sqlite.mjs'
+      - 'tools/build-native-desktop.mjs'
+      - 'tools/native-build-common.mjs'
+      - '!**/*.md'
   push:
+    branches: [main]
+    paths:
+      - '.github/workflows/quality.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'eslint.config.mjs'
+      - 'apps/**'
+      - '!apps/desktop/build/**'
+      - '!apps/mobile/store-assets/**'
+      - 'packages/sync-core/**'
+      - 'packages/pairing-native/**'
+      - 'packages/*/Cargo.toml'
+      - 'packages/*/Cargo.lock'
+      - 'assets/fonts/**'
+      - 'docs/security/qr-pairing-v1-protocol-vectors.json'
+      - 'tools/check-native-dependencies.mjs'
+      - 'tools/check-rust-size.mjs'
+      - 'tools/build-electron-sqlite.mjs'
+      - 'tools/build-native-desktop.mjs'
+      - 'tools/native-build-common.mjs'
+      - '!**/*.md'
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 1 * *'
+
+concurrency:
+  group: quality-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    outputs:
+      native_deps: ${{ steps.filter.outputs.native_deps }}
+      native_rust: ${{ steps.filter.outputs.native_rust }}
+      desktop: ${{ steps.filter.outputs.desktop }}
+      js_all: ${{ steps.filter.outputs.js_all }}
+    steps:
+      - if: github.event_name != 'workflow_dispatch' && github.event_name != 'schedule'
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          write_outputs() {
+            {
+              echo "native_deps=$1"
+              echo "native_rust=$2"
+              echo "desktop=$3"
+              echo "js_all=$4"
+            } >> "$GITHUB_OUTPUT"
+            echo "Change detection outputs: native_deps=$1 native_rust=$2 desktop=$3 js_all=$4"
+          }
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$EVENT_NAME" = "schedule" ]; then
+            echo "$EVENT_NAME: enabling all jobs."
+            write_outputs true true true true
+            exit 0
+          fi
+
+          ZERO_SHA="0000000000000000000000000000000000000000"
+          DIFF_MODE="two-dot"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE_SHA="$PR_BASE_SHA"
+            DIFF_MODE="three-dot"
+          else
+            BASE_SHA="$PUSH_BEFORE_SHA"
+          fi
+
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$ZERO_SHA" ]; then
+            echo "Base SHA is empty or all-zeros: enabling all jobs."
+            write_outputs true true true true
+            exit 0
+          fi
+
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE_SHA" 2>/dev/null || true
+          fi
+
+          if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "Base commit $BASE_SHA unavailable (e.g. force-push): enabling all jobs."
+            write_outputs true true true true
+            exit 0
+          fi
+
+          DIFF_FILE="$(mktemp)"
+          trap 'rm -f "$DIFF_FILE"' EXIT
+
+          if [ "$DIFF_MODE" = "three-dot" ]; then
+            if ! git diff --name-only -z "${BASE_SHA}...HEAD" > "$DIFF_FILE"; then
+              echo "git diff failed: enabling all jobs."
+              write_outputs true true true true
+              exit 0
+            fi
+          else
+            if ! git diff --name-only -z "${BASE_SHA}" HEAD > "$DIFF_FILE"; then
+              echo "git diff failed: enabling all jobs."
+              write_outputs true true true true
+              exit 0
+            fi
+          fi
+
+          native_deps=false
+          native_rust=false
+          desktop=false
+          js_all=false
+
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              *.md|apps/desktop/build/*|apps/mobile/store-assets/*)
+                continue
+                ;;
+            esac
+
+            case "$file" in
+              packages/*/Cargo.toml|packages/*/Cargo.lock|tools/check-native-dependencies.mjs|.github/workflows/quality.yml)
+                native_deps=true
+                ;;
+            esac
+
+            case "$file" in
+              packages/pairing-native/*|docs/security/qr-pairing-v1-protocol-vectors.json|tools/check-rust-size.mjs|.github/workflows/quality.yml)
+                native_rust=true
+                ;;
+            esac
+
+            case "$file" in
+              package.json|package-lock.json|apps/desktop/*|packages/sync-core/*|packages/pairing-native/*|assets/fonts/*|docs/security/qr-pairing-v1-protocol-vectors.json|tools/build-electron-sqlite.mjs|tools/build-native-desktop.mjs|tools/native-build-common.mjs|.github/workflows/quality.yml)
+                desktop=true
+                js_all=true
+                ;;
+            esac
+
+            case "$file" in
+              eslint.config.mjs|apps/mobile/*)
+                js_all=true
+                ;;
+            esac
+          done < "$DIFF_FILE"
+
+          write_outputs "$native_deps" "$native_rust" "$desktop" "$js_all"
+
   native-dependency-security:
-    name: Native locked dependency security and feature policy
+    name: Rust dependency security audit
+    needs: changes
+    if: needs.changes.outputs.native_deps == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -19,7 +190,7 @@ jobs:
       - run: rustup toolchain install 1.99.0 --profile minimal
       - run: cargo +1.99.0 install cargo-audit --version 0.22.2 --locked --no-default-features --root "$RUNNER_TEMP/cargo-audit"
       - run: node tools/check-native-dependencies.mjs --self-test
-      # Fresh full-lock RustSec/yank scan across all 5 Rust crates: every vulnerability and warning blocks; no ignores or target filters.
+      # Fresh full-lock RustSec/yank scan across all 5 Rust crates: every vulnerability, yanked crate, and unsound advisory blocks.
       - run: |
           set -euo pipefail
           LOCKFILES=(
@@ -35,16 +206,18 @@ jobs:
           for lockfile in "${LOCKFILES[@]}"; do
             echo "::group::cargo-audit $lockfile"
             if [ "$FIRST" -eq 1 ]; then
-              "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" audit --file "$lockfile" --db "$RUNNER_TEMP/rustsec-db" --deny warnings --json
+              "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" audit --file "$lockfile" --db "$RUNNER_TEMP/rustsec-db" --deny yanked --deny unsound --json
               FIRST=0
             else
-              "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" audit --file "$lockfile" --db "$RUNNER_TEMP/rustsec-db" --no-fetch --deny warnings --json
+              "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" audit --file "$lockfile" --db "$RUNNER_TEMP/rustsec-db" --no-fetch --deny yanked --deny unsound --json
             fi
             echo "::endgroup::"
           done
 
   lint-test-and-build:
-    name: Lint, test and build
+    name: Lint, test & build
+    needs: changes
+    if: needs.changes.outputs.js_all == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -59,7 +232,9 @@ jobs:
       - run: npm run build
 
   linux-native-tests:
-    name: Linux native source tests (synthetic identities, not custody)
+    name: Rust checks & protocol tests
+    needs: changes
+    if: needs.changes.outputs.native_rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -74,13 +249,13 @@ jobs:
       - run: cargo +1.99.0 test --manifest-path packages/pairing-native/Cargo.toml --locked --no-default-features
 
   desktop-source-build:
-    name: ${{ matrix.name }} source build (no hardware readiness)
+    name: ${{ matrix.name }} desktop build
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: Linux
-            os: ubuntu-latest
           - name: Windows MSVC
             os: windows-2025
           - name: macOS

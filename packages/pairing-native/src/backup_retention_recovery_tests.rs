@@ -43,7 +43,10 @@ fn partial_copy_delete_restore_and_purge_intents_retry_without_adopting_foreign_
     assert_eq!(deleted(&store, &id).unwrap().unwrap().phase, 4);
     assert_eq!(fs::read(final_path(&peer, &id)).unwrap(), b"safe");
     assert_eq!(fs::read(part_path(&peer, &id)).unwrap(), b"safe");
-    assert_eq!(fs::read(peer.join("Files").join("one.txt")).unwrap(), b"safe");
+    assert_eq!(
+        fs::read(peer.join("Files").join("one.txt")).unwrap(),
+        b"safe"
+    );
     actions::change(&mut store, &id, false, 3000).unwrap();
     store
         .conn

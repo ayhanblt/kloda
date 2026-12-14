@@ -6,11 +6,11 @@ const policy = {
   tokio: ['1.54.1', false, ['rt', 'rt-multi-thread', 'net', 'io-util', 'sync', 'time']],
   'async-trait': ['0.1.92', true, []],
   bytes: ['1.12.2', true, []],
-  rustls: ['0.23.45', false, ['std', 'ring']],
+  rustls: ['0.23.49', false, ['std', 'ring']],
   'tokio-rustls': ['0.26.6', false, []],
   hyper: ['1.12.0', false, ['client', 'http1']],
   'hyper-util': ['0.1.21', false, ['tokio']],
-  rusqlite: ['0.39.0', false, ['bundled']],
+  rusqlite: ['0.44.0', false, ['bundled']],
   'cap-std': ['4.0.3', false, []],
 
   ring: ['0.17.14', true, []],
@@ -59,7 +59,7 @@ function validate(metadata) {
   assert.equal(primitives[0].source, registry, 'cap-primitives crates.io source required');
   const sqlite = metadata.packages.filter((pkg) => pkg.name === 'libsqlite3-sys');
   assert.equal(sqlite.length, 1, 'one native SQLite library required');
-  assert.equal(sqlite[0].version, '0.37.0', 'patched SQLite 3.51.3 required');
+  assert.equal(sqlite[0].version, '0.41.0', 'patched SQLite bundled version required');
   assert.equal(sqlite[0].source, registry, 'SQLite crates.io source required');
   const sqliteNode = metadata.resolve.nodes.find((node) => node.id === sqlite[0].id);
   assert(sqliteNode.features.includes('bundled'), 'native SQLite must use the verified bundled source');

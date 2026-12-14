@@ -49,13 +49,22 @@ fn photos_selected_version_and_unexpired_trash_preserve_shared_resource_until_la
     let first_expiry = deleted(&store, &first).unwrap().unwrap().expires;
     actions::maintain(&mut store, first_expiry).unwrap();
     assert_eq!(fs::read(final_path(&peer, &resource)).unwrap(), b"image");
-    assert_eq!(fs::read(peer.join("Photos").join("photo.jpg")).unwrap(), b"image");
+    assert_eq!(
+        fs::read(peer.join("Photos").join("photo.jpg")).unwrap(),
+        b"image"
+    );
     assert!(!peer.join("Files").join("photo.jpg").exists());
-    assert!(!peer.join("Photos").join("kloda-photo-v1-source-asset-1.json").exists());
+    assert!(!peer
+        .join("Photos")
+        .join("kloda-photo-v1-source-asset-1.json")
+        .exists());
     actions::change(&mut store, &second, false, 2000 + RETENTION_MS).unwrap();
     actions::maintain(&mut store, 2000 + 2 * RETENTION_MS - 1).unwrap();
     assert_eq!(fs::read(final_path(&peer, &resource)).unwrap(), b"image");
-    assert_eq!(fs::read(peer.join("Photos").join("photo.jpg")).unwrap(), b"image");
+    assert_eq!(
+        fs::read(peer.join("Photos").join("photo.jpg")).unwrap(),
+        b"image"
+    );
     actions::change(&mut store, &second, true, 2000 + 2 * RETENTION_MS - 1).unwrap();
     actions::change(&mut store, &second, false, 3000 + 2 * RETENTION_MS).unwrap();
     let final_expiry = deleted(&store, &second).unwrap().unwrap().expires;

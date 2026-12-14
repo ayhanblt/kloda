@@ -9,7 +9,7 @@ import { DesktopSyncRuntime } from './runtime.js';
 
 const fixture = vi.hoisted(() => ({ upload: vi.fn(), inspect: vi.fn(), finalize: vi.fn(), picker: vi.fn(), decrypt: vi.fn() }));
 vi.mock('electron', () => ({ dialog: { showOpenDialog: fixture.picker }, safeStorage: {
-  isEncryptionAvailable: () => true, encryptString: (value: string) => Buffer.from(value), decryptString: fixture.decrypt,
+  isEncryptionAvailable: () => true, getSelectedStorageBackend: () => 'gnome_libsecret', encryptString: (value: string) => Buffer.from(value), decryptString: fixture.decrypt,
 } }));
 vi.mock('./webdav.js', () => ({ NodeWebDavClient: class {
   inspectFile = fixture.inspect; uploadTemporary = fixture.upload; finalizeUpload = fixture.finalize;

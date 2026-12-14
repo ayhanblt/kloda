@@ -87,6 +87,7 @@ impl Loopback {
                     verified_key: Mutex::new(None),
                     verified_name: Mutex::new(None),
                 });
+                #[allow(deprecated)] // Policy requires ring-only TLS (no aws-lc-rs).
                 let mut provider = rustls::crypto::ring::default_provider();
                 provider.cipher_suites =
                     vec![rustls::crypto::ring::cipher_suite::TLS13_AES_128_GCM_SHA256];

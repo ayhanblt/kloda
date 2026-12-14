@@ -3,7 +3,9 @@ use super::{generation, handles, path, security};
 use crate::certificate;
 use crate::error::{PairingError, Result};
 use crate::identity;
-use crate::installation_generation_record::{self as record, Bindings, Kind, NamespaceRole, Record};
+use crate::installation_generation_record::{
+    self as record, Bindings, Kind, NamespaceRole, Record,
+};
 use crate::route;
 use crate::startup_diagnostics::{self as diagnostic, Stage};
 use ring::digest::{Context, SHA256};
@@ -221,11 +223,16 @@ pub(crate) fn bootstrap_if_fresh(legacy: &Path) -> Result<()> {
             identity.certificate_signer(),
             crate::device_name::local_name().as_deref(),
         )?;
-        drop(write_protected_file(&gen_dir.join("certificate.der"), &der)?);
+        drop(write_protected_file(
+            &gen_dir.join("certificate.der"),
+            &der,
+        )?);
         Ok(())
     })?;
 
-    diagnostic::at(Stage::Database, || seed_database(&gen_dir, identity.spki(), epoch))?;
+    diagnostic::at(Stage::Database, || {
+        seed_database(&gen_dir, identity.spki(), epoch)
+    })?;
     drop(write_protected_file(&gen_dir.join("initialized"), &[1])?);
 
     let spki_commitment = sha256(

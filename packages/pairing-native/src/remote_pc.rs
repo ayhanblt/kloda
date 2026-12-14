@@ -58,14 +58,14 @@ impl RemotePc {
         let (targets_tx, targets_rx) = watch::channel(Vec::new());
         let (accepted_tx, accepted_rx) = mpsc::channel(8);
         let handle = runtime.handle().clone();
-        runtime.spawn(poll_loop(
+        let ctx = OfferContext {
             handle,
             local_spki,
             signing_key,
             certified_key,
-            targets_rx,
             accepted_tx,
-        ));
+        };
+        runtime.spawn(poll_loop(ctx, targets_rx));
         Ok(Self {
             runtime: Some(runtime),
             targets_tx,
@@ -118,14 +118,16 @@ pub(crate) fn make_target(sid: [u8; 16], local_fp: &[u8; 32], peer: Spki) -> Rem
     }
 }
 
-async fn poll_loop(
+#[derive(Clone)]
+struct OfferContext {
     handle: tokio::runtime::Handle,
     local_spki: Spki,
     signing_key: Arc<dyn SigningKey>,
     certified_key: Arc<CertifiedKey>,
-    mut targets_rx: watch::Receiver<Vec<RemoteTarget>>,
     accepted_tx: mpsc::Sender<TlsIo>,
-) {
+}
+
+async fn poll_loop(ctx: OfferContext, mut targets_rx: watch::Receiver<Vec<RemoteTarget>>) {
     let seen = Arc::new(Mutex::new(HashMap::<String, Instant>::new()));
     loop {
         let targets = targets_rx.borrow_and_update().clone();
@@ -155,7 +157,8 @@ async fn poll_loop(
             continue;
         }
         for target in &targets {
-            let Ok(offers) = poll_offers(&base, &target.pair_tag, &local_spki, &signing_key).await
+            let Ok(offers) =
+                poll_offers(&base, &target.pair_tag, &ctx.local_spki, &ctx.signing_key).await
             else {
                 continue;
             };
@@ -164,15 +167,11 @@ async fn poll_loop(
                 if !mark_seen(&seen, &offer.session_id) {
                     continue;
                 }
-                let h = handle.clone();
+                let offer_ctx = ctx.clone();
                 let target = target.clone();
-                let spki = local_spki.clone();
-                let sign = signing_key.clone();
-                let cert = certified_key.clone();
-                let tx = accepted_tx.clone();
                 let base_url = base.clone();
-                handle.spawn(async move {
-                    let _ = handle_offer(h, base_url, target, offer, spki, sign, cert, tx).await;
+                ctx.handle.spawn(async move {
+                    let _ = handle_offer(offer_ctx, base_url, target, offer).await;
                 });
             }
         }
@@ -203,15 +202,18 @@ fn mark_seen(seen: &Arc<Mutex<HashMap<String, Instant>>>, id: &str) -> bool {
 }
 
 async fn handle_offer(
-    handle: tokio::runtime::Handle,
+    ctx: OfferContext,
     base: String,
     target: RemoteTarget,
     offer: PolledOffer,
-    local_spki: Spki,
-    signing_key: Arc<dyn SigningKey>,
-    certified_key: Arc<CertifiedKey>,
-    accepted_tx: mpsc::Sender<TlsIo>,
 ) -> Result<()> {
+    let OfferContext {
+        handle,
+        local_spki,
+        signing_key,
+        certified_key,
+        accepted_tx,
+    } = ctx;
     let local_fp = local_spki.fingerprint();
     let plain = open_sdp(
         &target.sid,

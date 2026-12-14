@@ -54,8 +54,8 @@ pub(crate) fn sanitize_folder(raw: &str) -> Option<String> {
     let mut out = String::new();
     let mut prev_space = false;
     for ch in raw.chars() {
-        let forbidden = ch.is_control()
-            || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|');
+        let forbidden =
+            ch.is_control() || matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|');
         if forbidden || ch.is_whitespace() {
             if !out.is_empty() && !prev_space {
                 out.push(' ');
@@ -73,7 +73,11 @@ pub(crate) fn sanitize_folder(raw: &str) -> Option<String> {
     if trimmed.is_empty() || matches!(trimmed, "." | "..") {
         return None;
     }
-    let stem = trimmed.split('.').next().unwrap_or(trimmed).to_ascii_uppercase();
+    let stem = trimmed
+        .split('.')
+        .next()
+        .unwrap_or(trimmed)
+        .to_ascii_uppercase();
     if matches!(
         stem.as_str(),
         "CON"
@@ -116,7 +120,10 @@ mod tests {
             Some("Ayhan’ın Mac mini".into())
         );
         assert_eq!(sanitize_folder("Galaxy S24"), Some("Galaxy S24".into()));
-        assert_eq!(sanitize_folder("a/b\\c:d*e?\"<>|"), Some("a b c d e".into()));
+        assert_eq!(
+            sanitize_folder("a/b\\c:d*e?\"<>|"),
+            Some("a b c d e".into())
+        );
         assert_eq!(sanitize_folder("con"), None);
         assert_eq!(sanitize_folder("LPT1.txt"), None);
         assert_eq!(sanitize_folder(".."), None);

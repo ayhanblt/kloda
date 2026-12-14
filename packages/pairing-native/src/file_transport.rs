@@ -122,9 +122,15 @@ impl Managed {
     pub(crate) fn remote_count(&self) -> usize {
         self.peers
             .iter()
-            .filter(|peer| matches!(peer.origin, crate::file_transport_io::PeerOrigin::Remote { .. }))
+            .filter(|peer| {
+                matches!(
+                    peer.origin,
+                    crate::file_transport_io::PeerOrigin::Remote { .. }
+                )
+            })
             .count()
     }
+    #[cfg(test)]
     pub(crate) fn poll(&mut self) {
         if let Some(runtime) = &self.runtime {
             runtime.block_on(tokio::task::yield_now());
