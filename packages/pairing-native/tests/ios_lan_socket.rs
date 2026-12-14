@@ -7,7 +7,7 @@ use std::{
     os::fd::AsRawFd,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc,
+        Arc, Mutex,
     },
     time::Duration,
 };
@@ -112,8 +112,11 @@ unsafe extern "C" fn worker(context: *mut c_void, fd: i32, lease: *const c_void)
     context.result
 }
 
+static SERIAL: Mutex<()> = Mutex::new(());
+
 #[test]
 fn borrowed_lifetime_invalidation_and_socket_cleanup() {
+    let _serial = SERIAL.lock().unwrap_or_else(|error| error.into_inner());
     for (mode, result, expected_calls) in [
         (Mode::Admit, 0, 1),
         (Mode::Admit, 7, 1),
@@ -189,6 +192,7 @@ unsafe extern "C" fn ftps_data_worker(_: *mut c_void, control: i32, lease: *cons
 }
 #[test]
 fn ftps_data_uses_live_control_lease_and_fails_after_invalidation() {
+    let _serial = SERIAL.lock().unwrap_or_else(|error| error.into_inner());
     assert_eq!(
         unsafe { bridge::kloda_ios_lan_connect(std::ptr::null(), 21) },
         -1
