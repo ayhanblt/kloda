@@ -26,7 +26,10 @@ Historical Faz3 manifests, evidence, and OpenCode files are archived under `.loc
 ## Güncel Mağaza Durumu (13.12.2026)
 
 - **Android (Google Play):** 14 günlük kapalı test sürecinde (bekleniyor). AdMob mağaza çıkışından sonra eklenecek.
-- **iOS (App Store):** Mağaza onayında; Apple'ın istediği son video iOS Simulator'dan çekilip gönderildi, yanıt bekleniyor. AdMob çıkıştan sonra eklenecek.
+- **iOS (App Store):** Build `1.0.0 (6)` Apple incelemesinde iOS/iPadOS 27.2.1 açılış çökmesi (`___UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption_block_invoke`, `EXC_BREAKPOINT`) nedeniyle reddedildi. Kök neden giderilip **Build `1.0.0 (7)`** hazırlandı:
+  - `apps/mobile/ios/KlodaSecurePhotosSync/AppDelegate.swift` (`ExpoReactNativeFactoryProvider` + `@objc(SceneDelegate) final class SceneDelegate: ExpoAppSceneDelegate`), `Info.plist` (`UIApplicationSceneManifest` + `CFBundleVersion = 7`), `project.pbxproj` (`CURRENT_PROJECT_VERSION = 7`) ve `apps/mobile/app.json` ile iOS 27 `UIScene` yaşam döngüsüne geçildi.
+  - İkincil iOS 27 / iPadOS sertleştirmeleri: `KlodaSyncRuntimeModule.swift` (`DirectoryPickerDelegate` çift dokunma/continuation koruması + iPad `formSheet`/popover `sourceView`), `KlodaCloudModule.swift` (`CloudPresentationAnchor` aktif `UIWindowScene` önceliği), `IosLiveActivity.swift` (`ActivityAuthorizationInfo().areActivitiesEnabled` erken çıkışı).
+  - `tools/verify-ios-release.mjs` kalıcı yayın öncesi kapısı eklendi (`7/7` ve `--app` ile `8/8` `IOS_RELEASE_GATE_OK`). `arm64` Simulator `xcodebuild` geçti; iPhone 17 Pro & iPad Air 11-inch (M4) Simulator açılışlarında 0 `UIScene` uyarısı/çökmesi, `@kloda/mobile` Jest (`60/60`, `364/364`) ve `npm run lint --workspace=@kloda/mobile` geçti. AdMob çıkıştan sonra eklenecek.
 - **Microsoft Store (`MSIX`):** Yayına çıktı (`ms-windows-store://pdp/?productid=9N1RXDCJBXWW` / https://apps.microsoft.com/detail/9N1RXDCJBXWW); V1.0.1 QR/`storage_failure` hotfix'i canlı Windows + MSIX ortamında çözüldü ve doğrulandı, Store gönderimine hazır.
 - **macOS App Store (`MAS`):** Onay aşamasında; istenen ek bilgiler paylaşıldı, yanıt bekleniyor.
 

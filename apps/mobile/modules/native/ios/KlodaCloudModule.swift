@@ -313,6 +313,13 @@ public final class KlodaCloudModule: Module {
 private final class CloudPresentationAnchor: NSObject, ASWebAuthenticationPresentationContextProviding {
   func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-    return scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? ASPresentationAnchor()
+    let activeWindows = scenes.filter { $0.activationState == .foregroundActive }.flatMap(\.windows)
+    let allWindows = scenes.flatMap(\.windows)
+    return activeWindows.first(where: \.isKeyWindow)
+      ?? activeWindows.first
+      ?? allWindows.first(where: \.isKeyWindow)
+      ?? allWindows.first
+      ?? scenes.first.map { ASPresentationAnchor(windowScene: $0) }
+      ?? ASPresentationAnchor()
   }
 }

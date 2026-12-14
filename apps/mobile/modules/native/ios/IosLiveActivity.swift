@@ -52,7 +52,8 @@ final class IosLiveActivity: @unchecked Sendable {
     // An ended card stays listed until it is dismissed; it can no longer be updated, so only live ones count.
     let all = Activity<KlodaBackupAttributes>.activities
     let activities = all.filter { [.active, .stale].contains($0.activityState) }
-    guard foreground || !activities.isEmpty else { return }
+    let canStart = foreground && ActivityAuthorizationInfo().areActivitiesEnabled
+    guard !activities.isEmpty || canStart else { return }
     // Unreadable status (for example protected data while locked) leaves the last content; staleDate marks it.
     let next: State?
     do { next = try Self.observe() } catch { return }

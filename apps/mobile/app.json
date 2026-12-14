@@ -47,7 +47,18 @@
           "com.kloda.app.s3.processing"
         ],
         "NSFaceIDUsageDescription": "Kloda asks for Face ID or your passcode before it shows your recovery code.",
-        "NSUserTrackingUsageDescription": "Kloda uses this identifier to show relevant ads in official free store releases."
+        "NSUserTrackingUsageDescription": "Kloda uses this identifier to show relevant ads in official free store releases.",
+        "UIApplicationSceneManifest": {
+          "UIApplicationSupportsMultipleScenes": false,
+          "UISceneConfigurations": {
+            "UIWindowSceneSessionRoleApplication": [
+              {
+                "UISceneConfigurationName": "Default Configuration",
+                "UISceneDelegateClassName": "SceneDelegate"
+              }
+            ]
+          }
+        }
       }
     },
     "android": {

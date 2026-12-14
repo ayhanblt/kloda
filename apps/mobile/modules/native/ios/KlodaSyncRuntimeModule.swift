@@ -12,10 +12,26 @@ final class DirectoryPickerDelegate: NSObject, UIDocumentPickerDelegate, UIAdapt
   private var continuation: CheckedContinuation<DirectorySelection?, Never>?
 
   @MainActor func pick(from viewController: UIViewController) async -> DirectorySelection? {
-    await withCheckedContinuation { continuation in
+    guard self.continuation == nil,
+          viewController.presentedViewController == nil,
+          viewController.viewIfLoaded?.window != nil else {
+      return nil
+    }
+    return await withCheckedContinuation { continuation in
       self.continuation = continuation
       let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
       picker.delegate = self
+      picker.modalPresentationStyle = .formSheet
+      if let popover = picker.popoverPresentationController {
+        popover.sourceView = viewController.view
+        popover.sourceRect = CGRect(
+          x: viewController.view.bounds.midX,
+          y: viewController.view.bounds.midY,
+          width: 0,
+          height: 0
+        )
+        popover.permittedArrowDirections = []
+      }
       picker.presentationController?.delegate = self
       viewController.present(picker, animated: true)
     }
