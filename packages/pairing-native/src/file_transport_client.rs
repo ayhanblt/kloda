@@ -24,8 +24,7 @@ pub(crate) async fn revoke(
 ) -> Result<()> {
     let hint = record.hint.as_ref().ok_or(PairingError::LanUnavailable)?;
     let channel =
-        crate::file_sender::Channel::connect(socket, key, record, &|| route.check(hint.ip))
-            .await?;
+        crate::file_sender::Channel::connect(socket, key, record, &|| route.check(hint.ip)).await?;
     revoke_channel(channel, record, || route.check(hint.ip)).await
 }
 
@@ -70,7 +69,6 @@ pub(crate) async fn revoke_loopback_fixture(
     record: &Record,
 ) -> Result<()> {
     // Synthetic loopback is not production route or custody evidence.
-    let channel =
-        crate::file_sender::Channel::connect(socket, key, record, &|| Ok(())).await?;
+    let channel = crate::file_sender::Channel::connect(socket, key, record, &|| Ok(())).await?;
     revoke_channel(channel, record, || Ok(())).await
 }

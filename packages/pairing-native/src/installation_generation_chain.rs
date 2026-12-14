@@ -1,6 +1,8 @@
 //! Prospective D3 inventory rules; a valid graph is NOT native readiness or authority.
 use crate::error::{PairingError, Result};
-use crate::installation_generation_record::{genesis, parse_leaf_name, Kind, NamespaceRole, Record};
+use crate::installation_generation_record::{
+    genesis, parse_leaf_name, Kind, NamespaceRole, Record,
+};
 
 // Bounded initial format capacity. Exhaustion refuses; there is no rotation/cleanup.
 pub(crate) const MAX_ACTIVATIONS: usize = 256;
@@ -48,7 +50,8 @@ pub(crate) fn validate_inventory(role: NamespaceRole, entries: &[Entry<'_>]) -> 
         if record.role() != role || record.kind() != kind || record.revision() != revision {
             return Err(failure);
         }
-        let index = usize::try_from(revision.checked_sub(1).ok_or(failure)?).map_err(|_| failure)?;
+        let index =
+            usize::try_from(revision.checked_sub(1).ok_or(failure)?).map_err(|_| failure)?;
         slots.resize_with(slots.len().max(index + 1), Slot::default);
         let slot = match kind {
             Kind::Intent => &mut slots[index].intent,

@@ -147,9 +147,7 @@ fn exact_contents(file: &mut (impl Read + Seek), expected: &[u8]) -> Result<()> 
         )?;
     }
     // Also reject growth, including an originally empty expected value.
-    let length = file
-        .read(&mut buffer[..1])
-        .map_err(super::super::storage)?;
+    let length = file.read(&mut buffer[..1]).map_err(super::super::storage)?;
     diagnostic::validation(
         Operation::FileValidation,
         if length == 0 {
@@ -176,7 +174,9 @@ mod tests {
             grown.push(7);
             assert!(exact_contents(&mut Cursor::new(grown), &expected).is_err());
             if size > 0 {
-                assert!(exact_contents(&mut Cursor::new(&expected[..size - 1]), &expected).is_err());
+                assert!(
+                    exact_contents(&mut Cursor::new(&expected[..size - 1]), &expected).is_err()
+                );
                 let mut changed = expected.clone();
                 changed[size - 1] = 8;
                 assert!(exact_contents(&mut Cursor::new(changed), &expected).is_err());

@@ -246,8 +246,7 @@ async fn attempt_stage_with_id(
                 let _ = pc.close().await;
                 return Err(PairingError::RemoteUnavailable);
             }
-            if let Some(ans) =
-                poll_answer(base, ptag, &session_id, local_spki, signing_key).await?
+            if let Some(ans) = poll_answer(base, ptag, &session_id, local_spki, signing_key).await?
             {
                 break ans.payload_b64;
             }
@@ -264,7 +263,14 @@ async fn attempt_stage_with_id(
             serde_json::from_slice(&plain).map_err(|_| PairingError::TlsRejected)?;
         apply_answer(&pc, answer_env.sdp.as_bytes()).await?;
         let remaining = deadline.saturating_duration_since(Instant::now());
-        let conn = wait_open(pc, dc, failed, remaining.max(Duration::from_secs(2)), handle).await?;
+        let conn = wait_open(
+            pc,
+            dc,
+            failed,
+            remaining.max(Duration::from_secs(2)),
+            handle,
+        )
+        .await?;
         let _pc_guard = conn.peer_conn;
         Channel::connect_remote(
             conn.stream,

@@ -15,11 +15,11 @@ use std::{
 #[path = "installation_windows.rs"]
 mod windows;
 #[cfg(target_os = "windows")]
-pub(super) use windows::{exists, prepare, replace, write_new, OwnerLock};
+pub(crate) use windows::msix_package_family_name_string;
 #[cfg(target_os = "windows")]
 pub(super) use windows::{bootstrap_if_fresh, selected as select_generation, Selected};
 #[cfg(target_os = "windows")]
-pub(crate) use windows::msix_package_family_name_string;
+pub(super) use windows::{exists, prepare, replace, write_new, OwnerLock};
 #[cfg(not(target_os = "windows"))]
 pub(crate) type OwnerLock = File;
 

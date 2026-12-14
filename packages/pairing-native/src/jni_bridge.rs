@@ -1,6 +1,6 @@
 use crate::{
     android_context::AndroidContext,
-    error::{PairingError, Result},
+    error::PairingError,
     handle::{Action, NativeContext, OwnerRole},
     owner::PairingOwner,
 };
@@ -9,104 +9,12 @@ use jni::{
     sys::{jboolean, jint, jlong, jstring},
     JNIEnv,
 };
-use std::{
-    collections::HashMap,
-    path::PathBuf,
-    sync::{
-        atomic::{AtomicI64, Ordering},
-        Arc, LazyLock, Mutex,
-    },
-};
+use std::{path::PathBuf, sync::Arc};
 use zeroize::Zeroizing;
 
-static OWNERS: LazyLock<Mutex<HashMap<i64, Arc<PairingOwner>>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
-static NEXT: AtomicI64 = AtomicI64::new(1);
-fn owners() -> &'static Mutex<HashMap<i64, Arc<PairingOwner>>> {
-    &OWNERS
-}
-fn allocate_id() -> Result<i64> {
-    let mut current = NEXT.load(Ordering::Acquire);
-    loop {
-        let next = current
-            .checked_add(1)
-            .ok_or(PairingError::NativeUnsupported)?;
-        match NEXT.compare_exchange_weak(current, next, Ordering::AcqRel, Ordering::Acquire) {
-            Ok(_) => return Ok(current),
-            Err(observed) => current = observed,
-        }
-    }
-}
-fn failure(env: &mut JNIEnv<'_>, error: PairingError) {
-    let _ = env.exception_clear();
-    let _ = env.throw_new("java/lang/IllegalStateException", error.code());
-}
-fn reference(id: i64) -> Result<Arc<PairingOwner>> {
-    owners()
-        .lock()
-        .map_err(|_| PairingError::OutcomeUnknown)?
-        .get(&id)
-        .cloned()
-        .ok_or(PairingError::CandidateStale)
-}
-fn text(env: &mut JNIEnv<'_>, value: &JString<'_>, limit: i32) -> Result<String> {
-    let length = env
-        .call_method(value, "length", "()I", &[])
-        .and_then(|v| v.i())
-        .map_err(|_| PairingError::InvalidQr)?;
-    if length < 0 || length > limit {
-        return Err(PairingError::InvalidQr);
-    }
-    let text: String = env
-        .get_string(value)
-        .map_err(|_| PairingError::InvalidQr)?
-        .into();
-    if !text.is_ascii() {
-        return Err(PairingError::InvalidQr);
-    }
-    Ok(text)
-}
-fn json_text(env: &mut JNIEnv<'_>, value: &JString<'_>, limit: i32) -> Result<String> {
-    let length = env
-        .call_method(value, "length", "()I", &[])
-        .and_then(|v| v.i())
-        .map_err(|_| PairingError::InvalidRequest)?;
-    if length < 0 || length > limit {
-        return Err(PairingError::InvalidRequest);
-    }
-    env.get_string(value)
-        .map(|text| text.into())
-        .map_err(|_| PairingError::InvalidRequest)
-}
-fn reply(env: &mut JNIEnv<'_>, id: i64, action: Result<Action>) -> jstring {
-    let result = action
-        .and_then(|action| {
-            let owner = reference(id)?;
-            let action = if matches!(
-                &action,
-                Action::Scan(_) | Action::Approve { .. } | Action::Resume { .. }
-            ) {
-                owner.foreground_action(action)?
-            } else {
-                action
-            };
-            owner.invoke(action)
-        })
-        .and_then(|status| status.json());
-    match result {
-        Ok(json) => match env.new_string(json.as_str()) {
-            Ok(value) => value.into_raw(),
-            Err(_) => {
-                failure(env, PairingError::OutcomeUnknown);
-                std::ptr::null_mut()
-            }
-        },
-        Err(error) => {
-            failure(env, error);
-            std::ptr::null_mut()
-        }
-    }
-}
+#[path = "jni_bridge_support.rs"]
+mod support;
+use support::{allocate_id, failure, json_text, owners, reference, reply, text};
 
 #[no_mangle]
 pub extern "system" fn Java_com_kloda_sync_KlodaPairingJni_setForeground(

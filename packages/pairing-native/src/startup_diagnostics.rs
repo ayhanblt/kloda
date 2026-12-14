@@ -71,9 +71,13 @@ pub(crate) enum Operation {
     FileValidation,
     PathSelectionValidation,
     LeafNameValidation,
+    #[cfg(target_os = "windows")]
     LocalSyntax,
+    #[cfg(target_os = "windows")]
     RoamingRedirection,
+    #[cfg(target_os = "windows")]
     LegacyPathMismatch,
+    #[cfg(target_os = "windows")]
     MissingAncestor,
     FinalPath,
     FinalPathValidation,
@@ -123,6 +127,7 @@ thread_local! {
 #[cfg(any(target_os = "windows", test))]
 static LAST_DIAGNOSTIC: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
+#[cfg(all(feature = "desktop-node", not(target_os = "android"), not(test)))]
 pub(crate) fn last_diagnostic() -> Option<String> {
     #[cfg(any(target_os = "windows", test))]
     {

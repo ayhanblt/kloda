@@ -95,9 +95,7 @@ pub(super) struct Principals {
     pub(super) msix_package: Option<MsixPackageSids>,
 }
 fn local_machine_domain() -> Option<[u32; 3]> {
-    use windows_sys::Win32::System::SystemInformation::{
-        ComputerNameNetBIOS, GetComputerNameExW,
-    };
+    use windows_sys::Win32::System::SystemInformation::{ComputerNameNetBIOS, GetComputerNameExW};
     let mut name = [0u16; 64];
     let mut name_len = name.len() as u32;
     if unsafe { GetComputerNameExW(ComputerNameNetBIOS, name.as_mut_ptr(), &mut name_len) } == 0
@@ -131,7 +129,10 @@ fn local_machine_domain() -> Option<[u32; 3]> {
     }
     let authority = unsafe { (*GetSidIdentifierAuthority(pointer)).Value };
     let count = unsafe { *GetSidSubAuthorityCount(pointer) };
-    if authority != [0, 0, 0, 0, 0, 5] || count != 4 || unsafe { *GetSidSubAuthority(pointer, 0) } != 21 {
+    if authority != [0, 0, 0, 0, 0, 5]
+        || count != 4
+        || unsafe { *GetSidSubAuthority(pointer, 0) } != 21
+    {
         return None;
     }
     Some([
@@ -267,7 +268,8 @@ mod tests {
                 .expect("valid PFN must derive AppContainer and capability SIDs");
             let wide: Vec<u16> = OsStr::new(pfn).encode_wide().chain([0]).collect();
             let mut win32_sid = null_mut();
-            let hr = unsafe { DeriveAppContainerSidFromAppContainerName(wide.as_ptr(), &mut win32_sid) };
+            let hr =
+                unsafe { DeriveAppContainerSidFromAppContainerName(wide.as_ptr(), &mut win32_sid) };
             assert_eq!(hr, 0);
             assert!(!win32_sid.is_null());
             let equal = unsafe { EqualSid(derived.app_container.pointer(), win32_sid) };

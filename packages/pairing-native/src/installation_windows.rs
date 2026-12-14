@@ -15,19 +15,19 @@ mod handles;
 mod path;
 #[path = "installation_windows_principal.rs"]
 mod principal;
-#[path = "installation_windows_security.rs"]
-mod security;
-#[path = "installation_windows_candidate_buffer.rs"]
-mod rename_buffer;
 #[path = "installation_windows_publication.rs"]
 mod publication;
+#[path = "installation_windows_candidate_buffer.rs"]
+mod rename_buffer;
+#[path = "installation_windows_security.rs"]
+mod security;
 // Reopen-only D3 admission; no legacy bootstrap or fallback from production startup.
-#[path = "installation_windows_legacy_fence.rs"]
-mod legacy_fence;
-#[path = "installation_windows_generation.rs"]
-mod generation;
 #[path = "installation_windows_bootstrap.rs"]
 mod bootstrap;
+#[path = "installation_windows_generation.rs"]
+mod generation;
+#[path = "installation_windows_legacy_fence.rs"]
+mod legacy_fence;
 pub(crate) use bootstrap::bootstrap_if_fresh;
 pub(crate) use generation::{selected, Selected};
 pub(crate) use path::msix_package_family_name_string;

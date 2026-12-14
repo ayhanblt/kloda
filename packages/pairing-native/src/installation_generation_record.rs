@@ -177,12 +177,13 @@ pub(crate) fn parse_leaf_name(name: &str) -> Result<(Kind, u64, bool)> {
         return Err(PairingError::ContinuityLost);
     };
     if revision.len() != 16
-        || !revision.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        || !revision
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     {
         return Err(PairingError::ContinuityLost);
     }
-    let revision = u64::from_str_radix(revision, 16)
-        .map_err(|_| PairingError::ContinuityLost)?;
+    let revision = u64::from_str_radix(revision, 16).map_err(|_| PairingError::ContinuityLost)?;
     if revision == 0 {
         return Err(PairingError::ContinuityLost);
     }

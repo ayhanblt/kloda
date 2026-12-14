@@ -30,7 +30,9 @@ pub(crate) fn staging_dir(dirs: &Directories, modern: bool, create: bool) -> Res
     if modern {
         Ok(dirs.staging(create)?)
     } else {
-        dirs.peer.try_clone().map_err(|e| Error::from(backup_root::target_error(e)))
+        dirs.peer
+            .try_clone()
+            .map_err(|e| Error::from(backup_root::target_error(e)))
     }
 }
 
@@ -38,7 +40,9 @@ pub(crate) fn objects_dir(dirs: &Directories, modern: bool, create: bool) -> Res
     if modern {
         Ok(dirs.objects(create)?)
     } else {
-        dirs.peer.try_clone().map_err(|e| Error::from(backup_root::target_error(e)))
+        dirs.peer
+            .try_clone()
+            .map_err(|e| Error::from(backup_root::target_error(e)))
     }
 }
 

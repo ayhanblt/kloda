@@ -184,7 +184,10 @@ impl AsyncWrite for PeerStream {
     }
 }
 
-pub(super) struct PollIo<'a, 'b>(pub(super) &'a mut PeerStream, pub(super) &'a mut Context<'b>);
+pub(super) struct PollIo<'a, 'b>(
+    pub(super) &'a mut PeerStream,
+    pub(super) &'a mut Context<'b>,
+);
 impl Read for PollIo<'_, '_> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
         let mut buf = ReadBuf::new(bytes);
@@ -222,7 +225,11 @@ mod tests {
         let _peer = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let (socket, address) = listener.accept().unwrap();
         socket.set_nonblocking(true).unwrap();
-        let evidence = Evidence::lan(crate::state::test_support::key("phone"), address.ip(), socket);
+        let evidence = Evidence::lan(
+            crate::state::test_support::key("phone"),
+            address.ip(),
+            socket,
+        );
         assert!(evidence.same_channel(&evidence.clone()));
         let previous = Instant::now() - Duration::from_secs(5);
         *progress(&evidence) = previous;

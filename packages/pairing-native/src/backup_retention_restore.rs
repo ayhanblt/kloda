@@ -83,10 +83,9 @@ pub(crate) fn restore(store: &mut Store, id: &str) -> Result<()> {
             let chosen = match objects.hard_link(restored(id), &vis_dir, &rec.filename) {
                 Ok(()) => rec.filename.clone(),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    let reused =
-                        backup_root::open_visible_file(&vis_dir, &rec.filename, false)
-                            .and_then(|file| backup_root::file_identity(&file))
-                            .is_ok_and(|found| found == identity);
+                    let reused = backup_root::open_visible_file(&vis_dir, &rec.filename, false)
+                        .and_then(|file| backup_root::file_identity(&file))
+                        .is_ok_and(|found| found == identity);
                     if reused {
                         rec.filename.clone()
                     } else {

@@ -13,8 +13,8 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 #[path = "file_transport_peer.rs"]
 mod peer;
-pub(crate) use peer::{Evidence, PeerOrigin, PeerStream};
 use peer::PollIo;
+pub(crate) use peer::{Evidence, PeerOrigin, PeerStream};
 
 /// Only an already completed full native FILE handshake can create this stream.
 pub(crate) struct TlsIo {

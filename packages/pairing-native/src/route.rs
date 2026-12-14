@@ -261,7 +261,9 @@ impl Route {
     }
 }
 
-pub(crate) fn network_class(context: &crate::handle::NativeContext) -> crate::remote_config::NetworkClass {
+pub(crate) fn network_class(
+    context: &crate::handle::NativeContext,
+) -> crate::remote_config::NetworkClass {
     if let Some(overridden) = crate::remote_config::test_network_class() {
         return overridden;
     }

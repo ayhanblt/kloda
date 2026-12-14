@@ -1,5 +1,7 @@
 use crate::backup_root::{self, Directories};
-use crate::file_protocol::{Error, OperationState, Request, Response, Result, ScopeProbe, CHUNK_LIMIT};
+use crate::file_protocol::{
+    Error, OperationState, Request, Response, Result, ScopeProbe, CHUNK_LIMIT,
+};
 use crate::key::Spki;
 use crate::store::Store;
 use crate::store_acl::Scope;

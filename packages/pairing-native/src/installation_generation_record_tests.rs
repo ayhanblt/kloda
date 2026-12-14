@@ -103,13 +103,23 @@ fn names_are_exact_lowercase_bounded_leaf_components() {
             }
         }
     }
-    for hostile in ["intent-0000000000000000", "intent-000000000000000A",
-        "Intent-0000000000000001", "intent-1", "intent-00000000000000001",
-        "intent-0000000000000001.", "intent-0000000000000001 ",
-        "intent-0000000000000001:stream", "intent-0000000000000001\0",
-        "../intent-0000000000000001", "x\\intent-0000000000000001",
-        "intent-0000000000000001.pending.pending", "intent-0000000000000001.PENDING",
-        "activation-0000000000000001/", "intent-000000000000000é"] {
+    for hostile in [
+        "intent-0000000000000000",
+        "intent-000000000000000A",
+        "Intent-0000000000000001",
+        "intent-1",
+        "intent-00000000000000001",
+        "intent-0000000000000001.",
+        "intent-0000000000000001 ",
+        "intent-0000000000000001:stream",
+        "intent-0000000000000001\0",
+        "../intent-0000000000000001",
+        "x\\intent-0000000000000001",
+        "intent-0000000000000001.pending.pending",
+        "intent-0000000000000001.PENDING",
+        "activation-0000000000000001/",
+        "intent-000000000000000é",
+    ] {
         assert!(parse_leaf_name(hostile).is_err());
     }
     assert!(leaf_name(Kind::Intent, 0, false).is_err());

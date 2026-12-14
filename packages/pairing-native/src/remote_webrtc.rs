@@ -64,7 +64,6 @@ fn to_rtc_ice(servers: Vec<IceServerInfo>) -> Vec<RTCIceServer> {
             urls: s.urls,
             username: s.username.unwrap_or_default(),
             credential: s.credential.unwrap_or_default(),
-            ..Default::default()
         })
         .collect()
 }

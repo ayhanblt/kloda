@@ -100,7 +100,9 @@ impl Actor {
     ) -> Result<()> {
         match route {
             Some(route) => route.check(hint.ip),
-            None => crate::remote_phone::check_remote_policy(crate::route::network_class(&self.context)),
+            None => {
+                crate::remote_phone::check_remote_policy(crate::route::network_class(&self.context))
+            }
         }
     }
     fn transfer_once(
@@ -211,42 +213,46 @@ impl Actor {
         } else {
             None
         };
-        let reply = match self.transfer_once(
-            &mut channel,
-            route.as_ref(),
-            hint,
-            task,
-            &check_foreground,
-        ) {
-            Ok(reply) => reply,
-            Err(PairingError::ConnectionClosed | PairingError::OutcomeUnknown)
-                if retry_task.is_some() =>
-            {
-                drop(channel);
-                check_foreground()?;
-                self.guard()?;
-                let (fresh_route, fresh_channel) =
-                    self.connect_file_channel(&record, hint, &check_foreground)?;
-                route = fresh_route;
-                channel = fresh_channel;
-                let retry_task = retry_task.unwrap();
-                if let Command::Chunk { id, offset, length } = &retry_task.command {
-                    let status_reply = self.transfer_once(
-                        &mut channel,
-                        route.as_ref(),
-                        hint,
-                        Task {
-                            command: Command::Status { id: id.clone() },
-                            file: None,
-                        },
-                        &check_foreground,
-                    )?;
-                    let already_committed = status_reply.operation.as_ref().is_some_and(|op| {
-                        op.state == OperationState::Completed
-                            || op.offset >= *offset + *length as u64
-                    });
-                    if already_committed {
-                        status_reply
+        let reply =
+            match self.transfer_once(&mut channel, route.as_ref(), hint, task, &check_foreground) {
+                Ok(reply) => reply,
+                Err(PairingError::ConnectionClosed | PairingError::OutcomeUnknown)
+                    if retry_task.is_some() =>
+                {
+                    drop(channel);
+                    check_foreground()?;
+                    self.guard()?;
+                    let (fresh_route, fresh_channel) =
+                        self.connect_file_channel(&record, hint, &check_foreground)?;
+                    route = fresh_route;
+                    channel = fresh_channel;
+                    let retry_task = retry_task.unwrap();
+                    if let Command::Chunk { id, offset, length } = &retry_task.command {
+                        let status_reply = self.transfer_once(
+                            &mut channel,
+                            route.as_ref(),
+                            hint,
+                            Task {
+                                command: Command::Status { id: id.clone() },
+                                file: None,
+                            },
+                            &check_foreground,
+                        )?;
+                        let already_committed = status_reply.operation.as_ref().is_some_and(|op| {
+                            op.state == OperationState::Completed
+                                || op.offset >= *offset + *length as u64
+                        });
+                        if already_committed {
+                            status_reply
+                        } else {
+                            self.transfer_once(
+                                &mut channel,
+                                route.as_ref(),
+                                hint,
+                                retry_task,
+                                &check_foreground,
+                            )?
+                        }
                     } else {
                         self.transfer_once(
                             &mut channel,
@@ -256,18 +262,9 @@ impl Actor {
                             &check_foreground,
                         )?
                     }
-                } else {
-                    self.transfer_once(
-                        &mut channel,
-                        route.as_ref(),
-                        hint,
-                        retry_task,
-                        &check_foreground,
-                    )?
                 }
-            }
-            Err(error) => return Err(error),
-        };
+                Err(error) => return Err(error),
+            };
         self.guard()?;
         let current = self
             .installation
