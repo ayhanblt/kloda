@@ -46,6 +46,8 @@ on:
       - 'tools/native-build-common.mjs'
       - '!**/*.md'
   workflow_dispatch:
+  schedule:
+    - cron: '0 3 1 * *'
 
 concurrency:
   group: quality-${{ github.event.pull_request.number || github.ref }}
@@ -64,7 +66,7 @@ jobs:
       desktop: ${{ steps.filter.outputs.desktop }}
       js_all: ${{ steps.filter.outputs.js_all }}
     steps:
-      - if: github.event_name != 'workflow_dispatch'
+      - if: github.event_name != 'workflow_dispatch' && github.event_name != 'schedule'
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
@@ -87,8 +89,8 @@ jobs:
             echo "Change detection outputs: native_deps=$1 native_rust=$2 desktop=$3 js_all=$4"
           }
 
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            echo "workflow_dispatch: enabling all jobs."
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$EVENT_NAME" = "schedule" ]; then
+            echo "$EVENT_NAME: enabling all jobs."
             write_outputs true true true true
             exit 0
           fi
