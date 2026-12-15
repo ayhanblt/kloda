@@ -45,7 +45,7 @@ pub(in super::super) fn same_wide_path_ignore_case(left: &[u16], right: &[u16]) 
     }
 }
 
-pub(super) fn same_path_ignore_case(left: &Path, right: &Path) -> bool {
+pub(in super::super) fn same_path_ignore_case(left: &Path, right: &Path) -> bool {
     let left_wide: Vec<u16> = left.as_os_str().encode_wide().collect();
     let right_wide: Vec<u16> = right.as_os_str().encode_wide().collect();
     same_wide_path_ignore_case(&left_wide, &right_wide)

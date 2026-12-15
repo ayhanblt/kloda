@@ -17,9 +17,8 @@ use windows_sys::{
 
 #[path = "installation_windows_path_case.rs"]
 mod case;
-use case::normalize_existing_case_only;
-pub(super) use case::same_wide_path_ignore_case;
-use case::{path_starts_with_ignore_case, same_path_ignore_case};
+use case::{normalize_existing_case_only, path_starts_with_ignore_case};
+pub(super) use case::{same_path_ignore_case, same_wide_path_ignore_case};
 
 #[path = "installation_windows_path_dirs.rs"]
 mod dirs;
