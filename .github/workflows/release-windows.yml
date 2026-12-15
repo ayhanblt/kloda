@@ -192,16 +192,23 @@ jobs:
               const isIdentityStage = typeof diag === 'string' && diag.includes('stage=Identity');
               const isIdentityCode = msg === 'identity_unavailable' || msg === 'native_unsupported';
               const lockExists = fs.existsSync(path.join(dir, 'owner.lock'));
-              if (!tpmReady && isIdentityStage && isIdentityCode && lockExists) {
-                // Re-open directory/ACL path a second time to verify persistent LocalCache ACLs without TPM.
-                try { await addon.openPairing(dir); } catch (reopenErr) {
+              if (!tpmReady && isIdentityStage && isIdentityCode && !lockExists) {
+                // Re-open directory/ACL path a second time to verify persistent LocalCache ACLs
+                // and clean rollback of unactivated Generation #1 state without TPM (never continuity_lost).
+                try {
+                  await addon.openPairing(dir);
+                  throw new Error('Expected openPairing to fail at stage=Identity without TPM on reopen.');
+                } catch (reopenErr) {
                   const reopenDiag = typeof addon.lastStartupDiagnostic === 'function' ? addon.lastStartupDiagnostic() : null;
                   const reopenMsg = reopenErr && reopenErr.message ? String(reopenErr.message) : '';
                   const safeIdentity = typeof reopenDiag === 'string' && reopenDiag.includes('stage=Identity') && (reopenMsg === 'identity_unavailable' || reopenMsg === 'native_unsupported');
-                  const safeContinuity = reopenMsg === 'continuity_lost' && typeof reopenDiag === 'string' && !reopenDiag.includes('SecurityRule') && !reopenDiag.includes('storage_failure');
-                  if (!safeIdentity && !safeContinuity) {
+                  if (!safeIdentity) {
                     throw new Error(`Reopen failed unexpectedly: msg=${reopenMsg} diag=${reopenDiag}`);
                   }
+                }
+                const lockExistsAfterReopen = fs.existsSync(path.join(dir, 'owner.lock'));
+                if (lockExistsAfterReopen) {
+                  throw new Error('Expected unactivated Generation #1 state to stay cleaned up after reopen failure.');
                 }
                 fs.writeFileSync(resultPath, JSON.stringify({
                   ok: true,
@@ -209,6 +216,7 @@ jobs:
                   tpmReady,
                   detectedPfn,
                   lockExists,
+                  lockExistsAfterReopen,
                   diag,
                 }, null, 2));
                 return;
