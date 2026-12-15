@@ -74,8 +74,9 @@ impl Route {
         if self.invalid.load(Ordering::Acquire) {
             return Err(PairingError::LanUnavailable);
         }
-        let result = query::poll_monitor(&self.monitor, self.interface.index, self.interface.prefix)
-            .and_then(|_| interfaces::current(self.interface));
+        let result =
+            query::poll_monitor(&self.monitor, self.interface.index, self.interface.prefix)
+                .and_then(|_| interfaces::current(self.interface));
         if result.is_err() {
             self.invalid.store(true, Ordering::Release);
         }
@@ -86,7 +87,8 @@ impl Route {
         if self.invalid.load(Ordering::Acquire) {
             return Err(PairingError::LanUnavailable);
         }
-        let result = query::poll_monitor(&self.monitor, self.interface.index, self.interface.prefix);
+        let result =
+            query::poll_monitor(&self.monitor, self.interface.index, self.interface.prefix);
         if result.is_err() {
             self.invalid.store(true, Ordering::Release);
         }

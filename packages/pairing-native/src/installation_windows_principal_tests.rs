@@ -20,7 +20,8 @@ fn sha256_msix_sid_derivation_matches_win32_derive_app_container_sid() {
             .expect("valid PFN must derive AppContainer and capability SIDs");
         let wide: Vec<u16> = OsStr::new(pfn).encode_wide().chain([0]).collect();
         let mut win32_sid = null_mut();
-        let hr = unsafe { DeriveAppContainerSidFromAppContainerName(wide.as_ptr(), &mut win32_sid) };
+        let hr =
+            unsafe { DeriveAppContainerSidFromAppContainerName(wide.as_ptr(), &mut win32_sid) };
         assert_eq!(hr, 0);
         assert!(!win32_sid.is_null());
         let equal = unsafe { EqualSid(derived.app_container.pointer(), win32_sid) };

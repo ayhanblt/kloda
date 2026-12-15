@@ -135,7 +135,12 @@ fn unicode_and_space_windows_paths_classify_full_path_and_journal_access() {
 
         let mut out = [0 as c_char; 512];
         assert_eq!(
-            vfs.xFullPathname.unwrap()(&mut vfs, main.as_ptr(), out.len() as c_int, out.as_mut_ptr()),
+            vfs.xFullPathname.unwrap()(
+                &mut vfs,
+                main.as_ptr(),
+                out.len() as c_int,
+                out.as_mut_ptr()
+            ),
             ffi::SQLITE_OK
         );
         assert_eq!(CStr::from_ptr(out.as_ptr()), main.as_c_str());

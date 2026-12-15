@@ -74,8 +74,15 @@ fn classify_message(bytes: &[u8], bound_index: u32, bound_prefix: Prefix) -> Eve
     const RTM_NEWMADDR2: i32 = 0x13;
     const RTM_GET2: i32 = 0x14;
     match kind {
-        libc::RTM_GET | RTM_GET2 | libc::RTM_NEWMADDR | libc::RTM_DELMADDR | RTM_NEWMADDR2
-        | libc::RTM_MISS | libc::RTM_LOSING | libc::RTM_RESOLVE | libc::RTM_LOCK => Event::Ignore,
+        libc::RTM_GET
+        | RTM_GET2
+        | libc::RTM_NEWMADDR
+        | libc::RTM_DELMADDR
+        | RTM_NEWMADDR2
+        | libc::RTM_MISS
+        | libc::RTM_LOSING
+        | libc::RTM_RESOLVE
+        | libc::RTM_LOCK => Event::Ignore,
         libc::RTM_IFINFO | RTM_IFINFO2 => {
             if bytes.len() < mem::size_of::<libc::if_msghdr>() {
                 return Event::Invalidate;
@@ -103,17 +110,28 @@ fn classify_message(bytes: &[u8], bound_index: u32, bound_prefix: Prefix) -> Eve
                 return Event::Ignore;
             }
             let tail = &bytes[mem::size_of::<libc::ifa_msghdr>()..];
-            let event = if kind == libc::RTM_DELADDR { Event::Invalidate } else { Event::Reverify };
-            match extract_addr(tail, header.ifam_addrs, libc::RTAX_IFA, bound_prefix.local.is_ipv4()) {
+            let event = if kind == libc::RTM_DELADDR {
+                Event::Invalidate
+            } else {
+                Event::Reverify
+            };
+            match extract_addr(
+                tail,
+                header.ifam_addrs,
+                libc::RTAX_IFA,
+                bound_prefix.local.is_ipv4(),
+            ) {
                 ParsedAddr::Ip(ip) if ip == bound_prefix.local => event,
                 ParsedAddr::Ip(_) | ParsedAddr::OtherFamily => Event::Ignore,
                 ParsedAddr::MissingOrInvalid => event,
             }
         }
-        libc::RTM_ADD | libc::RTM_DELETE | libc::RTM_CHANGE | libc::RTM_REDIRECT
-        | libc::RTM_OLDADD | libc::RTM_OLDDEL => {
-            classify_route_message(bytes, kind, bound_index, bound_prefix)
-        }
+        libc::RTM_ADD
+        | libc::RTM_DELETE
+        | libc::RTM_CHANGE
+        | libc::RTM_REDIRECT
+        | libc::RTM_OLDADD
+        | libc::RTM_OLDDEL => classify_route_message(bytes, kind, bound_index, bound_prefix),
         _ => Event::Reverify,
     }
 }
@@ -143,14 +161,17 @@ fn classify_route_message(
     match extract_addr(tail, header.rtm_addrs, libc::RTAX_DST, bound_ipv4) {
         ParsedAddr::OtherFamily => Event::Ignore,
         ParsedAddr::Ip(dst_ip) => {
-            let dst_bits = extract_netmask_bits(tail, header.rtm_addrs, bound_ipv4)
-                .unwrap_or_else(|| {
-                    if header.rtm_flags & libc::RTF_HOST != 0 {
-                        if bound_ipv4 { 32 } else { 128 }
-                    } else {
-                        0
-                    }
-                });
+            let default_bits = if header.rtm_flags & libc::RTF_HOST != 0 {
+                if bound_ipv4 {
+                    32
+                } else {
+                    128
+                }
+            } else {
+                0
+            };
+            let dst_bits =
+                extract_netmask_bits(tail, header.rtm_addrs, bound_ipv4).unwrap_or(default_bits);
             if !prefixes_overlap(bound_prefix, dst_ip, dst_bits) {
                 return Event::Ignore;
             }

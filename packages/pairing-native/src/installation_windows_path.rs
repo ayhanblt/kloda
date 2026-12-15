@@ -89,10 +89,8 @@ static FOLDERS: LazyLock<Result<Folders>> = LazyLock::new(|| {
         );
         return Err(PairingError::StorageFailure);
     }
-    let local = normalize_existing_case_only(resolve_local_root(
-        known_local,
-        msix_package_family_name(),
-    ));
+    let local =
+        normalize_existing_case_only(resolve_local_root(known_local, msix_package_family_name()));
     diagnostic::validation(Operation::LocalSyntax, local_syntax(&local))?;
     Ok(Folders {
         development: local.join("com.kloda.desktop.dev").join("pairing"),

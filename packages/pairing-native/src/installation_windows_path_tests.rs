@@ -96,7 +96,10 @@ fn ancestor_share_mode_allows_coexistence_on_shared_ancestors_and_blocks_delete_
         r"C:\Users\Alice\AppData\Local\Packages\AyhanBulut.Kloda_5xwxzqvff59f0\LocalCache\Local\com.kloda.desktop",
         r"c:\users\alice\appdata\local\packages\ayhanbulut.kloda_5xwxzqvff59f0\localcache\local\com.kloda.desktop",
     ] {
-        assert_eq!(ancestor_share_mode(Path::new(shared), &profile), shared_mode);
+        assert_eq!(
+            ancestor_share_mode(Path::new(shared), &profile),
+            shared_mode
+        );
     }
 
     for authority in [

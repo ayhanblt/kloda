@@ -124,10 +124,8 @@ pub(super) fn try_clean_unactivated_gen1(
         None
     };
     // Fast path: activated or legacy installations return immediately without touching locks.
-    if !recovery::looks_like_unactivated_gen1_names(
-        legacy_names.as_deref(),
-        role_names.as_deref(),
-    ) {
+    if !recovery::looks_like_unactivated_gen1_names(legacy_names.as_deref(), role_names.as_deref())
+    {
         return Ok(false);
     }
 

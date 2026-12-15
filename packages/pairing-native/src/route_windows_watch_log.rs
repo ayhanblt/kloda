@@ -87,7 +87,11 @@ fn event_invalidates(event: WatchEvent, interface: Interface) -> bool {
     }
 }
 
-fn prefixes_overlap(bound: super::super::super::address::Prefix, dst: IpAddr, dst_bits: u8) -> bool {
+fn prefixes_overlap(
+    bound: super::super::super::address::Prefix,
+    dst: IpAddr,
+    dst_bits: u8,
+) -> bool {
     match (bound.local, dst) {
         (IpAddr::V4(local), IpAddr::V4(dst)) => {
             let common = bound.bits.min(dst_bits).min(32);
@@ -109,8 +113,8 @@ fn prefixes_overlap(bound: super::super::super::address::Prefix, dst: IpAddr, ds
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use super::super::super::super::address::Prefix;
+    use super::*;
     use std::net::Ipv4Addr;
 
     fn sample_interface() -> Interface {

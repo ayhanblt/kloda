@@ -94,13 +94,7 @@ fn make_ifa(kind: i32, index: u16, addr: IpAddr, scope_id: u32) -> Vec<u8> {
     buf
 }
 
-fn make_rt(
-    kind: i32,
-    index: u16,
-    flags: i32,
-    dst: IpAddr,
-    mask_bits: Option<u8>,
-) -> Vec<u8> {
+fn make_rt(kind: i32, index: u16, flags: i32, dst: IpAddr, mask_bits: Option<u8>) -> Vec<u8> {
     let mut buf = vec![0u8; mem::size_of::<libc::rt_msghdr>()];
     let mut addrs = libc::RTA_DST;
     match dst {
@@ -155,12 +149,20 @@ fn unrelated_interface_and_multicast_events_are_ignored() {
 
     let fe80 = "fe80::1".parse::<IpAddr>().unwrap();
     assert_eq!(
-        classify_message(&make_ifa(libc::RTM_DELADDR, en0 as u16, fe80, en0), en0, bound),
+        classify_message(
+            &make_ifa(libc::RTM_DELADDR, en0 as u16, fe80, en0),
+            en0,
+            bound
+        ),
         Event::Ignore
     );
     let other_v4 = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 99));
     assert_eq!(
-        classify_message(&make_ifa(libc::RTM_DELADDR, en0 as u16, other_v4, 0), en0, bound),
+        classify_message(
+            &make_ifa(libc::RTM_DELADDR, en0 as u16, other_v4, 0),
+            en0,
+            bound
+        ),
         Event::Ignore
     );
 
@@ -173,13 +175,7 @@ fn unrelated_interface_and_multicast_events_are_ignored() {
     );
     assert_eq!(classify_message(&utun_route, en0, bound), Event::Ignore);
 
-    let v6_route = make_rt(
-        libc::RTM_ADD,
-        25,
-        libc::RTF_UP,
-        bound_v6().local,
-        Some(64),
-    );
+    let v6_route = make_rt(libc::RTM_ADD, 25, libc::RTF_UP, bound_v6().local, Some(64));
     assert_eq!(classify_message(&v6_route, en0, bound), Event::Ignore);
 }
 

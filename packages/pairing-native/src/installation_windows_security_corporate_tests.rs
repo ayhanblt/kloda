@@ -94,13 +94,7 @@ fn user_directory_ace_handles_deny_and_callback_aces_safely() {
     );
     assert_ne!(
         unsafe {
-            AddAccessAllowedAceEx(
-                acl,
-                ACL_REVISION,
-                0,
-                FILE_ALL_ACCESS,
-                base.user.pointer(),
-            )
+            AddAccessAllowedAceEx(acl, ACL_REVISION, 0, FILE_ALL_ACCESS, base.user.pointer())
         },
         0
     );
