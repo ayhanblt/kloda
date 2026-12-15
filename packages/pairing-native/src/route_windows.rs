@@ -41,13 +41,13 @@ impl Route {
     }
 
     fn check_base(&self) -> Result<()> {
-        self.watch.check()?;
+        self.watch.check(self.interface)?;
         let result = interfaces::current(self.interface);
         if result.is_err() {
             self.watch.invalidate();
         }
         result?;
-        self.watch.check()
+        self.watch.check(self.interface)
     }
 
     pub(super) fn check_local(&self) -> Result<()> {

@@ -91,8 +91,81 @@ pub(super) struct Principals {
     pub(super) user: Sid,
     pub(super) system: Sid,
     pub(super) administrators: Sid,
+    pub(super) owner_rights: Sid,
+    pub(super) creator_owner: Sid,
+    pub(super) trusted_installer: Option<Sid>,
+    pub(super) domain_admins: Option<Sid>,
     pub(super) machine_domain: Option<[u32; 3]>,
     pub(super) msix_package: Option<MsixPackageSids>,
+}
+
+// Well-known OS service SID for NT SERVICE\TrustedInstaller:
+// S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464.
+pub(super) fn build_trusted_installer_sid() -> Option<Sid> {
+    let mut sid = Sid([0; SECURITY_MAX_SID_SIZE as usize / 4]);
+    let authority = SID_IDENTIFIER_AUTHORITY {
+        Value: [0, 0, 0, 0, 0, 5],
+    };
+    if unsafe { InitializeSid(sid.mut_pointer(), &authority, 6) } == 0 {
+        return None;
+    }
+    let sub_authorities = [
+        80u32,
+        956_008_885,
+        3_418_522_649,
+        1_831_038_044,
+        1_853_292_631,
+        2_271_478_464,
+    ];
+    unsafe {
+        for (index, value) in sub_authorities.into_iter().enumerate() {
+            *GetSidSubAuthority(sid.mut_pointer(), index as u32) = value;
+        }
+    }
+    (unsafe { IsValidSid(sid.pointer()) } != 0).then_some(sid)
+}
+
+// For AD domain accounts (S-1-5-21-<d1>-<d2>-<d3>-<rid> where domain != local SAM),
+// derive DOMAIN\Domain Admins (RID 512) of the user's own domain, which is a member of
+// BUILTIN\Administrators on domain-joined machines and may be stamped on profile folders by GPO.
+pub(super) fn derive_user_domain_admins_sid(
+    user_sid: PSID,
+    machine_domain: Option<[u32; 3]>,
+) -> Option<Sid> {
+    if unsafe { IsValidSid(user_sid) } == 0 {
+        return None;
+    }
+    let authority = unsafe { (*GetSidIdentifierAuthority(user_sid)).Value };
+    let count = unsafe { *GetSidSubAuthorityCount(user_sid) };
+    if authority != [0, 0, 0, 0, 0, 5]
+        || count != 5
+        || unsafe { *GetSidSubAuthority(user_sid, 0) } != 21
+    {
+        return None;
+    }
+    let user_domain = [
+        unsafe { *GetSidSubAuthority(user_sid, 1) },
+        unsafe { *GetSidSubAuthority(user_sid, 2) },
+        unsafe { *GetSidSubAuthority(user_sid, 3) },
+    ];
+    if machine_domain == Some(user_domain) {
+        return None;
+    }
+    let mut sid = Sid([0; SECURITY_MAX_SID_SIZE as usize / 4]);
+    let nt_authority = SID_IDENTIFIER_AUTHORITY {
+        Value: [0, 0, 0, 0, 0, 5],
+    };
+    if unsafe { InitializeSid(sid.mut_pointer(), &nt_authority, 5) } == 0 {
+        return None;
+    }
+    unsafe {
+        *GetSidSubAuthority(sid.mut_pointer(), 0) = 21;
+        *GetSidSubAuthority(sid.mut_pointer(), 1) = user_domain[0];
+        *GetSidSubAuthority(sid.mut_pointer(), 2) = user_domain[1];
+        *GetSidSubAuthority(sid.mut_pointer(), 3) = user_domain[2];
+        *GetSidSubAuthority(sid.mut_pointer(), 4) = 512;
+    }
+    (unsafe { IsValidSid(sid.pointer()) } != 0).then_some(sid)
 }
 fn local_machine_domain() -> Option<[u32; 3]> {
     use windows_sys::Win32::System::SystemInformation::{ComputerNameNetBIOS, GetComputerNameExW};
@@ -178,11 +251,17 @@ static PRINCIPALS: LazyLock<Result<Principals>> = LazyLock::new(|| {
         },
         Operation::CopySid,
     )?;
+    let machine_domain = local_machine_domain();
+    let domain_admins = derive_user_domain_admins_sid(sid.pointer(), machine_domain);
     Ok(Principals {
         user: sid,
         system: Sid::well_known(WinLocalSystemSid)?,
         administrators: Sid::well_known(WinBuiltinAdministratorsSid)?,
-        machine_domain: local_machine_domain(),
+        owner_rights: Sid::well_known(WinCreatorOwnerRightsSid)?,
+        creator_owner: Sid::well_known(WinCreatorOwnerSid)?,
+        trusted_installer: build_trusted_installer_sid(),
+        domain_admins,
+        machine_domain,
         msix_package: super::path::msix_package_family_name()
             .as_deref()
             .and_then(derive_msix_package_sids),
@@ -277,5 +356,52 @@ mod tests {
             assert_ne!(equal, 0, "derived SID must match Win32 API for {pfn}");
         }
         assert!(derive_msix_package_sids(OsStr::new("")).is_none());
+    }
+
+    #[test]
+    fn trusted_installer_and_domain_admins_sid_derivation_match_windows_format() {
+        let ti = build_trusted_installer_sid().expect("TrustedInstaller SID must be valid");
+        unsafe {
+            assert_eq!((*GetSidIdentifierAuthority(ti.pointer())).Value, [0, 0, 0, 0, 0, 5]);
+            assert_eq!(*GetSidSubAuthorityCount(ti.pointer()), 6);
+            assert_eq!(*GetSidSubAuthority(ti.pointer(), 0), 80);
+            assert_eq!(*GetSidSubAuthority(ti.pointer(), 1), 956_008_885);
+            assert_eq!(*GetSidSubAuthority(ti.pointer(), 5), 2_271_478_464);
+        }
+
+        // AD domain user (different from machine domain) derives RID 512 (Domain Admins).
+        let mut ad_user = Sid([0; SECURITY_MAX_SID_SIZE as usize / 4]);
+        let nt_auth = SID_IDENTIFIER_AUTHORITY { Value: [0, 0, 0, 0, 0, 5] };
+        assert_ne!(unsafe { InitializeSid(ad_user.mut_pointer(), &nt_auth, 5) }, 0);
+        unsafe {
+            *GetSidSubAuthority(ad_user.mut_pointer(), 0) = 21;
+            *GetSidSubAuthority(ad_user.mut_pointer(), 1) = 111;
+            *GetSidSubAuthority(ad_user.mut_pointer(), 2) = 222;
+            *GetSidSubAuthority(ad_user.mut_pointer(), 3) = 333;
+            *GetSidSubAuthority(ad_user.mut_pointer(), 4) = 1104;
+        }
+        let derived = derive_user_domain_admins_sid(ad_user.pointer(), Some([1, 2, 3]))
+            .expect("AD domain user must derive Domain Admins SID");
+        unsafe {
+            assert_eq!(*GetSidSubAuthority(derived.pointer(), 1), 111);
+            assert_eq!(*GetSidSubAuthority(derived.pointer(), 2), 222);
+            assert_eq!(*GetSidSubAuthority(derived.pointer(), 3), 333);
+            assert_eq!(*GetSidSubAuthority(derived.pointer(), 4), 512);
+        }
+        // Local machine SAM user does not derive a Domain Admins SID.
+        assert!(derive_user_domain_admins_sid(ad_user.pointer(), Some([111, 222, 333])).is_none());
+
+        // Entra ID user (S-1-12-1-...) does not derive an AD Domain Admins SID.
+        let mut entra_user = Sid([0; SECURITY_MAX_SID_SIZE as usize / 4]);
+        let entra_auth = SID_IDENTIFIER_AUTHORITY { Value: [0, 0, 0, 0, 0, 12] };
+        assert_ne!(unsafe { InitializeSid(entra_user.mut_pointer(), &entra_auth, 5) }, 0);
+        unsafe {
+            *GetSidSubAuthority(entra_user.mut_pointer(), 0) = 1;
+            *GetSidSubAuthority(entra_user.mut_pointer(), 1) = 10;
+            *GetSidSubAuthority(entra_user.mut_pointer(), 2) = 20;
+            *GetSidSubAuthority(entra_user.mut_pointer(), 3) = 30;
+            *GetSidSubAuthority(entra_user.mut_pointer(), 4) = 40;
+        }
+        assert!(derive_user_domain_admins_sid(entra_user.pointer(), Some([1, 2, 3])).is_none());
     }
 }

@@ -178,10 +178,23 @@ unsafe fn ip(address: *const libc::sockaddr) -> Option<IpAddr> {
     }
 }
 
+fn selection_rank(interface: Interface) -> (bool, bool, u32, IpAddr) {
+    let is_apipa = match interface.prefix.local {
+        IpAddr::V4(v4) => v4.is_link_local(),
+        IpAddr::V6(_) => false,
+    };
+    (
+        interface.prefix.local.is_ipv6(),
+        is_apipa,
+        interface.index,
+        interface.prefix.local,
+    )
+}
+
 pub(super) fn select(peer: Option<IpAddr>) -> Result<Interface> {
     let interfaces = Interfaces::open()?;
     let mut next = interfaces.addresses;
-    let mut selected = None;
+    let mut selected: Option<Interface> = None;
     while !next.is_null() {
         let address = unsafe { &*next };
         next = address.ifa_next;
@@ -196,10 +209,10 @@ pub(super) fn select(peer: Option<IpAddr>) -> Result<Interface> {
         if super::query::direct(target, interface.index).is_err() {
             continue;
         }
-        if peer.is_some() || interface.prefix.local.is_ipv4() {
+        if peer.is_some() {
             return Ok(interface);
         }
-        if selected.is_none() {
+        if selected.is_none_or(|previous| selection_rank(interface) < selection_rank(previous)) {
             selected = Some(interface);
         }
     }
@@ -249,5 +262,27 @@ mod tests {
         assert_eq!(unsafe { ip(raw.as_ptr().cast()) }, None);
         raw[1] = libc::AF_UNSPEC as u8;
         assert_eq!(unsafe { netmask(raw.as_ptr().cast()) }, None);
+    }
+
+    #[test]
+    fn selection_rank_prefers_rfc1918_ipv4_over_apipa_and_ipv6() {
+        let mk = |index: u32, ip: &str, bits: u8, class: u8| Interface {
+            index,
+            name: [0; 16],
+            prefix: Prefix {
+                local: ip.parse().unwrap(),
+                bits,
+            },
+            class,
+        };
+        let dock_apipa = mk(5, "169.254.12.34", 16, 2);
+        let wifi_lan = mk(14, "192.168.1.42", 24, 1);
+        let wifi_v6 = mk(14, "fd12:3456:789a::42", 64, 1);
+        let eth_lan = mk(18, "10.0.0.5", 24, 2);
+
+        assert!(selection_rank(wifi_lan) < selection_rank(dock_apipa));
+        assert!(selection_rank(eth_lan) < selection_rank(dock_apipa));
+        assert!(selection_rank(dock_apipa) < selection_rank(wifi_v6));
+        assert!(selection_rank(wifi_lan) < selection_rank(eth_lan));
     }
 }

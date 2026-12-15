@@ -92,6 +92,8 @@ mod foreground;
 mod installation_generation_chain;
 #[cfg(any(target_os = "windows", test))]
 mod installation_generation_record;
+#[cfg(any(target_os = "windows", test))]
+mod installation_windows_bootstrap_recovery;
 #[cfg(all(test, not(target_os = "android")))]
 mod store_generation_tests;
 #[cfg(target_os = "windows")]

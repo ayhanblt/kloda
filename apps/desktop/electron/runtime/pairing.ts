@@ -12,30 +12,29 @@ import { deviceScope, scopeSnapshot } from './pairing-scope.js';
 import { code, generation, reference, trusted } from './pairing-validation.js';
 import { recordSecurityBookmarks } from './security-bookmarks.js';
 
-interface NativeAddon { openPairing(directory: string): Promise<NativePairingOwner>; setDeviceName?(name: string): void; setRemoteSignalingUrl?(url?: string | null): void; setRemoteEnabled?(enabled: boolean): void }
+interface NativeAddon { openPairing(directory: string): Promise<NativePairingOwner>; setDeviceName?(name: string): void; setRemoteSignalingUrl?(url?: string | null): void; setRemoteEnabled?(enabled: boolean): void; lastStartupDiagnostic?(): string | null }
 const require = createRequire(import.meta.url);
-const BLUR_ABANDON_DELAY_MS = 250;
+const STARTUP_DIAGNOSTIC_RE = /^KLODA_STARTUP [A-Za-z0-9_=(), -]{1,240}$/;
+function sanitizeStartupDiagnostic(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return STARTUP_DIAGNOSTIC_RE.test(trimmed) ? trimmed : undefined;
+}
 let owner: Promise<NativePairingOwner> | null = null;
 let resolvedOwner: NativePairingOwner | null = null;
 let closing: Promise<void> | null = null;
 let closeFailed = false;
 let suspending: Promise<void> | null = null;
 let startupError: string | undefined;
-let renderer: { contents: WebContents; generation: number; scopeConsent: boolean; blurTimer: ReturnType<typeof setTimeout> | null } | null = null;
+let startupDiagnostic: string | undefined;
+let renderer: { contents: WebContents; generation: number; scopeConsent: boolean } | null = null;
 
 export function bindPairingWindow(window: BrowserWindow): void {
   if (renderer) void suspendPairing().catch(() => undefined);
-  const binding = { contents: window.webContents, generation: 0, scopeConsent: false, blurTimer: null as ReturnType<typeof setTimeout> | null };
+  const binding = { contents: window.webContents, generation: 0, scopeConsent: false };
   renderer = binding;
-  const clearBlurTimer = () => {
-    if (binding.blurTimer) {
-      clearTimeout(binding.blurTimer);
-      binding.blurTimer = null;
-    }
-  };
   const abandon = () => {
     if (renderer !== binding) return;
-    clearBlurTimer();
     binding.generation += 1;
     void suspendPairing().catch(() => undefined);
   };
@@ -43,18 +42,6 @@ export function bindPairingWindow(window: BrowserWindow): void {
   binding.contents.on('render-process-gone', abandon);
   window.on('hide', abandon);
   window.on('minimize', abandon);
-  window.on('focus', clearBlurTimer);
-  window.on('blur', () => {
-    if (binding.scopeConsent || renderer !== binding) return;
-    clearBlurTimer();
-    binding.blurTimer = setTimeout(() => {
-      binding.blurTimer = null;
-      if (renderer === binding && !binding.scopeConsent &&
-        (window.isDestroyed() || !window.isVisible() || window.isMinimized() || !window.isFocused())) {
-        abandon();
-      }
-    }, BLUR_ABANDON_DELAY_MS);
-  });
   binding.contents.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
     if (isMainFrame && !isInPlace) abandon();
   });
@@ -104,14 +91,20 @@ export async function startNativeReceiver(): Promise<void> {
       return native;
     })();
     const opening = owner;
-    void opening.catch((error) => { startupError = code(error); if (owner === opening) owner = null; });
+    void opening.catch((error) => {
+      startupError = code(error);
+      try { startupDiagnostic = sanitizeStartupDiagnostic(loadedAddon?.lastStartupDiagnostic?.()); }
+      catch { startupDiagnostic = undefined; }
+      if (owner === opening) owner = null;
+    });
   }
   await owner;
   startupError = undefined;
+  startupDiagnostic = undefined;
 }
 
-export async function receiverStatus(): Promise<{ available: boolean; activeTransfers: number; remoteAvailable?: boolean; remoteTransfers?: number; errorCode?: string }> {
-  if (!owner) return { available: false, activeTransfers: 0, errorCode: startupError ?? 'outcome_unknown' };
+export async function receiverStatus(): Promise<{ available: boolean; activeTransfers: number; remoteAvailable?: boolean; remoteTransfers?: number; errorCode?: string; diagnostic?: string }> {
+  if (!owner) return { available: false, activeTransfers: 0, errorCode: startupError ?? 'outcome_unknown', ...(startupDiagnostic ? { diagnostic: startupDiagnostic } : {}) };
   try { return JSON.parse(await (await owner).receiverStatus()) as { available: boolean; activeTransfers: number; remoteAvailable?: boolean; remoteTransfers?: number; errorCode?: string }; }
   catch (error) { return { available: false, activeTransfers: 0, errorCode: code(error) }; }
 }
@@ -190,7 +183,7 @@ async function approveBackup(
     return JSON.parse(await native.approveBackup(record, folder, observed.revision)) as unknown;
   } finally {
     binding.scopeConsent = false;
-    if (renderer === binding && (parent.isDestroyed() || !parent.isVisible() || parent.isMinimized() || !parent.isFocused())) {
+    if (renderer === binding && (parent.isDestroyed() || !parent.isVisible() || parent.isMinimized())) {
       binding.generation += 1;
       void suspendPairing().catch(() => undefined);
     }
@@ -278,10 +271,26 @@ export function registerPairingHandlers(window: () => BrowserWindow | null): voi
     finally {
       if (binding && acquired) binding.scopeConsent = false;
       const parent = window();
-      if (binding && acquired && renderer === binding && (!parent || parent.isDestroyed() || !parent.isVisible() || parent.isMinimized() || !parent.isFocused())) {
+      if (binding && acquired && renderer === binding && (!parent || parent.isDestroyed() || !parent.isVisible() || parent.isMinimized())) {
         binding.generation += 1; void suspendPairing().catch(() => undefined);
       }
     }
+  });
+  ipcMain.handle('kloda:pairing:diagnostic', (event) => {
+    try {
+      trusted(event, window(), true);
+      const appVersion = typeof app.getVersion === 'function' ? app.getVersion() : undefined;
+      return {
+        ok: true,
+        value: {
+          ...(appVersion ? { appVersion } : {}),
+          platform: process.platform,
+          arch: process.arch,
+          ...(startupError ? { errorCode: startupError } : {}),
+          ...(startupDiagnostic ? { diagnostic: startupDiagnostic } : {}),
+        },
+      };
+    } catch (error) { return { ok: false, code: code(error) }; }
   });
   ipcMain.handle('kloda:pairing:close', async (event) => {
     // UI departure invalidates invitations, never the background file receiver.

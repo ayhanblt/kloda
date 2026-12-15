@@ -1,5 +1,8 @@
 use super::super::{handles, principal, security};
-use super::{compiled_legacy, local_syntax, msix_package_family_name, selection, wide, FOLDERS};
+use super::{
+    compiled_legacy, local_syntax, msix_package_family_name, path_starts_with_ignore_case,
+    same_path_ignore_case, selection, wide, FOLDERS,
+};
 use crate::error::{PairingError, Result};
 use crate::startup_diagnostics::{self as diagnostic, Operation};
 use std::{fs::File, os::windows::io::AsRawHandle, path::Path, ptr::null_mut};
@@ -47,7 +50,24 @@ pub(super) fn should_create_msix_ancestor(
     local_root: &Path,
     is_msix: bool,
 ) -> bool {
-    is_msix && (ancestor == local_root || local_root.parent() == Some(ancestor))
+    is_msix
+        && (same_path_ignore_case(ancestor, local_root)
+            || local_root
+                .parent()
+                .is_some_and(|parent| same_path_ignore_case(ancestor, parent)))
+}
+
+pub(super) fn ancestor_share_mode(ancestor: &Path, profile: &Path) -> u32 {
+    if path_starts_with_ignore_case(ancestor, profile) && !same_path_ignore_case(ancestor, profile)
+    {
+        // Kloda's own protected authority directories: deny DELETE sharing.
+        FILE_SHARE_READ | FILE_SHARE_WRITE
+    } else {
+        // Shared OS/user/MSIX/Electron ancestors (C:\ through com.kloda.desktop):
+        // allow coexistence with Explorer, Electron/Chromium, AV/EDR, and corporate apps;
+        // NTFS still pins every ancestor against rename/delete while descendant handles are open.
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+    }
 }
 
 pub(in super::super) fn directories_profile() -> Result<Vec<File>> {
@@ -63,16 +83,17 @@ pub(in super::super) fn directories_profile() -> Result<Vec<File>> {
         if ancestor.as_os_str().is_empty() {
             continue;
         }
+        let share = ancestor_share_mode(ancestor, profile);
         let mut file = handles::open(
             ancestor,
             FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL,
-            FILE_SHARE_READ,
+            share,
             OPEN_EXISTING,
             true,
             false,
         )?;
         let create_msix = should_create_msix_ancestor(ancestor, &folders.local, is_msix);
-        if file.is_none() && (ancestor == profile || create_msix) {
+        if file.is_none() && (same_path_ignore_case(ancestor, profile) || create_msix) {
             if create_msix {
                 create_inherited_directory(ancestor)?;
             } else {
@@ -81,7 +102,7 @@ pub(in super::super) fn directories_profile() -> Result<Vec<File>> {
             file = handles::open(
                 ancestor,
                 FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL,
-                FILE_SHARE_READ,
+                share,
                 OPEN_EXISTING,
                 true,
                 false,
@@ -98,7 +119,9 @@ pub(in super::super) fn directories_profile() -> Result<Vec<File>> {
         if handles.is_empty() {
             handles::local_ntfs(&file, ancestor)?;
         }
-        if ancestor == folders.local || ancestor == profile {
+        if same_path_ignore_case(ancestor, &folders.local)
+            || same_path_ignore_case(ancestor, profile)
+        {
             security::user_directory(file.as_raw_handle())?;
         }
         handles.push(file);
@@ -108,7 +131,7 @@ pub(in super::super) fn directories_profile() -> Result<Vec<File>> {
 
 pub(in super::super) fn directories(directory: &Path, create: bool) -> Result<Vec<File>> {
     let folders = diagnostic::validation(Operation::PathSelectionValidation, selection(directory))?;
-    if create && directory != compiled_legacy()? {
+    if create && !same_path_ignore_case(directory, compiled_legacy()?) {
         return Err(PairingError::StorageFailure);
     }
     let profile = compiled_legacy()?
@@ -121,16 +144,21 @@ pub(in super::super) fn directories(directory: &Path, create: bool) -> Result<Ve
         if ancestor.as_os_str().is_empty() {
             continue;
         }
+        let share = ancestor_share_mode(ancestor, profile);
         let mut file = handles::open(
             ancestor,
             FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL,
-            FILE_SHARE_READ,
+            share,
             OPEN_EXISTING,
             true,
             false,
         )?;
         let create_msix = create && should_create_msix_ancestor(ancestor, &folders.local, is_msix);
-        if file.is_none() && create && (ancestor == profile || ancestor == directory || create_msix)
+        if file.is_none()
+            && create
+            && (same_path_ignore_case(ancestor, profile)
+                || same_path_ignore_case(ancestor, directory)
+                || create_msix)
         {
             if create_msix {
                 create_inherited_directory(ancestor)?;
@@ -140,7 +168,7 @@ pub(in super::super) fn directories(directory: &Path, create: bool) -> Result<Ve
             file = handles::open(
                 ancestor,
                 FILE_READ_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL,
-                FILE_SHARE_READ,
+                share,
                 OPEN_EXISTING,
                 true,
                 false,
@@ -157,13 +185,18 @@ pub(in super::super) fn directories(directory: &Path, create: bool) -> Result<Ve
         if handles.is_empty() {
             handles::local_ntfs(&file, ancestor)?;
         }
-        if ancestor == folders.local || ancestor == profile {
+        if same_path_ignore_case(ancestor, &folders.local)
+            || same_path_ignore_case(ancestor, profile)
+        {
             security::user_directory(file.as_raw_handle())?;
         }
-        if ancestor == directory || (ancestor.starts_with(profile) && ancestor != profile) {
+        if same_path_ignore_case(ancestor, directory)
+            || (path_starts_with_ignore_case(ancestor, profile)
+                && !same_path_ignore_case(ancestor, profile))
+        {
             security::protected(file.as_raw_handle(), true, false)?;
         }
-        // Denying WRITE/DELETE sharing pins every checked ancestor for the owner lifetime.
+        // Retaining handles on every checked ancestor pins the path in NTFS for the owner lifetime.
         handles.push(file);
     }
     Ok(handles)

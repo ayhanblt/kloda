@@ -12,7 +12,10 @@ use windows_sys::Win32::{
         DELETE, FILE_ALL_ACCESS, FILE_DELETE_CHILD, FILE_WRITE_ATTRIBUTES, FILE_WRITE_EA,
         WRITE_DAC, WRITE_OWNER,
     },
-    System::SystemServices::ACCESS_ALLOWED_ACE_TYPE,
+    System::SystemServices::{
+        ACCESS_ALLOWED_ACE_TYPE, ACCESS_ALLOWED_CALLBACK_ACE_TYPE, ACCESS_DENIED_ACE_TYPE,
+        ACCESS_DENIED_CALLBACK_ACE_TYPE, ACCESS_DENIED_OBJECT_ACE_TYPE,
+    },
 };
 
 // Windows builds record the failed predicate label (no paths); non-Windows evaluates directly.
@@ -114,17 +117,11 @@ fn security(handle: HANDLE) -> Result<Security> {
     })
 }
 
-fn ace(acl: *mut ACL, index: u32) -> Result<(*const ACCESS_ALLOWED_ACE, PSID)> {
-    let mut pointer = null_mut();
-    os_check(
-        unsafe { GetAce(acl, index, &mut pointer) },
-        Operation::GetAce,
-    )?;
-    let header = unsafe { &*pointer.cast::<ACE_HEADER>() };
+fn ace_allow_parts(
+    pointer: *mut c_void,
+    header: &ACE_HEADER,
+) -> Result<(*const ACCESS_ALLOWED_ACE, PSID)> {
     let sid_offset = std::mem::offset_of!(ACCESS_ALLOWED_ACE, SidStart);
-    if header.AceType as u32 != ACCESS_ALLOWED_ACE_TYPE {
-        return rule!(AceType, Err(PairingError::StorageFailure));
-    }
     if (header.AceSize as usize) < sid_offset + 8 {
         return rule!(AceHeaderSize, Err(PairingError::StorageFailure));
     }
@@ -138,6 +135,51 @@ fn ace(acl: *mut ACL, index: u32) -> Result<(*const ACCESS_ALLOWED_ACE, PSID)> {
     Ok((pointer.cast(), sid))
 }
 
+fn ace(acl: *mut ACL, index: u32) -> Result<(*const ACCESS_ALLOWED_ACE, PSID)> {
+    let mut pointer = null_mut();
+    os_check(
+        unsafe { GetAce(acl, index, &mut pointer) },
+        Operation::GetAce,
+    )?;
+    let header = unsafe { &*pointer.cast::<ACE_HEADER>() };
+    if header.AceType as u32 != ACCESS_ALLOWED_ACE_TYPE {
+        return rule!(AceType, Err(PairingError::StorageFailure));
+    }
+    ace_allow_parts(pointer, header)
+}
+
+enum UserDirectoryAce {
+    Deny,
+    Allow(*const ACCESS_ALLOWED_ACE, PSID),
+}
+
+// Shared user/MSIX ancestors (%LOCALAPPDATA%, LocalCache\Local, com.kloda.desktop) may carry
+// corporate GPO / DLP / MSIX deny ACEs (which only restrict access) or conditional allow ACEs
+// (ACCESS_ALLOWED_CALLBACK_ACE, which shares the exact Header/Mask/SidStart prefix).
+fn user_directory_ace(acl: *mut ACL, index: u32) -> Result<UserDirectoryAce> {
+    let mut pointer = null_mut();
+    os_check(
+        unsafe { GetAce(acl, index, &mut pointer) },
+        Operation::GetAce,
+    )?;
+    let header = unsafe { &*pointer.cast::<ACE_HEADER>() };
+    match header.AceType as u32 {
+        ACCESS_DENIED_ACE_TYPE
+        | ACCESS_DENIED_CALLBACK_ACE_TYPE
+        | ACCESS_DENIED_OBJECT_ACE_TYPE => {
+            if (header.AceSize as usize) < std::mem::size_of::<ACE_HEADER>() {
+                return rule!(AceHeaderSize, Err(PairingError::StorageFailure));
+            }
+            Ok(UserDirectoryAce::Deny)
+        }
+        ACCESS_ALLOWED_ACE_TYPE | ACCESS_ALLOWED_CALLBACK_ACE_TYPE => {
+            let (ace, sid) = ace_allow_parts(pointer, header)?;
+            Ok(UserDirectoryAce::Allow(ace, sid))
+        }
+        _ => rule!(AceType, Err(PairingError::StorageFailure)),
+    }
+}
+
 pub(super) fn protected(handle: HANDLE, directory: bool, inherited_sqlite: bool) -> Result<()> {
     let result = protected_inner(handle, directory, inherited_sqlite);
     if let Err(error) = result {
@@ -148,9 +190,12 @@ pub(super) fn protected(handle: HANDLE, directory: bool, inherited_sqlite: bool)
 fn protected_inner(handle: HANDLE, directory: bool, inherited_sqlite: bool) -> Result<()> {
     let principals = rule!(Principals, principals())?;
     let security = security(handle)?;
-    if !same(security.owner, &principals.user)
-        || (!inherited_sqlite && security.control & SE_DACL_PROTECTED == 0)
-    {
+    // SQLite creates database/WAL/SHM files with NULL security attributes, so elevated or
+    // UAC-disabled administrator tokens assign BUILTIN\Administrators as TokenOwner while
+    // inheriting our protected two-ACE DACL (user + SYSTEM).
+    let owner_ok = same(security.owner, &principals.user)
+        || (inherited_sqlite && same(security.owner, &principals.administrators));
+    if !owner_ok || (!inherited_sqlite && security.control & SE_DACL_PROTECTED == 0) {
         return rule!(
             ProtectedOwnerAndInheritance,
             Err(PairingError::StorageFailure)
@@ -241,6 +286,14 @@ fn is_trusted_user_directory_owner(owner: PSID, principals: &super::principal::P
     same(owner, &principals.user)
         || same(owner, &principals.administrators)
         || same(owner, &principals.system)
+        || principals
+            .trusted_installer
+            .as_ref()
+            .is_some_and(|sid| same(owner, sid))
+        || principals
+            .domain_admins
+            .as_ref()
+            .is_some_and(|sid| same(owner, sid))
 }
 
 fn is_allowed_user_directory_writer(
@@ -251,6 +304,16 @@ fn is_allowed_user_directory_writer(
     same(sid, &principals.user)
         || same(sid, &principals.system)
         || same(sid, &principals.administrators)
+        || same(sid, &principals.owner_rights)
+        || same(sid, &principals.creator_owner)
+        || principals
+            .trusted_installer
+            .as_ref()
+            .is_some_and(|ti| same(sid, ti))
+        || principals
+            .domain_admins
+            .as_ref()
+            .is_some_and(|da| same(sid, da))
         || principals
             .msix_package
             .as_ref()
@@ -274,7 +337,9 @@ fn user_directory_inner(handle: HANDLE) -> Result<()> {
         | GENERIC_ALL
         | GENERIC_WRITE;
     for index in 0..unsafe { (*security.acl).AceCount } as u32 {
-        let (ace, sid) = ace(security.acl, index)?;
+        let UserDirectoryAce::Allow(ace, sid) = user_directory_ace(security.acl, index)? else {
+            continue;
+        };
         let ace = unsafe { &*ace };
         if ace.Header.AceFlags as u32 & INHERIT_ONLY_ACE == 0
             && ace.Mask & mutation != 0

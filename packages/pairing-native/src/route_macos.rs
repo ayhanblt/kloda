@@ -74,19 +74,19 @@ impl Route {
         if self.invalid.load(Ordering::Acquire) {
             return Err(PairingError::LanUnavailable);
         }
-        let result =
-            query::unchanged(&self.monitor).and_then(|_| interfaces::current(self.interface));
+        let result = query::poll_monitor(&self.monitor, self.interface.index, self.interface.prefix)
+            .and_then(|_| interfaces::current(self.interface));
         if result.is_err() {
             self.invalid.store(true, Ordering::Release);
         }
         result
     }
 
-    fn monitor_unchanged(&self) -> Result<()> {
+    fn monitor_state(&self) -> Result<query::MonitorState> {
         if self.invalid.load(Ordering::Acquire) {
             return Err(PairingError::LanUnavailable);
         }
-        let result = query::unchanged(&self.monitor);
+        let result = query::poll_monitor(&self.monitor, self.interface.index, self.interface.prefix);
         if result.is_err() {
             self.invalid.store(true, Ordering::Release);
         }
@@ -95,7 +95,10 @@ impl Route {
 
     fn check_local_uncached(&self) -> Result<()> {
         self.check_base()?;
-        query::direct(self.interface.prefix.witness()?, self.interface.index)?;
+        if query::direct(self.interface.prefix.witness()?, self.interface.index).is_err() {
+            self.invalid.store(true, Ordering::Release);
+            return Err(PairingError::LanUnavailable);
+        }
         self.check_base()
     }
 
@@ -111,10 +114,11 @@ impl Route {
 
     pub(super) fn check_local(&self) -> Result<()> {
         let target = self.interface.prefix.witness()?;
-        self.monitor_unchanged()?;
+        let state = self.monitor_state()?;
         let now = super::elapsed_ms()?;
         let last = self.last_direct_ms.load(Ordering::Acquire);
-        if last != 0
+        if state == query::MonitorState::Unchanged
+            && last != 0
             && now.saturating_sub(last) < 250
             && self
                 .last_direct_peer
@@ -135,10 +139,11 @@ impl Route {
         if !self.interface.prefix.accepts(peer) {
             return Err(PairingError::LanUnavailable);
         }
-        self.monitor_unchanged()?;
+        let state = self.monitor_state()?;
         let now = super::elapsed_ms()?;
         let last = self.last_direct_ms.load(Ordering::Acquire);
-        if last != 0
+        if state == query::MonitorState::Unchanged
+            && last != 0
             && now.saturating_sub(last) < 250
             && self
                 .last_direct_peer

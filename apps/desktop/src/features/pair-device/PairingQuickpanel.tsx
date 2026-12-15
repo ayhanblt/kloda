@@ -1,13 +1,29 @@
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Clock, Fingerprint, RefreshCw, ShieldCheck, Smartphone, Wifi } from 'lucide-react';
 
 import { Notice, StatusPill, type StatusTone } from '../../shared/ui/Kit';
+import { formatCountdown } from './InvitationQr';
 import type { DesktopPairingController } from './useDesktopPairing';
 
 export function PairingQuickpanel({ controller }: { controller: DesktopPairingController }) {
   const { t } = useTranslation();
   const { status, busy, uncertain, available } = controller;
   const resumable = status?.phase === 'pending' || status?.phase === 'consumed_pending_ack';
+  const baseMs = status?.remainingMs;
+  const op = status?.operationId;
+  const isCounting = baseMs !== undefined && (status?.phase === 'open' || status?.phase === 'reserved');
+  const [elapsed, setElapsed] = useState<{ op?: string; baseMs?: number; ms: number }>({ ms: 0 });
+
+  useEffect(() => {
+    if (!isCounting || baseMs === undefined) return;
+    const tick = window.setInterval(() => {
+      setElapsed((prev) => (prev.op === op && prev.baseMs === baseMs ? { op, baseMs, ms: prev.ms + 1000 } : { op, baseMs, ms: 1000 }));
+    }, 1000);
+    return () => window.clearInterval(tick);
+  }, [isCounting, baseMs, op]);
+
+  const remainingMs = baseMs === undefined ? 0 : Math.max(0, baseMs - (elapsed.op === op && elapsed.baseMs === baseMs ? elapsed.ms : 0));
 
   const phase = status?.phase;
   const tone: StatusTone =
@@ -55,14 +71,14 @@ export function PairingQuickpanel({ controller }: { controller: DesktopPairingCo
             </dt>
             <dd className="text-primary-text">{t('pairing.lanOnly')}</dd>
           </div>
-          {status?.remainingMs !== undefined && (status.phase === 'open' || status.phase === 'reserved') && (
+          {isCounting && (
             <div>
               <dt>
                 <Clock aria-hidden="true" size={14} />
                 {t('pairing.expiresLabel')}
               </dt>
-              <dd className="tabular-nums text-primary-text">
-                {t('pairing.remaining', { seconds: Math.max(0, Math.ceil(status.remainingMs / 1000)) })}
+              <dd className="font-semibold tabular-nums text-primary-text">
+                {formatCountdown(remainingMs)}
               </dd>
             </div>
           )}

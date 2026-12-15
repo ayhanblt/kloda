@@ -107,3 +107,45 @@ fn normal_locking_or_non_wal_mode_is_refused_before_delegate() {
         assert!(ctx.poisoned.load(Ordering::Acquire));
     }
 }
+
+#[test]
+fn unicode_and_space_windows_paths_classify_full_path_and_journal_access() {
+    let main = CString::new(
+        r"C:\Users\MELİH BEY\AppData\Local\Packages\AyhanBulut.Kloda_5xwxzqvff59f0\LocalCache\Local\com.kloda.desktop\pairing-generations\generation-0123456789abcdef0123456789abcdef\pairing.sqlite3",
+    )
+    .unwrap();
+    let wal = CString::new(format!("{}-wal", main.to_str().unwrap())).unwrap();
+    let journal = CString::new(format!("{}-journal", main.to_str().unwrap())).unwrap();
+    let mut ctx = Box::new(Context {
+        underlying: std::ptr::null_mut(),
+        admission: Arc::new(Fake),
+        paths: [main.clone(), wal.clone()],
+        main_open: AtomicBool::new(false),
+        wal_open: AtomicBool::new(false),
+        poisoned: AtomicBool::new(false),
+    });
+    unsafe {
+        assert!(classify(&ctx, main.as_ptr()) == Some(Object::Main));
+        assert!(classify(&ctx, wal.as_ptr()) == Some(Object::Wal));
+        assert!(classify(&ctx, journal.as_ptr()).is_none());
+
+        let mut vfs: ffi::sqlite3_vfs = std::mem::zeroed();
+        vfs.pAppData = (&mut *ctx as *mut Context).cast();
+        callbacks::install(&mut vfs);
+
+        let mut out = [0 as c_char; 512];
+        assert_eq!(
+            vfs.xFullPathname.unwrap()(&mut vfs, main.as_ptr(), out.len() as c_int, out.as_mut_ptr()),
+            ffi::SQLITE_OK
+        );
+        assert_eq!(CStr::from_ptr(out.as_ptr()), main.as_c_str());
+
+        let mut exists: c_int = 1;
+        assert_eq!(
+            vfs.xAccess.unwrap()(&mut vfs, journal.as_ptr(), 0, &mut exists),
+            ffi::SQLITE_OK
+        );
+        assert_eq!(exists, 0);
+        assert!(!ctx.poisoned.load(Ordering::Acquire));
+    }
+}

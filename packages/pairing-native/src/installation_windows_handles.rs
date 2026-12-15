@@ -1,4 +1,7 @@
-use super::{path::wide, principal, security};
+use super::{
+    path::{same_wide_path_ignore_case, wide},
+    principal, security,
+};
 use crate::error::{PairingError, Result};
 use crate::startup_diagnostics::{self as diagnostic, Operation};
 use std::{
@@ -88,7 +91,9 @@ fn final_path(file: &File, expected: &[u16]) -> Result<()> {
         );
         return Err(PairingError::StorageFailure);
     }
-    if length >= actual.len() || actual[..length] != expected[..expected.len() - 1] {
+    if length >= actual.len()
+        || !same_wide_path_ignore_case(&actual[..length], &expected[..expected.len() - 1])
+    {
         diagnostic::record(
             Some(Operation::FinalPathValidation),
             PairingError::StorageFailure,

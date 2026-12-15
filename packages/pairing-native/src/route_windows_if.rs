@@ -16,6 +16,19 @@ pub(super) struct Interface {
     permanent_mac: [u8; 6],
 }
 
+#[cfg(test)]
+impl Interface {
+    pub(super) fn test_sample(index: u32, luid: u64, prefix: Prefix) -> Self {
+        Self {
+            index,
+            luid,
+            prefix,
+            created: 0,
+            permanent_mac: [0x02, 0x00, 0x00, 0x00, 0x00, 0x01],
+        }
+    }
+}
+
 struct Addresses(*mut MIB_UNICASTIPADDRESS_TABLE);
 impl Drop for Addresses {
     fn drop(&mut self) {

@@ -5,7 +5,7 @@ import type { DesktopSyncJournal } from './journal.js';
 import { setDesktopRemoteEnabled } from './pairing.js';
 import type { DesktopSyncRuntime } from './runtime.js';
 
-interface ReceiverState { available: boolean; activeTransfers: number; remoteAvailable?: boolean; remoteTransfers?: number; errorCode?: string }
+interface ReceiverState { available: boolean; activeTransfers: number; remoteAvailable?: boolean; remoteTransfers?: number; errorCode?: string; diagnostic?: string }
 interface BackgroundOptions {
   showWindow(): BrowserWindow;
   window(): BrowserWindow | null;

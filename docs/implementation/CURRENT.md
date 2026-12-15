@@ -1,4 +1,4 @@
-# CURRENT — V1 Release Execution Status (13.12.2026)
+# CURRENT — V1 Release Execution Status (15.12.2026)
 
 Single active status tracker. Rules & locked decisions: root [AGENTS.md](../../AGENTS.md).
 Historical Faz3 manifests, evidence, and OpenCode files are archived under `.local-evidence/evidence-archive-2026-11-25/`.
@@ -32,6 +32,20 @@ Historical Faz3 manifests, evidence, and OpenCode files are archived under `.loc
   - `tools/verify-ios-release.mjs` kalıcı yayın öncesi kapısı eklendi (`7/7` ve `--app` ile `8/8` `IOS_RELEASE_GATE_OK`). `arm64` Simulator `xcodebuild` geçti; iPhone 17 Pro & iPad Air 11-inch (M4) Simulator açılışlarında 0 `UIScene` uyarısı/çökmesi, `@kloda/mobile` Jest (`60/60`, `364/364`) ve `npm run lint --workspace=@kloda/mobile` geçti. AdMob çıkıştan sonra eklenecek.
 - **Microsoft Store (`MSIX`):** Yayına çıktı (`ms-windows-store://pdp/?productid=9N1RXDCJBXWW` / https://apps.microsoft.com/detail/9N1RXDCJBXWW); V1.0.1 QR/`storage_failure` hotfix'i canlı Windows + MSIX ortamında çözüldü ve doğrulandı, Store gönderimine hazır.
 - **macOS App Store (`MAS`):** Onay aşamasında; istenen ek bilgiler paylaşıldı, yanıt bekleniyor.
+
+## V1.0.2 Desktop Hotfix (15.12.2026)
+
+- **Windows 10/11 İlk Kurulum Kurtarma (`continuity_lost`):** `installation_windows_bootstrap.rs` ve `installation_windows_bootstrap_recovery.rs` ile `Activation` öncesi yarıda kalan (ör. TPM 2.0 eksik/kapalı veya geçici hata) Generation #1 kurulum artıkları artık kalıcı `continuity_lost` kilidi bırakmıyor; yalnızca doğrulanmış aktive-edilmemiş kurulum dosyaları güvenle temizleniyor ve gerçek kök neden teşhisi korunuyor. Türkçe Unicode/boşluklu kullanıcı yolları (`C:\Users\MELİH BEY\...`) VFS/UTF-8 testleriyle doğrulandı.
+- **Kurumsal / Domain / Entra-ID / MSIX Windows 11 (`storage_failure`):**
+  - `installation_windows_path_dirs.rs`: Paylaşılan üst dizinler (`C:\`..`com.kloda.desktop`) için `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE` (`ancestor_share_mode`) ile Explorer, Electron, Outlook/Teams/Slack, AV/EDR ve AppXSvc paylaşım çakışmaları giderildi; Kloda yetki dizinlerinde `DELETE` paylaşımı kapalı tutuldu.
+  - `installation_windows_security.rs` & `installation_windows_principal.rs`: `user_directory_inner` içinde kurumsal GPO/MSIX `ACCESS_DENIED*` ACE'leri (erişim kısıtlayıcı) ve `ACCESS_ALLOWED_CALLBACK_ACE_TYPE` koşullu ACE'leri güvenli şekilde işlendi; `OWNER RIGHTS`, `CREATOR OWNER`, `NT SERVICE\TrustedInstaller` ve kullanıcının kendi AD `Domain Admins` (RID 512) SID'leri tanındı; yükseltilmiş/UAC-kapalı oturumlarda SQLite kalıtımlı dosyaları (`inherited_sqlite`) için `BUILTIN\Administrators` sahipliği sıkı 2-ACE DACL korunarak kabul edildi.
+  - `installation_windows_handles.rs`, `installation_windows_path.rs` & `desktop-profile.ts`: `CompareStringOrdinal` tabanlı NTFS büyük/küçük harf duyarsız karşılaştırma, reparse-point takip etmeyen kasa normalizasyonu (`normalize_existing_case_only`) ve `isWindowsCaseOnlyMatch` eklendi.
+- **macOS Apple Silicon & Windows Ağ Rota Kararlılığı (`no_supported_lan_route`):** `route_macos_query.rs` / `route_macos.rs` ve `route_windows_watch.rs` / `route_windows.rs` ilgisiz arayüz/multicast/VPN/DHCP/IPv6 gürültüsünde aktif QR oturumunu düşürmeyecek şekilde filtrelendi; `route_macos_if.rs` `selection_rank()` ile RFC1918 IPv4 her zaman APIPA (`169.254/16`) ve IPv6'nın önüne alındı.
+- **Desktop QR UX & Yol-İçermeyen Teşhis:**
+  - `apps/desktop/electron/runtime/pairing.ts`: Pencere görünürken başka uygulamaya geçildiğinde (`blur`) aktif QR daveti artık kapanmıyor; `hide`/`minimize`/`close` iptali ve tüm onay/mutasyon işleyicilerindeki odak zorunluluğu (`requireFocus = true`) korundu.
+  - Yol/PII içermeyen `kloda:pairing:diagnostic` + `Sorun bildir` / `Tanıyı kopyala` (`TR`/`EN`/`DE`) akışı eklendi (`KLODA_STARTUP` sabit enum allowlist'i ile).
+  - `InvitationQr.tsx` & `PairingPage.tsx`: `errorCorrectionLevel: 'H'` + küçük beyaz çerçeveli orta Kloda logosu geri getirildi, alt çubuk kaldırılıp büyütme ikonu alt başlık satırının sağına taşındı ve sağ karttaki `Geçerlilik süresi` canlı `m:ss` geri sayımına geçirildi.
+- **Windows `.exe` Kaldırma & Sürüm (`1.0.2`):** `apps/desktop/package.json` ve `apps/desktop/build/kloda-installer.iss` `1.0.2` sürümüne yükseltildi; `kloda-installer.iss` `CurUninstallStepChanged(usUninstall)` içinde `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\com.kloda.desktop` otomatik başlatma kaydı kaldırılır hale getirildi.
 
 ## Acil V1.0.1 Hotfix & Mağaza Doğrulama Planı (Sıradaki Oturum)
 

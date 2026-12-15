@@ -32,6 +32,14 @@ export function formatBackupFolder(folder?: string, peerFolder?: string): string
   return trimmed.endsWith(sep) ? `${trimmed}${peerFolder}` : `${trimmed}${sep}${peerFolder}`;
 }
 
+export interface PairingDiagnostic {
+  appVersion?: string;
+  platform?: string;
+  arch?: string;
+  errorCode?: PairingErrorCode;
+  diagnostic?: string;
+}
+
 export interface DesktopPairingBridge {
   status(): Promise<PairingStatus>;
   createInvitation(): Promise<PairingStatus>;
@@ -41,6 +49,7 @@ export interface DesktopPairingBridge {
   resume(recordId: string): Promise<PairingStatus>;
   approveBackup(recordId: string, language?: 'tr' | 'en' | 'de', theme?: 'dark' | 'light'): Promise<PairingStatus>;
   revokeBackup(recordId: string): Promise<PairingStatus>;
+  diagnostic?(): Promise<PairingDiagnostic>;
   close(): Promise<void>;
 }
 

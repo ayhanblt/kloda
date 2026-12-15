@@ -51,6 +51,16 @@ export function isMsixLocalCacheRedirect(
   return /^[a-z0-9._-]+$/.test(pfn) && !pfn.includes('..');
 }
 
+export function isWindowsCaseOnlyMatch(
+  expected: string,
+  actual: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (platform !== 'win32') return false;
+  const norm = (value: string) => value.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase();
+  return norm(expected) === norm(actual);
+}
+
 export function resolveWindowsProfileDirectory(
   resolvedAppData: string,
   applicationId: string,
@@ -105,7 +115,10 @@ export function initializeDesktopProfile(app: DesktopApplication): DesktopProfil
   const actual = realpathSync(directory);
   let targetDirectory = directory;
   if (actual !== directory) {
-    if (process.platform === 'win32' && isMsixLocalCacheRedirect(resolvedAppData, actual, profile.applicationId)) {
+    if (
+      process.platform === 'win32'
+      && (isWindowsCaseOnlyMatch(directory, actual) || isMsixLocalCacheRedirect(resolvedAppData, actual, profile.applicationId))
+    ) {
       targetDirectory = actual;
     } else {
       throw new Error('Desktop profile directory must not be redirected.');

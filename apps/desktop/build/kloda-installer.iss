@@ -1,6 +1,6 @@
 ; Kloda Desktop Windows 11 Installer (Inno Setup 6)
 #define MyAppName "Kloda"
-#define MyAppVersion "1.0.1"
+#define MyAppVersion "1.0.2"
 #define MyAppPublisher "Ayhan Bulut (Kloda Project)"
 #define MyAppURL "https://github.com/ayhanblt/kloda"
 #define MyAppDocsURL "https://github.com/ayhanblt/kloda/blob/main/docs/DOCUMENTATION.md"
@@ -77,4 +77,16 @@ function InitializeUninstall(): Boolean;
 begin
   StopRunningKloda;
   Result := True;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    RegDeleteValue(
+      HKEY_CURRENT_USER,
+      'Software\Microsoft\Windows\CurrentVersion\Run',
+      'com.kloda.desktop'
+    );
+  end;
 end;

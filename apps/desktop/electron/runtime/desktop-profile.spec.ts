@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   initializeDesktopProfile,
   isMsixLocalCacheRedirect,
+  isWindowsCaseOnlyMatch,
   resolveWindowsProfileDirectory,
   selectDesktopProfile,
 } from './desktop-profile.js';
@@ -122,6 +123,30 @@ describe('desktop profile isolation', () => {
     expect(resolveWindowsProfileDirectory(base, 'com.kloda.desktop', '../escape')).toBe(
       join(base, 'com.kloda.desktop'),
     );
+  });
+
+  it('allows Windows NTFS case-only normalization while rejecting actual redirects and non-Windows mismatches', () => {
+    expect(
+      isWindowsCaseOnlyMatch(
+        'C:\\Users\\Alice\\AppData\\Local\\Packages\\AyhanBulut.Kloda_5xwxzqvff59f0\\LocalCache\\Local\\com.kloda.desktop',
+        'C:\\Users\\alice\\AppData\\Local\\Packages\\ayhanbulut.kloda_5xwxzqvff59f0\\LocalCache\\Local\\com.kloda.desktop',
+        'win32',
+      ),
+    ).toBe(true);
+    expect(
+      isWindowsCaseOnlyMatch(
+        'C:\\Users\\Alice\\AppData\\Local\\com.kloda.desktop',
+        'C:\\Users\\Alice\\AppData\\Local\\com.kloda.desktop.dev',
+        'win32',
+      ),
+    ).toBe(false);
+    expect(
+      isWindowsCaseOnlyMatch(
+        '/Users/Alice/Library/Application Support/com.kloda.desktop',
+        '/Users/alice/Library/Application Support/com.kloda.desktop',
+        'darwin',
+      ),
+    ).toBe(false);
   });
 
 });

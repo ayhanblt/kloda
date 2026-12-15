@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const boundary = vi.hoisted(() => ({
   handlers: new Map<string, (...args: unknown[]) => Promise<unknown>>(),
-  open: vi.fn(), status: vi.fn(), approve: vi.fn(), revoke: vi.fn(), close: vi.fn(), suspend: vi.fn(), receiver: vi.fn(), activity: vi.fn(),
+  open: vi.fn(), status: vi.fn(), create: vi.fn(), approvePairing: vi.fn(), deny: vi.fn(), cancel: vi.fn(), resume: vi.fn(),
+  approve: vi.fn(), revoke: vi.fn(), close: vi.fn(), suspend: vi.fn(), receiver: vi.fn(), activity: vi.fn(),
   pick: vi.fn(), consent: vi.fn(), devices: vi.fn(), device: vi.fn(), remove: vi.fn(),
 }));
 vi.mock('electron', () => ({
@@ -20,12 +21,7 @@ vi.mock('node:module', async (actual) => ({
 
 const record = Buffer.alloc(16, 1).toString('base64url');
 const fingerprint = Buffer.alloc(32, 3).toString('base64url');
-interface WindowFixture {
-  window: BrowserWindow;
-  contents: EventEmitter;
-  event: IpcMainInvokeEvent;
-  focus(value: boolean): void;
-}
+interface WindowFixture { window: BrowserWindow; contents: EventEmitter; event: IpcMainInvokeEvent; focus(value: boolean): void }
 let snapshot: Record<string, unknown>;
 let fixture: WindowFixture;
 let runtime: typeof import('./pairing.js');
@@ -40,17 +36,13 @@ function windowFixture(): WindowFixture {
   });
   return { window: window as unknown as BrowserWindow, contents,
     event: { sender: contents, senderFrame: frame } as unknown as IpcMainInvokeEvent,
-    focus: (value: boolean) => { focused = value; },
-  };
+    focus: (value: boolean) => { focused = value; } };
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((complete) => { resolve = complete; });
-  return { promise, resolve };
+  return { promise: new Promise<T>((complete) => { resolve = complete; }), resolve };
 }
-function approve(event = fixture.event) {
-  return boundary.handlers.get('kloda:pairing:approve-backup')!(event, record);
-}
+function approve(event = fixture.event) { return boundary.handlers.get('kloda:pairing:approve-backup')!(event, record); }
 
 beforeEach(async () => {
   vi.resetModules();
@@ -66,8 +58,9 @@ beforeEach(async () => {
   boundary.devices.mockResolvedValue(JSON.stringify({ items: [{ ...snapshot, trust: 'complete' }] }));
   boundary.device.mockImplementation(async () => JSON.stringify({ ...snapshot, trust: snapshot.phase }));
   boundary.activity.mockResolvedValue('{"receiverAvailable":true,"items":[]}');
-  boundary.open.mockResolvedValue({ status: boundary.status, approveBackup: boundary.approve,
-    revokeBackup: boundary.revoke, close: boundary.close, suspendPairing: boundary.suspend,
+  boundary.open.mockResolvedValue({ status: boundary.status, createInvitation: boundary.create,
+    approve: boundary.approvePairing, deny: boundary.deny, cancel: boundary.cancel, resume: boundary.resume,
+    approveBackup: boundary.approve, revokeBackup: boundary.revoke, close: boundary.close, suspendPairing: boundary.suspend,
     receiverStatus: boundary.receiver, receiverActivity: boundary.activity, pairedDevices: boundary.devices, pairedDevice: boundary.device, removeDevice: boundary.remove });
   boundary.pick.mockResolvedValue({ canceled: false, filePaths: ['/selected'] });
   boundary.consent.mockResolvedValue({ response: 0 });
@@ -145,7 +138,7 @@ it('rejects a revoke whose caller navigated while native status was pending', as
   expect(boundary.revoke).not.toHaveBeenCalled();
 });
 
-it.each(['blur', 'hide', 'minimize'])('keeps the existing receiver alive after %s and rejects hidden grants', async (event) => {
+it.each(['hide', 'minimize'])('keeps the existing receiver alive after %s and rejects hidden grants', async (event) => {
   await runtime.startNativeReceiver();
   fixture.focus(false);
   fixture.window.emit(event);
@@ -157,21 +150,26 @@ it.each(['blur', 'hide', 'minimize'])('keeps the existing receiver alive after %
   expect(boundary.open).toHaveBeenCalledOnce();
 });
 
-it('preserves active pairing across a transient blur/focus cycle (e.g. macOS Dock activate)', async () => {
+it('keeps active QR invitation alive across blur while visible, but rejects unfocused mutations', async () => {
   vi.useFakeTimers();
   try {
     await runtime.startNativeReceiver();
     fixture.focus(false);
     fixture.window.emit('blur');
-    await vi.advanceTimersByTimeAsync(100);
-    fixture.focus(true);
-    fixture.window.emit('focus');
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(5000);
     expect(boundary.suspend).not.toHaveBeenCalled();
     expect(await boundary.handlers.get('kloda:pairing:status')!(fixture.event)).toEqual({ ok: true, value: snapshot });
-  } finally {
-    vi.useRealTimers();
-  }
+    for (const [ch, args] of [['create', []], ['approve', [record, '1']], ['deny', [record, '1']], ['cancel', [record]], ['resume', [record]], ['approve-backup', [record]], ['revoke-backup', [record]]] as const) {
+      expect(await boundary.handlers.get(`kloda:pairing:${ch}`)!(fixture.event, ...args)).toEqual({ ok: false, code: 'candidate_stale' });
+    }
+    for (const fn of [boundary.create, boundary.approvePairing, boundary.deny, boundary.cancel, boundary.resume, boundary.approve, boundary.revoke]) {
+      expect(fn).not.toHaveBeenCalled();
+    }
+    fixture.focus(true);
+    fixture.window.emit('focus');
+    expect(boundary.suspend).not.toHaveBeenCalled();
+    expect(await boundary.handlers.get('kloda:pairing:status')!(fixture.event)).toEqual({ ok: true, value: snapshot });
+  } finally { vi.useRealTimers(); }
 });
 
 it('route cleanup suspends invitations without closing or reopening the receiver', async () => {

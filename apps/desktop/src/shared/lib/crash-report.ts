@@ -56,3 +56,37 @@ export function buildCrashMailtoUrl(report: SanitizedCrashReport): string {
 export function buildCrashGithubIssueUrl(report: SanitizedCrashReport): string {
   return `${CRASH_REPORT_GITHUB_ISSUES}?title=${encodeURIComponent(report.title)}&body=${encodeURIComponent(report.body)}`;
 }
+
+const STARTUP_DIAGNOSTIC_RE = /^KLODA_STARTUP [A-Za-z0-9_=(), -]{1,240}$/;
+const SAFE_TOKEN_RE = /^[A-Za-z0-9._+-]{1,32}$/;
+
+export function isSafeStartupDiagnostic(value: unknown): value is string {
+  return typeof value === 'string' && STARTUP_DIAGNOSTIC_RE.test(value.trim());
+}
+
+export interface PairingIssueInput {
+  errorCode: string;
+  appVersion?: string;
+  platform?: string;
+  arch?: string;
+  diagnostic?: string;
+}
+
+export function buildPairingIssueReport(input: PairingIssueInput): SanitizedCrashReport {
+  const errorCode = SAFE_TOKEN_RE.test(input.errorCode) ? input.errorCode : 'outcome_unknown';
+  const appVersion = input.appVersion && SAFE_TOKEN_RE.test(input.appVersion) ? input.appVersion : 'unknown';
+  const rawPlatform = input.platform ?? (typeof navigator !== 'undefined' ? navigator.platform : 'desktop');
+  const platform = SAFE_TOKEN_RE.test(rawPlatform) ? rawPlatform : 'desktop';
+  const arch = input.arch && SAFE_TOKEN_RE.test(input.arch) ? input.arch : undefined;
+  const diagnostic = isSafeStartupDiagnostic(input.diagnostic) ? input.diagnostic.trim() : undefined;
+  const timestampUtc = new Date().toISOString();
+  const env = arch ? `${platform}/${arch}` : platform;
+  const title = `[Desktop Pairing] ${errorCode}`;
+  const lines = [
+    `Kloda Desktop v${appVersion} (${env})`,
+    `Time (UTC): ${timestampUtc}`,
+    `Error code: ${errorCode}`,
+    ...(diagnostic ? [`Diagnostic: ${diagnostic}`] : []),
+  ];
+  return { title, body: lines.join('\n'), timestampUtc };
+}

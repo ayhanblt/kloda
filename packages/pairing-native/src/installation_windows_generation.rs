@@ -71,7 +71,8 @@ fn read<const N: usize>(file: &mut File) -> Result<[u8; N]> {
     Ok(bytes)
 }
 pub(crate) fn selected(legacy: &Path) -> Result<Selected> {
-    if legacy != path::compiled_legacy()? {
+    let canonical_legacy = path::compiled_legacy()?;
+    if !path::same_path_ignore_case(legacy, canonical_legacy) {
         crate::startup_diagnostics::record(
             Some(crate::startup_diagnostics::Operation::LegacyPathMismatch),
             PairingError::StorageFailure,
@@ -79,8 +80,8 @@ pub(crate) fn selected(legacy: &Path) -> Result<Selected> {
         );
         return Err(PairingError::StorageFailure);
     }
-    let legacy = LegacyFence::acquire(legacy)?;
-    let root = path::compiled_legacy()?
+    let legacy = LegacyFence::acquire(canonical_legacy)?;
+    let root = canonical_legacy
         .parent()
         .ok_or(PairingError::StorageFailure)?
         .join("pairing-generations");

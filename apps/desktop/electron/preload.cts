@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('kloda', {
     resume: (record: string) => pairingInvoke('resume', record),
     approveBackup: (record: string, language?: string, theme?: string) => pairingInvoke('approve-backup', record, language, theme),
     revokeBackup: (record: string) => pairingInvoke('revoke-backup', record),
+    diagnostic: () => pairingInvoke('diagnostic'),
     close: () => pairingInvoke('close'),
   },
   getDraft: () => ipcRenderer.invoke('kloda:get-draft'),
