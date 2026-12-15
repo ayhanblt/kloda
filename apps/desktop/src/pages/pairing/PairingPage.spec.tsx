@@ -46,9 +46,17 @@ describe('desktop pairing behavior', () => {
   });
 
   it('visibly refuses browser pairing instead of inventing a QR or success', async () => {
+    const toastErrorSpy = vi.spyOn(toast, 'error');
     window.kloda = undefined;
     render(<PairingPage />);
-    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('pairing.errors.native_unsupported'));
+    expect(await screen.findByRole('button', { name: i18n.t('pairing.havingTrouble') })).toBeInTheDocument();
+    expect(toastErrorSpy).toHaveBeenCalledWith(
+      i18n.t('pairing.errors.native_unsupported'),
+      expect.objectContaining({
+        duration: 10000,
+        action: expect.objectContaining({ label: i18n.t('pairing.reportIssue') }),
+      }),
+    );
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: i18n.t('pairing.createInvitation') })).not.toBeInTheDocument();
     expect(screen.queryByText(i18n.t('pairing.phases.complete'))).not.toBeInTheDocument();

@@ -66,6 +66,19 @@ export const pairingErrorCodes = [
 
 export type PairingErrorCode = typeof pairingErrorCodes[number];
 
+const reportablePairingErrors: Partial<Record<PairingErrorCode, true>> = {
+  native_unsupported: true,
+  storage_failure: true,
+  identity_unavailable: true,
+  continuity_lost: true,
+  acl_unavailable: true,
+  outcome_unknown: true,
+};
+
+export function isReportablePairingError(code: PairingErrorCode | null | undefined): boolean {
+  return Boolean(code && reportablePairingErrors[code]);
+}
+
 export class PairingError extends Error {
   constructor(readonly code: PairingErrorCode) {
     super(code);

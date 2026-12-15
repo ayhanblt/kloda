@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Clock, Fingerprint, RefreshCw, ShieldCheck, Smartphone, Wifi } from 'lucide-react';
+import { AlertTriangle, Clock, Fingerprint, RefreshCw, ShieldCheck, Smartphone, Wifi } from 'lucide-react';
 
 import { Notice, StatusPill, type StatusTone } from '../../shared/ui/Kit';
 import { formatCountdown } from './InvitationQr';
@@ -83,6 +83,13 @@ export function PairingQuickpanel({ controller }: { controller: DesktopPairingCo
             </div>
           )}
         </dl>
+
+        {phase === 'open' && (
+          <p className="flex items-start gap-2 rounded-xl border border-attention-text/25 bg-surface-2/50 px-3 py-2 text-xs text-attention-text">
+            <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+            <span>{t('pairing.secretWarning')}</span>
+          </p>
+        )}
 
         {status?.peerFingerprint && (
           <details className="rounded-xl border border-border-subtle bg-surface-2/40 px-3 py-2 text-xs text-secondary-text">

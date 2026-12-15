@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import {
-  getPairingBridge, pairingErrorCode, type DesktopPairingBridge,
+  getPairingBridge, isReportablePairingError, pairingErrorCode, type DesktopPairingBridge,
   type PairingErrorCode, type PairingPhase, type PairingStatus,
 } from '../../shared/api/pairing';
 
@@ -39,10 +39,16 @@ const activePhases: Partial<Record<PairingPhase, true>> = {
   open: true, reserved: true, consumed_pending_ack: true, pending: true, connecting: true, complete: true,
 };
 
-export function useDesktopPairing(): DesktopPairingController {
+export interface DesktopPairingOptions {
+  onReportIssue?: (code: PairingErrorCode) => void;
+}
+
+export function useDesktopPairing(options?: DesktopPairingOptions): DesktopPairingController {
   const { t } = useTranslation();
   const translate = useRef(t);
   translate.current = t;
+  const onReportIssue = useRef(options?.onReportIssue);
+  onReportIssue.current = options?.onReportIssue;
   const runtime = useRef<Runtime | null>(null);
   const [status, setStatus] = useState<PairingStatus | null>(null);
   const [busy, setBusy] = useState<PairingAction | null>(null);
@@ -56,7 +62,19 @@ export function useDesktopPairing(): DesktopPairingController {
     setError(code);
     current.uncertain = uncertain;
     setUncertain(uncertain);
-    if (current.lastError !== code) toast.error(translate.current(`pairing.errors.${code}`));
+    if (current.lastError !== code) {
+      if (isReportablePairingError(code) && onReportIssue.current) {
+        toast.error(translate.current(`pairing.errors.${code}`), {
+          duration: 10000,
+          action: {
+            label: translate.current('pairing.reportIssue'),
+            onClick: () => onReportIssue.current?.(code),
+          },
+        });
+      } else {
+        toast.error(translate.current(`pairing.errors.${code}`));
+      }
+    }
     current.lastError = code;
   }
 

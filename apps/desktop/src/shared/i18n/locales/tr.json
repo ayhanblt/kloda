@@ -143,6 +143,7 @@
     "unavailable": "Eşleştirme kullanılamıyor",
     "unavailableDescription": "Yerel eşleştirme modülü hazır değil.",
     "reportIssue": "Sorun bildir",
+    "havingTrouble": "Sorun mu yaşıyorsunuz?",
     "copyDiagnostic": "Tanıyı kopyala",
     "diagnosticCopied": "Kopyalandı",
     "createInvitation": "QR kod oluştur",

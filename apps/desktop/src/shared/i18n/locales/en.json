@@ -143,6 +143,7 @@
     "unavailable": "Pairing unavailable",
     "unavailableDescription": "Local pairing service is unavailable.",
     "reportIssue": "Report issue",
+    "havingTrouble": "Having trouble?",
     "copyDiagnostic": "Copy diagnostic",
     "diagnosticCopied": "Copied",
     "createInvitation": "Create QR code",

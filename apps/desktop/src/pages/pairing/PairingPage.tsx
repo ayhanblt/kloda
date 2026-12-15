@@ -1,14 +1,15 @@
 import { useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Ban, Check, Clock, Copy, LifeBuoy, Maximize2, QrCode, ShieldCheck, Smartphone, Wifi, X } from 'lucide-react';
+import { Ban, Clock, LifeBuoy, Maximize2, QrCode, ShieldCheck, Smartphone, Wifi, X } from 'lucide-react';
 
 import { BackupStepCard } from '../../features/pair-device/BackupStepCard';
 import { CandidateApproval } from '../../features/pair-device/CandidateApproval';
 import { InvitationQr } from '../../features/pair-device/InvitationQr';
 import { PairingQuickpanel } from '../../features/pair-device/PairingQuickpanel';
 import { useDesktopPairing } from '../../features/pair-device/useDesktopPairing';
-import type { PairingDiagnostic } from '../../shared/api/pairing';
-import { buildCrashGithubIssueUrl, buildPairingIssueReport } from '../../shared/lib/crash-report';
+import { isReportablePairingError, type PairingDiagnostic, type PairingErrorCode } from '../../shared/api/pairing';
+import { buildPairingIssueReport, type SanitizedCrashReport } from '../../shared/lib/crash-report';
+import { CrashReportDialog } from '../../shared/ui/CrashReportDialog';
 import { Notice, PageHeader, StatusPill, type StatusTone } from '../../shared/ui/Kit';
 import './pairing.css';
 
@@ -17,37 +18,27 @@ export function PairingPage({ onProtectedDecisionChange }: { onProtectedDecision
   const baseLanguage = i18n.resolvedLanguage?.split('-')[0];
   const consentLanguage = baseLanguage === 'tr' || baseLanguage === 'de' ? baseLanguage : 'en';
   const consentTheme = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
-  const controller = useDesktopPairing();
-  const { status, busy, uncertain, error, available } = controller;
-  const [copiedDiagnostic, setCopiedDiagnostic] = useState(false);
+  const [issueReport, setIssueReport] = useState<SanitizedCrashReport | null>(null);
   const [qrEnlarged, setQrEnlarged] = useState(false);
 
-  async function buildErrorReport() {
+  async function openIssueReport(errorCode?: PairingErrorCode | null) {
     let diag: PairingDiagnostic | undefined;
     try { diag = await window.kloda?.pairing?.diagnostic?.(); } catch { diag = undefined; }
-    return buildPairingIssueReport({
-      errorCode: error ?? diag?.errorCode ?? 'outcome_unknown',
+    setIssueReport(buildPairingIssueReport({
+      errorCode: errorCode ?? diag?.errorCode ?? 'outcome_unknown',
       appVersion: diag?.appVersion,
       platform: diag?.platform,
       arch: diag?.arch,
       diagnostic: diag?.diagnostic,
-    });
+    }));
   }
 
-  async function reportIssue() {
-    const url = buildCrashGithubIssueUrl(await buildErrorReport());
-    if (window.kloda?.openExternal) void window.kloda.openExternal(url).catch(() => undefined);
-    else window.open(url, '_blank', 'noopener,noreferrer');
-  }
-
-  async function copyDiagnostic() {
-    const report = await buildErrorReport();
-    try {
-      await navigator.clipboard?.writeText(report.body);
-      setCopiedDiagnostic(true);
-      window.setTimeout(() => setCopiedDiagnostic(false), 2000);
-    } catch { /* clipboard unavailable */ }
-  }
+  const controller = useDesktopPairing({
+    onReportIssue: (code) => {
+      void openIssueReport(code);
+    },
+  });
+  const { status, busy, uncertain, error, available } = controller;
   const phase = status?.phase;
   const canCreate = phase === 'idle' || phase === 'invalid' || phase === 'revoked' || phase === 'complete';
   const preconsume = phase === 'open' || phase === 'reserved' || phase === 'connecting';
@@ -132,13 +123,22 @@ export function PairingPage({ onProtectedDecisionChange }: { onProtectedDecision
               <h3>{status ? t(`pairing.phases.${status.phase}`) : t(error ? 'pairing.unavailable' : 'pairing.loading')}</h3>
               {committed && status?.peerName && <p className="text-base font-semibold text-primary-text">{status.peerName}</p>}
               <p>{status ? t(`pairing.phaseDescriptions.${status.phase}`) : t(error ? 'pairing.unavailableDescription' : 'pairing.loadingDescription')}</p>
+              {!status && isReportablePairingError(error) && (
+                <button
+                  className="pairing-button mt-1 !min-h-9 px-3.5 py-1.5 text-xs"
+                  onClick={() => void openIssueReport(error)}
+                  type="button"
+                >
+                  <LifeBuoy aria-hidden="true" size={14} />
+                  {t('pairing.havingTrouble')}
+                </button>
+              )}
             </div>
           )}
 
           {phase === 'open' && (
             <div className="pairing-scan-instructions">
               <p className="text-sm text-primary-text">{t('pairing.scanInstruction')}</p>
-              <Notice tone="warn">{t('pairing.secretWarning')}</Notice>
               {!visibleQr && !busy && !uncertain && (
                 <Notice role="status" tone="warn">
                   {t('pairing.qrUnavailable')}
@@ -151,31 +151,6 @@ export function PairingPage({ onProtectedDecisionChange }: { onProtectedDecision
             <p className="pairing-caption" role="status">
               {t('pairing.working')}
             </p>
-          )}
-          {error && (
-            <Notice className="my-3" role="alert" tone="danger">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>{t(`pairing.errors.${error}`)}</span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-current/25 bg-surface-1/70 px-2.5 py-1 text-xs font-medium text-danger-text transition hover:bg-surface-1"
-                    onClick={() => void reportIssue()}
-                    type="button"
-                  >
-                    <LifeBuoy aria-hidden="true" className="size-3.5" />
-                    {t('pairing.reportIssue')}
-                  </button>
-                  <button
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-current/25 bg-surface-1/70 px-2.5 py-1 text-xs font-medium text-danger-text transition hover:bg-surface-1"
-                    onClick={() => void copyDiagnostic()}
-                    type="button"
-                  >
-                    {copiedDiagnostic ? <Check aria-hidden="true" className="size-3.5" /> : <Copy aria-hidden="true" className="size-3.5" />}
-                    {t(copiedDiagnostic ? 'pairing.diagnosticCopied' : 'pairing.copyDiagnostic')}
-                  </button>
-                </div>
-              </div>
-            </Notice>
           )}
 
           <div className="pairing-card-actions">
@@ -240,6 +215,7 @@ export function PairingPage({ onProtectedDecisionChange }: { onProtectedDecision
           key={`${candidate.operationId}:${candidate.candidateGeneration}:${candidate.repairRequired === true}`}
         />
       )}
+      <CrashReportDialog onDismiss={() => setIssueReport(null)} report={issueReport} />
     </main>
   );
 }

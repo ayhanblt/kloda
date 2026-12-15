@@ -5,7 +5,7 @@
   font-size: 15px;
   line-height: 1.5;
 }
-.pairing-layout { display: grid; grid-template-columns: minmax(0, 430px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.pairing-layout { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 24px; align-items: start; }
 .pairing-card, .pairing-quickpanel {
   min-width: 0;
   border: 1px solid var(--border-subtle);
@@ -21,8 +21,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 360px;
-  margin-block: 24px;
+  min-height: 300px;
+  margin-block: 16px;
   border-radius: 16px;
   background: var(--surface-2);
   padding: 16px;
@@ -32,7 +32,7 @@
   border: 1px solid var(--border-subtle);
   padding: 12px;
 }
-.pairing-qr-image { display: block; width: 380px; max-width: 100%; height: auto; user-select: none; }
+.pairing-qr-image { display: block; width: 300px; max-width: 100%; height: auto; user-select: none; }
 .pairing-qr-modal { width: min(100%, 580px); }
 .pairing-qr-image-enlarged { display: block; width: min(72vmin, 500px); max-width: 100%; height: auto; margin-inline: auto; user-select: none; }
 .pairing-qr-placeholder, .pairing-state-stage { flex-direction: column; text-align: center; gap: 16px; color: var(--text-secondary); }
