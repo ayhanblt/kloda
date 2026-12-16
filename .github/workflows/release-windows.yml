@@ -169,8 +169,21 @@ jobs:
               try {
                 const pairingStatus = JSON.parse(await owner.status());
                 const receiver = JSON.parse(await owner.receiverStatus());
-                if (pairingStatus.hardwareClass !== expectedHardwareClass || !receiver.available) {
-                  throw new Error(`Unexpected status: hardwareClass=${pairingStatus.hardwareClass} available=${receiver.available}`);
+                if (pairingStatus.hardwareClass !== expectedHardwareClass) {
+                  throw new Error(`Unexpected hardwareClass=${pairingStatus.hardwareClass} (expected ${expectedHardwareClass})`);
+                }
+                if (!receiver.available) {
+                  if (receiver.errorCode === 'lan_unavailable') {
+                    return {
+                      phase: pairingStatus.phase,
+                      qrLength: 0,
+                      invitationNote: 'lan_unavailable_on_ci_vm',
+                      hardwareClass: pairingStatus.hardwareClass,
+                      receiverAvailable: receiver.available,
+                      receiverErrorCode: receiver.errorCode,
+                    };
+                  }
+                  throw new Error(`Unexpected receiver status: available=${receiver.available} errorCode=${receiver.errorCode}`);
                 }
                 try {
                   const inv = JSON.parse(await owner.createInvitation());
