@@ -220,7 +220,7 @@ pub(crate) fn selected(legacy: &Path) -> Result<Selected> {
         FILE_SHARE_READ | FILE_SHARE_WRITE,
         true,
     )?;
-    let provider = if has_provider_marker {
+    let (provider, provider_file) = if has_provider_marker {
         let mut provider_file = checked(
             &directory.join("identity-provider"),
             GENERIC_READ,
@@ -230,16 +230,18 @@ pub(crate) fn selected(legacy: &Path) -> Result<Selected> {
         if read::<1>(&mut provider_file)? != [2] {
             return Err(PairingError::ContinuityLost);
         }
-        records.push(provider_file);
-        WindowsKeyProvider::SoftwareKsp
+        (WindowsKeyProvider::SoftwareKsp, Some(provider_file))
     } else {
-        WindowsKeyProvider::Tpm
+        (WindowsKeyProvider::Tpm, None)
     };
     // Reflush complete immutable records before any positive startup acknowledgement.
     for file in &records {
         super::flush(file)?;
     }
     records.extend([epoch_file, initialized, certificate]);
+    if let Some(provider_file) = provider_file {
+        records.push(provider_file);
+    }
     Ok(Selected {
         directory: directory.clone(),
         head,
