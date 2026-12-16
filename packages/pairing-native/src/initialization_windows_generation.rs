@@ -49,7 +49,7 @@ pub(super) fn open(context: &NativeContext) -> Result<Installation> {
         files::select_generation(&context.directory)
     })?;
     let identity = diagnostic::at(Stage::Identity, || {
-        identity::open(&selected.directory, selected.epoch, false)
+        identity::open_windows(&selected.directory, selected.epoch, false, selected.provider)
     })?;
     let mut digest = ring::digest::Context::new(&ring::digest::SHA256);
     digest.update(b"Kloda.Windows.Generation.Spki.v1\0");

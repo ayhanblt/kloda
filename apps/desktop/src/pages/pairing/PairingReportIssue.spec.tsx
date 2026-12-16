@@ -44,6 +44,7 @@ describe('PairingPage issue reporting', () => {
     expect(toastErrorSpy).toHaveBeenCalledWith(
       i18n.t('pairing.errors.storage_failure'),
       expect.objectContaining({
+        id: 'pairing-error-storage_failure',
         duration: 10000,
         action: expect.objectContaining({ label: i18n.t('pairing.reportIssue') }),
       }),
@@ -84,7 +85,10 @@ describe('PairingPage issue reporting', () => {
       fireEvent.click(createBtn);
 
       await waitFor(() => {
-        expect(toastErrorSpy).toHaveBeenCalledWith(i18n.t(`pairing.errors.${errorCode}`));
+        expect(toastErrorSpy).toHaveBeenCalledWith(
+          i18n.t(`pairing.errors.${errorCode}`),
+          expect.objectContaining({ id: `pairing-error-${errorCode}` }),
+        );
       });
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: i18n.t('pairing.havingTrouble') })).not.toBeInTheDocument();

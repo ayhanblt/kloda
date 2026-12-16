@@ -48,12 +48,19 @@ impl Sid {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct Principals {
     pub(super) user: Sid,
     pub(super) system: Sid,
     pub(super) administrators: Sid,
     pub(super) owner_rights: Sid,
     pub(super) creator_owner: Sid,
+    pub(super) world: Sid,
+    pub(super) anonymous: Sid,
+    pub(super) authenticated_users: Sid,
+    pub(super) interactive: Sid,
+    pub(super) users: Sid,
+    pub(super) guests: Sid,
     pub(super) trusted_installer: Option<Sid>,
     pub(super) domain_admins: Option<Sid>,
     pub(super) machine_domain: Option<[u32; 3]>,
@@ -151,6 +158,12 @@ static PRINCIPALS: LazyLock<Result<Principals>> = LazyLock::new(|| {
         administrators: Sid::well_known(WinBuiltinAdministratorsSid)?,
         owner_rights: Sid::well_known(WinCreatorOwnerRightsSid)?,
         creator_owner: Sid::well_known(WinCreatorOwnerSid)?,
+        world: Sid::well_known(WinWorldSid)?,
+        anonymous: Sid::well_known(WinAnonymousSid)?,
+        authenticated_users: Sid::well_known(WinAuthenticatedUserSid)?,
+        interactive: Sid::well_known(WinInteractiveSid)?,
+        users: Sid::well_known(WinBuiltinUsersSid)?,
+        guests: Sid::well_known(WinBuiltinGuestsSid)?,
         trusted_installer: build_trusted_installer_sid(),
         domain_admins,
         machine_domain,

@@ -23,6 +23,14 @@ mod platform;
 #[path = "identity_windows_encoding.rs"]
 mod windows_encoding;
 
+#[cfg(any(target_os = "windows", test))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WindowsKeyProvider {
+    Tpm,
+    SoftwareKsp,
+}
+
 pub(crate) struct Identity {
     spki: Spki,
     key: Arc<HardwareKey>,
@@ -50,9 +58,19 @@ impl Identity {
     target_os = "windows"
 ))]
 pub(crate) fn alias(directory: &Path, epoch: [u8; 16]) -> Result<String> {
-    let path = directory
-        .canonicalize()
-        .map_err(|_| PairingError::IdentityUnavailable)?;
+    let path = directory.canonicalize().map_err(|err| {
+        #[cfg(target_os = "windows")]
+        {
+            let win32 = err.raw_os_error().and_then(|code| u32::try_from(code).ok());
+            crate::startup_diagnostics::record(
+                Some(crate::startup_diagnostics::Operation::IdentityAlias),
+                PairingError::IdentityUnavailable,
+                win32,
+            );
+        }
+        let _ = err;
+        PairingError::IdentityUnavailable
+    })?;
     let mut context = ring::digest::Context::new(&ring::digest::SHA256);
     #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
     {
@@ -75,9 +93,18 @@ pub(crate) fn alias(directory: &Path, epoch: [u8; 16]) -> Result<String> {
     Ok(tag)
 }
 
-#[cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))]
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 pub(crate) fn open(directory: &Path, epoch: [u8; 16], create: bool) -> Result<Identity> {
     platform::open(&alias(directory, epoch)?, create)
+}
+#[cfg(target_os = "windows")]
+pub(crate) fn open_windows(
+    directory: &Path,
+    epoch: [u8; 16],
+    create: bool,
+    provider: WindowsKeyProvider,
+) -> Result<Identity> {
+    platform::open(&alias(directory, epoch)?, create, provider)
 }
 #[cfg(target_os = "android")]
 pub(crate) fn open(

@@ -65,6 +65,7 @@ export function useDesktopPairing(options?: DesktopPairingOptions): DesktopPairi
     if (current.lastError !== code) {
       if (isReportablePairingError(code) && onReportIssue.current) {
         toast.error(translate.current(`pairing.errors.${code}`), {
+          id: `pairing-error-${code}`,
           duration: 10000,
           action: {
             label: translate.current('pairing.reportIssue'),
@@ -72,7 +73,9 @@ export function useDesktopPairing(options?: DesktopPairingOptions): DesktopPairi
           },
         });
       } else {
-        toast.error(translate.current(`pairing.errors.${code}`));
+        toast.error(translate.current(`pairing.errors.${code}`), {
+          id: `pairing-error-${code}`,
+        });
       }
     }
     current.lastError = code;

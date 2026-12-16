@@ -45,6 +45,7 @@ fn failed_bootstrap_after_identity_or_sqlite_is_classified_as_unactivated_gen1()
     let gen_sqlite_fail = strings(&[
         "owner.lock",
         "epoch",
+        "identity-provider",
         "certificate.der",
         "pairing.sqlite3",
         "pairing.sqlite3-wal",

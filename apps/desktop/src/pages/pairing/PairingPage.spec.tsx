@@ -53,6 +53,7 @@ describe('desktop pairing behavior', () => {
     expect(toastErrorSpy).toHaveBeenCalledWith(
       i18n.t('pairing.errors.native_unsupported'),
       expect.objectContaining({
+        id: 'pairing-error-native_unsupported',
         duration: 10000,
         action: expect.objectContaining({ label: i18n.t('pairing.reportIssue') }),
       }),

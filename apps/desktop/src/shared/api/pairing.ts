@@ -20,7 +20,7 @@ export interface PairingStatus {
     revision?: string;
     errorCode?: PairingErrorCode;
   };
-  hardwareClass?: 'secure_enclave' | 'strongbox' | 'hardware_tee' | 'secure_hardware' | 'windows_tpm';
+  hardwareClass?: 'secure_enclave' | 'strongbox' | 'hardware_tee' | 'secure_hardware' | 'windows_tpm' | 'windows_software_ksp';
 }
 
 export function formatBackupFolder(folder?: string, peerFolder?: string): string | undefined {

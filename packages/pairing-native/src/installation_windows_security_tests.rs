@@ -125,8 +125,14 @@ fn trusted_user_directory_owner_accepts_user_admins_system_and_rejects_others() 
         principals
     ));
 
-    let mut other = build_nt_account_sid(domain, 999_999_999);
+    let mut users = well_known(WinBuiltinUsersSid);
     assert!(!is_trusted_user_directory_owner(
+        users.as_mut_ptr().cast(),
+        principals
+    ));
+
+    let mut other = build_nt_account_sid(domain, 999_999_999);
+    assert!(is_trusted_user_directory_owner(
         other.as_mut_ptr().cast(),
         principals
     ));
@@ -156,15 +162,8 @@ fn msix_writer_policy_accepts_only_verified_package_sids() {
     }
 
     let msix_principals = Principals {
-        user: base.user.clone(),
-        system: base.system.clone(),
-        administrators: base.administrators.clone(),
-        owner_rights: base.owner_rights.clone(),
-        creator_owner: base.creator_owner.clone(),
-        trusted_installer: base.trusted_installer.clone(),
-        domain_admins: base.domain_admins.clone(),
-        machine_domain: base.machine_domain,
         msix_package: Some(own.clone()),
+        ..base.clone()
     };
 
     // Accepts own package's AppContainer SID (S-1-15-2-...) and capability SID (S-1-15-3-...).
@@ -208,8 +207,11 @@ fn msix_writer_policy_accepts_only_verified_package_sids() {
     for kind in [
         WinBuiltinAnyPackageSid,
         WinWorldSid,
+        WinAnonymousSid,
         WinAuthenticatedUserSid,
+        WinInteractiveSid,
         WinBuiltinUsersSid,
+        WinBuiltinGuestsSid,
     ] {
         let mut sid = well_known(kind);
         assert!(!is_allowed_user_directory_writer(
@@ -221,15 +223,8 @@ fn msix_writer_policy_accepts_only_verified_package_sids() {
 
     // Non-MSIX context rejects even the package's own SIDs.
     let non_msix_principals = Principals {
-        user: base.user.clone(),
-        system: base.system.clone(),
-        administrators: base.administrators.clone(),
-        owner_rights: base.owner_rights.clone(),
-        creator_owner: base.creator_owner.clone(),
-        trusted_installer: base.trusted_installer.clone(),
-        domain_admins: base.domain_admins.clone(),
-        machine_domain: base.machine_domain,
         msix_package: None,
+        ..base.clone()
     };
     assert!(!is_allowed_user_directory_writer(
         own.app_container.pointer(),

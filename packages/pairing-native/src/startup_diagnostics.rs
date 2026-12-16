@@ -63,6 +63,7 @@ pub(crate) enum FixtureStep {
 }
 
 #[cfg(any(target_os = "windows", test))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Operation {
     OpenFile,
@@ -102,6 +103,15 @@ pub(crate) enum Operation {
     GetControl,
     GetAce,
     Io,
+    IdentityAlias,
+    IdentityOpenProvider,
+    IdentityProviderProperty,
+    IdentityOpenKey,
+    IdentityCreateKey,
+    IdentitySetProperty,
+    IdentityFinalizeKey,
+    IdentityGetProperty,
+    IdentityExportPublicKey,
 }
 
 #[cfg(any(target_os = "windows", test))]

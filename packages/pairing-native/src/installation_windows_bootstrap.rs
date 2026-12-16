@@ -2,7 +2,7 @@
 use super::{generation, handles, path, security};
 use crate::certificate;
 use crate::error::{PairingError, Result};
-use crate::identity;
+use crate::identity::{self, WindowsKeyProvider};
 use crate::installation_generation_record::{
     self as record, Bindings, Kind, NamespaceRole, Record,
 };
@@ -186,7 +186,15 @@ fn bootstrap_fresh_inner(
     let _gen_lock = write_protected_file(&gen_dir.join("owner.lock"), &[])?;
     drop(write_protected_file(&gen_dir.join("epoch"), &epoch)?);
 
-    let identity = diagnostic::at(Stage::Identity, || identity::open(&gen_dir, epoch, true))?;
+    let identity = diagnostic::at(Stage::Identity, || {
+        identity::open_windows(&gen_dir, epoch, true, WindowsKeyProvider::Tpm)
+    })?;
+    if identity.hardware_class() == "windows_software_ksp" {
+        drop(write_protected_file(
+            &gen_dir.join("identity-provider"),
+            &[2],
+        )?);
+    }
     diagnostic::at(Stage::Certificate, || {
         let now = route::unix_seconds()?;
         let after = now

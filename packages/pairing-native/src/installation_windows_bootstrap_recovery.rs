@@ -8,6 +8,7 @@ use crate::installation_generation_record::{self as record, Kind, NamespaceRole,
 pub(crate) const BOOTSTRAP_GEN_FILES: &[&str] = &[
     "owner.lock",
     "epoch",
+    "identity-provider",
     "certificate.der",
     "pairing.sqlite3",
     "pairing.sqlite3-wal",

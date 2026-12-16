@@ -3,6 +3,34 @@ use crate::{
     key::Spki,
 };
 
+#[cfg(any(target_os = "windows", test))]
+pub(super) fn is_tpm_fallback_status(code: i32) -> bool {
+    const NTE_BAD_ALGID: i32 = 0x8009_0008_u32 as i32;
+    const NTE_NOT_SUPPORTED: i32 = 0x8009_0029_u32 as i32;
+    const NTE_DEVICE_NOT_READY: i32 = 0x8009_0030_u32 as i32;
+    const NTE_DEVICE_NOT_FOUND: i32 = 0x8009_0035_u32 as i32;
+    const TBS_E_SERVICE_NOT_RUNNING: i32 = 0x8028_4008_u32 as i32;
+    const TBS_E_TPM_NOT_FOUND: i32 = 0x8028_400F_u32 as i32;
+    const TPM_20_E_ASYMMETRIC: i32 = 0x8028_0081_u32 as i32;
+    const TPM_20_E_SCHEME: i32 = 0x8028_0092_u32 as i32;
+    const TPM_20_E_CURVE: i32 = 0x8028_00A6_u32 as i32;
+    const TPM_20_E_ECC_CURVE: i32 = 0x8028_0123_u32 as i32;
+
+    matches!(
+        code,
+        NTE_NOT_SUPPORTED
+            | NTE_BAD_ALGID
+            | NTE_DEVICE_NOT_FOUND
+            | NTE_DEVICE_NOT_READY
+            | TBS_E_TPM_NOT_FOUND
+            | TBS_E_SERVICE_NOT_RUNNING
+            | TPM_20_E_ASYMMETRIC
+            | TPM_20_E_CURVE
+            | TPM_20_E_ECC_CURVE
+            | TPM_20_E_SCHEME
+    )
+}
+
 const ORDER: [u8; 32] = [
     0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
     0xbc, 0xe6, 0xfa, 0xad, 0xa7, 0x17, 0x9e, 0x84, 0xf3, 0xb9, 0xca, 0xc2, 0xfc, 0x63, 0x25, 0x51,
@@ -154,5 +182,32 @@ mod tests {
         hostile[39] = 1;
         hostile[71] = 1;
         assert!(public_spki(&hostile).is_err());
+    }
+
+    #[test]
+    fn tpm_fallback_status_matches_absent_or_unready_tpm_and_rejects_access_or_lockout() {
+        for code in [
+            0x8009_0029_u32 as i32, // NTE_NOT_SUPPORTED
+            0x8009_0008_u32 as i32, // NTE_BAD_ALGID
+            0x8009_0035_u32 as i32, // NTE_DEVICE_NOT_FOUND
+            0x8009_0030_u32 as i32, // NTE_DEVICE_NOT_READY
+            0x8028_400F_u32 as i32, // TBS_E_TPM_NOT_FOUND
+            0x8028_4008_u32 as i32, // TBS_E_SERVICE_NOT_RUNNING
+            0x8028_0081_u32 as i32, // TPM_20_E_ASYMMETRIC
+            0x8028_00A6_u32 as i32, // TPM_20_E_CURVE
+            0x8028_0123_u32 as i32, // TPM_20_E_ECC_CURVE
+            0x8028_0092_u32 as i32, // TPM_20_E_SCHEME
+        ] {
+            assert!(is_tpm_fallback_status(code), "expected fallback for {code:#x}");
+        }
+        for code in [
+            0,
+            0x8009_0010_u32 as i32, // NTE_PERM
+            0x8009_000B_u32 as i32, // NTE_BAD_KEY_STATE
+            0x8009_0022_u32 as i32, // NTE_SILENT_CONTEXT
+            0x8028_0921_u32 as i32, // TPM_20_E_LOCKOUT
+        ] {
+            assert!(!is_tpm_fallback_status(code), "unexpected fallback for {code:#x}");
+        }
     }
 }

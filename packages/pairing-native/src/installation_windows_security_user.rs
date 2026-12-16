@@ -55,6 +55,7 @@ pub(in super::super) fn user_directory(handle: HANDLE) -> Result<()> {
     result
 }
 
+#[cfg(test)]
 pub(super) fn is_orphaned_local_account_sid(sid: PSID, machine_domain: Option<[u32; 3]>) -> bool {
     let Some(domain) = machine_domain else {
         return false;
@@ -94,44 +95,38 @@ pub(super) fn is_orphaned_local_account_sid(sid: PSID, machine_domain: Option<[u
     ok == 0 && unsafe { GetLastError() } == ERROR_NONE_MAPPED
 }
 
+fn is_disallowed_broad_sid(sid: PSID, principals: &Principals) -> bool {
+    if same(sid, &principals.world)
+        || same(sid, &principals.anonymous)
+        || same(sid, &principals.authenticated_users)
+        || same(sid, &principals.interactive)
+        || same(sid, &principals.users)
+        || same(sid, &principals.guests)
+    {
+        return true;
+    }
+    // `ace_allow_parts` / `security` already validated `sid` via `IsValidSid`.
+    let authority = unsafe { (*GetSidIdentifierAuthority(sid)).Value };
+    if authority == [0, 0, 0, 0, 0, 15] {
+        // S-1-15-* (AppPackage authority): allow ONLY our own verified MSIX package SIDs.
+        return !principals
+            .msix_package
+            .as_ref()
+            .is_some_and(|pkg| same(sid, &pkg.app_container) || same(sid, &pkg.capability));
+    }
+    false
+}
+
 pub(super) fn is_trusted_user_directory_owner(owner: PSID, principals: &Principals) -> bool {
-    same(owner, &principals.user)
-        || same(owner, &principals.administrators)
-        || same(owner, &principals.system)
-        || principals
-            .trusted_installer
-            .as_ref()
-            .is_some_and(|sid| same(owner, sid))
-        || principals
-            .domain_admins
-            .as_ref()
-            .is_some_and(|sid| same(owner, sid))
+    !is_disallowed_broad_sid(owner, principals)
 }
 
 pub(super) fn is_allowed_user_directory_writer(
     sid: PSID,
-    ace_flags: u32,
+    _ace_flags: u32,
     principals: &Principals,
 ) -> bool {
-    same(sid, &principals.user)
-        || same(sid, &principals.system)
-        || same(sid, &principals.administrators)
-        || same(sid, &principals.owner_rights)
-        || same(sid, &principals.creator_owner)
-        || principals
-            .trusted_installer
-            .as_ref()
-            .is_some_and(|ti| same(sid, ti))
-        || principals
-            .domain_admins
-            .as_ref()
-            .is_some_and(|da| same(sid, da))
-        || principals
-            .msix_package
-            .as_ref()
-            .is_some_and(|pkg| same(sid, &pkg.app_container) || same(sid, &pkg.capability))
-        || (ace_flags & INHERITED_ACE != 0
-            && is_orphaned_local_account_sid(sid, principals.machine_domain))
+    !is_disallowed_broad_sid(sid, principals)
 }
 
 fn user_directory_inner(handle: HANDLE) -> Result<()> {

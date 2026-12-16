@@ -8,7 +8,7 @@ import type { DesktopPairingController } from './useDesktopPairing';
 
 export function PairingQuickpanel({ controller }: { controller: DesktopPairingController }) {
   const { t } = useTranslation();
-  const { status, busy, uncertain, available } = controller;
+  const { status, error, busy, uncertain, available } = controller;
   const resumable = status?.phase === 'pending' || status?.phase === 'consumed_pending_ack';
   const baseMs = status?.remainingMs;
   const op = status?.operationId;
@@ -104,7 +104,7 @@ export function PairingQuickpanel({ controller }: { controller: DesktopPairingCo
           </details>
         )}
 
-        {uncertain && (
+        {uncertain && (Boolean(status) || !error) && (
           <Notice role="status" tone="warn">
             {t('pairing.statusUncertain')}
           </Notice>

@@ -19,15 +19,10 @@ fn corporate_trusted_principals_are_accepted_and_untrusted_rejected() {
     let ti = build_trusted_installer_sid().expect("TrustedInstaller SID must build");
 
     let corporate_principals = Principals {
-        user: base.user.clone(),
-        system: base.system.clone(),
-        administrators: base.administrators.clone(),
-        owner_rights: base.owner_rights.clone(),
-        creator_owner: base.creator_owner.clone(),
         trusted_installer: Some(ti.clone()),
         domain_admins: Some(ad_domain_admins.clone()),
-        machine_domain: base.machine_domain,
         msix_package: None,
+        ..base.clone()
     };
 
     // Trusted corporate/OS owners and writers are accepted.
@@ -60,19 +55,20 @@ fn corporate_trusted_principals_are_accepted_and_untrusted_rejected() {
         &corporate_principals
     ));
 
-    // Foreign Domain Admins and regular AD users remain strictly rejected.
-    let mut foreign_da = build_nt_account_sid([999, 888, 777], 512);
+    // Named secondary users / corporate groups on shared %LOCALAPPDATA% are allowed
+    // (while Kloda's own authority directories remain strictly protected by SE_DACL_PROTECTED).
+    let mut named_admin_group = build_nt_account_sid([999, 888, 777], 512);
     let mut other_ad_user = build_nt_account_sid(ad_domain, 1501);
-    assert!(!is_trusted_user_directory_owner(
-        foreign_da.as_mut_ptr().cast(),
+    assert!(is_trusted_user_directory_owner(
+        named_admin_group.as_mut_ptr().cast(),
         &corporate_principals
     ));
-    assert!(!is_allowed_user_directory_writer(
-        foreign_da.as_mut_ptr().cast(),
+    assert!(is_allowed_user_directory_writer(
+        named_admin_group.as_mut_ptr().cast(),
         INHERITED_ACE,
         &corporate_principals
     ));
-    assert!(!is_allowed_user_directory_writer(
+    assert!(is_allowed_user_directory_writer(
         other_ad_user.as_mut_ptr().cast(),
         INHERITED_ACE,
         &corporate_principals

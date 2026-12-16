@@ -176,53 +176,19 @@ jobs:
                 await owner.close();
               }
             };
-            try {
-              await verifySession();
-              const reopened = await verifySession();
-              fs.writeFileSync(resultPath, JSON.stringify({
-                ok: true,
-                marker: 'MSIX_SMOKE_OPEN_PAIRING_OK',
-                tpmReady,
-                detectedPfn,
-                ...reopened,
-              }, null, 2));
-            } catch (err) {
-              const msg = err && err.message ? String(err.message) : '';
-              const diag = typeof addon.lastStartupDiagnostic === 'function' ? addon.lastStartupDiagnostic() : null;
-              const isIdentityStage = typeof diag === 'string' && diag.includes('stage=Identity');
-              const isIdentityCode = msg === 'identity_unavailable' || msg === 'native_unsupported';
-              const lockExists = fs.existsSync(path.join(dir, 'owner.lock'));
-              if (!tpmReady && isIdentityStage && isIdentityCode && !lockExists) {
-                // Re-open directory/ACL path a second time to verify persistent LocalCache ACLs
-                // and clean rollback of unactivated Generation #1 state without TPM (never continuity_lost).
-                try {
-                  await addon.openPairing(dir);
-                  throw new Error('Expected openPairing to fail at stage=Identity without TPM on reopen.');
-                } catch (reopenErr) {
-                  const reopenDiag = typeof addon.lastStartupDiagnostic === 'function' ? addon.lastStartupDiagnostic() : null;
-                  const reopenMsg = reopenErr && reopenErr.message ? String(reopenErr.message) : '';
-                  const safeIdentity = typeof reopenDiag === 'string' && reopenDiag.includes('stage=Identity') && (reopenMsg === 'identity_unavailable' || reopenMsg === 'native_unsupported');
-                  if (!safeIdentity) {
-                    throw new Error(`Reopen failed unexpectedly: msg=${reopenMsg} diag=${reopenDiag}`);
-                  }
-                }
-                const lockExistsAfterReopen = fs.existsSync(path.join(dir, 'owner.lock'));
-                if (lockExistsAfterReopen) {
-                  throw new Error('Expected unactivated Generation #1 state to stay cleaned up after reopen failure.');
-                }
-                fs.writeFileSync(resultPath, JSON.stringify({
-                  ok: true,
-                  marker: 'MSIX_SMOKE_STORAGE_ACL_OK_NO_TPM',
-                  tpmReady,
-                  detectedPfn,
-                  lockExists,
-                  lockExistsAfterReopen,
-                  diag,
-                }, null, 2));
-                return;
-              }
-              throw err;
+            const expectedHardwareClass = tpmReady ? 'windows_tpm' : 'windows_software_ksp';
+            await verifySession();
+            const reopened = await verifySession();
+            if (reopened.hardwareClass !== expectedHardwareClass) {
+              throw new Error(`Unexpected hardwareClass: ${reopened.hardwareClass} (expected ${expectedHardwareClass})`);
             }
+            fs.writeFileSync(resultPath, JSON.stringify({
+              ok: true,
+              marker: 'MSIX_SMOKE_OPEN_PAIRING_OK',
+              tpmReady,
+              detectedPfn,
+              ...reopened,
+            }, null, 2));
           })().catch((err) => {
             const diag = typeof addon.lastStartupDiagnostic === 'function' ? addon.lastStartupDiagnostic() : null;
             fs.writeFileSync(resultPath, JSON.stringify({

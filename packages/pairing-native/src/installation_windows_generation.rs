@@ -1,6 +1,7 @@
 //! Existing-only selected generation admission. Never bootstraps or adopts state.
 use super::{handles, legacy_fence::LegacyFence, path, security, OwnerLock, OwnerPins};
 use crate::error::{PairingError, Result};
+use crate::identity::WindowsKeyProvider;
 use crate::installation_generation_chain::{self as chain, ChainHead, Entry, Inventory};
 use crate::installation_generation_record::{self as record, NamespaceRole, Record};
 use std::{
@@ -23,6 +24,7 @@ pub(crate) struct Selected {
     pub(crate) owner: OwnerLock,
     pub(crate) head: ChainHead,
     pub(crate) epoch: [u8; 16],
+    pub(crate) provider: WindowsKeyProvider,
 }
 pub(super) struct Pins {
     _legacy: LegacyFence,
@@ -153,13 +155,15 @@ pub(crate) fn selected(legacy: &Path) -> Result<Selected> {
     ancestors.extend(path::directories(&directory, false)?);
     let owner = lock(&directory.join("owner.lock"))?;
     let mut leaf_count = 0;
+    let mut has_provider_marker = false;
     for entry in fs::read_dir(&directory).map_err(super::super::storage)? {
         leaf_count += 1;
-        if leaf_count > 7 {
+        if leaf_count > 8 {
             return Err(PairingError::ContinuityLost);
         }
         let entry = entry.map_err(super::super::storage)?;
         match entry.file_name().to_str() {
+            Some("identity-provider") => has_provider_marker = true,
             Some(
                 "owner.lock"
                 | "epoch"
@@ -216,6 +220,21 @@ pub(crate) fn selected(legacy: &Path) -> Result<Selected> {
         FILE_SHARE_READ | FILE_SHARE_WRITE,
         true,
     )?;
+    let provider = if has_provider_marker {
+        let mut provider_file = checked(
+            &directory.join("identity-provider"),
+            GENERIC_READ,
+            FILE_SHARE_READ,
+            false,
+        )?;
+        if read::<1>(&mut provider_file)? != [2] {
+            return Err(PairingError::ContinuityLost);
+        }
+        records.push(provider_file);
+        WindowsKeyProvider::SoftwareKsp
+    } else {
+        WindowsKeyProvider::Tpm
+    };
     // Reflush complete immutable records before any positive startup acknowledgement.
     for file in &records {
         super::flush(file)?;
@@ -225,6 +244,7 @@ pub(crate) fn selected(legacy: &Path) -> Result<Selected> {
         directory: directory.clone(),
         head,
         epoch,
+        provider,
         owner: OwnerLock {
             directory,
             _pins: Arc::new(OwnerPins {
