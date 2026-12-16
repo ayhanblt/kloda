@@ -163,20 +163,42 @@ jobs:
               throw new Error(`MSIX PFN mismatch: expected ${familyName}, got ${detectedPfn}`);
             }
             const dir = path.join(process.env.LOCALAPPDATA, 'Packages', familyName, 'LocalCache', 'Local', 'com.kloda.desktop', 'pairing');
+            const expectedHardwareClass = tpmReady ? 'windows_tpm' : 'windows_software_ksp';
             const verifySession = async () => {
               const owner = await addon.openPairing(dir);
               try {
-                const inv = JSON.parse(await owner.createInvitation());
-                const status = JSON.parse(await owner.receiverStatus());
-                if (inv.phase !== 'open' || typeof inv.qr !== 'string' || inv.qr.length < 10 || !status.available) {
-                  throw new Error(`Unexpected invitation state: phase=${inv.phase} available=${status.available}`);
+                const pairingStatus = JSON.parse(await owner.status());
+                const receiver = JSON.parse(await owner.receiverStatus());
+                if (pairingStatus.hardwareClass !== expectedHardwareClass || !receiver.available) {
+                  throw new Error(`Unexpected status: hardwareClass=${pairingStatus.hardwareClass} available=${receiver.available}`);
                 }
-                return { phase: inv.phase, qrLength: inv.qr.length, receiverAvailable: status.available };
+                try {
+                  const inv = JSON.parse(await owner.createInvitation());
+                  if (inv.phase !== 'open' || typeof inv.qr !== 'string' || inv.qr.length < 10) {
+                    throw new Error(`Unexpected invitation state: phase=${inv.phase} qrLength=${typeof inv.qr === 'string' ? inv.qr.length : 'none'}`);
+                  }
+                  return {
+                    phase: inv.phase,
+                    qrLength: inv.qr.length,
+                    hardwareClass: pairingStatus.hardwareClass,
+                    receiverAvailable: receiver.available,
+                  };
+                } catch (invErr) {
+                  if (invErr && invErr.message === 'lan_unavailable') {
+                    return {
+                      phase: pairingStatus.phase,
+                      qrLength: 0,
+                      invitationNote: 'lan_unavailable_on_ci_vm',
+                      hardwareClass: pairingStatus.hardwareClass,
+                      receiverAvailable: receiver.available,
+                    };
+                  }
+                  throw invErr;
+                }
               } finally {
                 await owner.close();
               }
             };
-            const expectedHardwareClass = tpmReady ? 'windows_tpm' : 'windows_software_ksp';
             await verifySession();
             const reopened = await verifySession();
             if (reopened.hardwareClass !== expectedHardwareClass) {
