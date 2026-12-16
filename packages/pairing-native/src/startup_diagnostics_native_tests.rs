@@ -35,3 +35,25 @@ fn native_publication_status_keeps_first_error_and_never_fakes_win32() {
     })
     .unwrap();
 }
+
+#[test]
+fn identity_stage_records_operation_and_win32_status_in_expected_format() {
+    run(|| {
+        at(Stage::Identity, || {
+            record(
+                Some(Operation::IdentityOpenProvider),
+                PairingError::IdentityUnavailable,
+                Some(0x8009_0030),
+            );
+            Err::<(), _>(PairingError::IdentityUnavailable)
+        })
+        .unwrap_err();
+        let text = line(observed());
+        assert_eq!(
+            text,
+            "KLODA_STARTUP stage=Identity operation=Some(IdentityOpenProvider) code=identity_unavailable win32=Some(2148073520)"
+        );
+        Ok(())
+    })
+    .unwrap();
+}

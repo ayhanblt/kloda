@@ -198,7 +198,10 @@ mod tests {
             0x8028_0123_u32 as i32, // TPM_20_E_ECC_CURVE
             0x8028_0092_u32 as i32, // TPM_20_E_SCHEME
         ] {
-            assert!(is_tpm_fallback_status(code), "expected fallback for {code:#x}");
+            assert!(
+                is_tpm_fallback_status(code),
+                "expected fallback for {code:#x}"
+            );
         }
         for code in [
             0,
@@ -207,7 +210,10 @@ mod tests {
             0x8009_0022_u32 as i32, // NTE_SILENT_CONTEXT
             0x8028_0921_u32 as i32, // TPM_20_E_LOCKOUT
         ] {
-            assert!(!is_tpm_fallback_status(code), "unexpected fallback for {code:#x}");
+            assert!(
+                !is_tpm_fallback_status(code),
+                "unexpected fallback for {code:#x}"
+            );
         }
     }
 }
