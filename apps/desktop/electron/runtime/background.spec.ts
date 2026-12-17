@@ -67,8 +67,13 @@ function fixture(platform: NodeJS.Platform = 'win32') {
   const event = { sender: window.webContents, senderFrame: mainFrame };
   const close = () => { const preventDefault = vi.fn(); events.get('close')!({ preventDefault }); return preventDefault; };
   const emitShow = () => { events.get('show')?.({ preventDefault: vi.fn() }); };
+  const emitWindowEvent = (name: string) => {
+    const preventDefault = vi.fn();
+    events.get(name)?.({ preventDefault });
+    return preventDefault;
+  };
   return { background, window, showWindow, runtime, journal, autostart, receiverStatus,
-    closeReceiver, stopSchedule, event, close, emitShow };
+    closeReceiver, stopSchedule, event, close, emitShow, emitWindowEvent };
 }
 
 beforeEach(() => {
@@ -233,12 +238,11 @@ describe('DesktopBackground lifecycle', () => {
   });
 
   it('exits immediately without confirmation dialog on session-end', async () => {
-    const { closeReceiver, runtime, stopSchedule } = fixture('win32');
+    const { closeReceiver, emitWindowEvent, runtime, stopSchedule } = fixture('win32');
     await settle();
-    const queryEvent = { preventDefault: vi.fn() };
-    electron.appEvents.get('query-session-end')?.(queryEvent);
-    expect(queryEvent.preventDefault).not.toHaveBeenCalled();
-    electron.appEvents.get('session-end')?.({ preventDefault: vi.fn() });
+    const queryPreventDefault = emitWindowEvent('query-session-end');
+    expect(queryPreventDefault).not.toHaveBeenCalled();
+    emitWindowEvent('session-end');
     await settle();
     expect(electron.dialog.showMessageBox).not.toHaveBeenCalled();
     expect(stopSchedule).toHaveBeenCalledOnce();

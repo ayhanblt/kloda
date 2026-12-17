@@ -60,12 +60,6 @@ export class DesktopBackground {
       event.preventDefault();
       if (!this.quitPrompt) this.quitPrompt = this.confirmQuit().finally(() => { this.quitPrompt = undefined; });
     });
-    app.on('query-session-end', () => {
-      // Allow Windows / Microsoft Store updates to close the app without a modal prompt.
-    });
-    app.on('session-end', () => {
-      void this.forceSystemQuit();
-    });
     this.registerHandlers();
     void this.refresh();
     this.timer = setInterval(() => { void this.refresh(); }, 1500);
@@ -84,6 +78,12 @@ export class DesktopBackground {
       } else {
         this.options.showWindow();
       }
+    });
+    window.on('query-session-end', () => {
+      // Allow Windows / Microsoft Store updates to close the app without a modal prompt.
+    });
+    window.on('session-end', () => {
+      void this.forceSystemQuit();
     });
   }
 

@@ -17,7 +17,7 @@
     "package:dmg": "node ../../tools/build-macos-dmg.mjs",
     "package:mas": "node ../../tools/build-macos-mas.mjs",
     "build:main": "npm run build --workspace @kloda/sync-core && tsc -p tsconfig.main.json && node ../../tools/build-electron-sqlite.mjs && node ../../tools/build-native-desktop.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "npm run build --workspace @kloda/sync-core && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.main.json",
     "lint": "eslint \"src/**/*.{ts,tsx}\" \"electron/**/*.{ts,cts}\" vite.config.ts",
     "test": "vitest run --config vitest.config.ts"
   },

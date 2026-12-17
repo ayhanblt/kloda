@@ -73,6 +73,9 @@ Historical Faz3 manifests, evidence, and OpenCode files are archived under `.loc
   - `packages/pairing-native/src/windows_lifecycle.rs` & `node.rs`: `RegisterApplicationRestart("--kloda-background", 3)` (`registerWindowsRestart`) ve `NetGetJoinInformation` Active Directory etki alanı kontrolü (`isWindowsDomainJoined`) eklendi.
   - `apps/desktop/electron/runtime/background.ts` & `background.spec.ts`: Windows / Microsoft Store güncellemesi sırasında `query-session-end` ve `session-end` olaylarında onay penceresi açmadan hızlı kapanış (`forceSystemQuit` + `app.exit(0)`) eklendi.
   - `apps/desktop/electron/runtime/system-requirements.ts`, `system-requirements.spec.ts` & `main.ts`: Açılışta Active Directory domain-joined Windows, 32-bit Windows (`ia32`) ve Intel macOS (`x64`) için `TR`/`EN`/`DE` sistem gereksinimi uyarısı + temiz kapanış eklendi; `apps/desktop/package.json` ve `apps/desktop/build/kloda-installer.iss` `1.0.4` sürümüne yükseltildi.
+- **Sürüm Hattı Politikası (17.12.2026 Kararı — İki Ayrı Hat):**
+  - **Desktop (`apps/desktop` — Windows + macOS ortak):** Ortak `apps/desktop/package.json` sürümünü takip eder (şu an `1.0.4`; macOS `1.0.0` onayından sonraki güncelleme doğrudan güncel Desktop sürümü olan `1.0.4` / `1.0.5` ile çıkılır).
+  - **Mobil (`apps/mobile` — Android + iOS ortak):** Desktop'tan bağımsız olarak `1.0.0` → `1.0.1` şeklinde ilerler; her Google Play yüklemesinde Android `versionCode` +1 artırılır.
 
 ## Acil V1.0.1 Hotfix & Mağaza Doğrulama Planı (Sıradaki Oturum)
 

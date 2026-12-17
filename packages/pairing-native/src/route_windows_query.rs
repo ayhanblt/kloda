@@ -2,7 +2,10 @@ use super::interfaces::Interface;
 use crate::error::{PairingError, Result};
 use socket2::Socket;
 use std::{net::IpAddr, os::windows::io::AsRawSocket, ptr};
-use windows_sys::Win32::{NetworkManagement::IpHelper::*, Networking::WinSock::*};
+use windows_sys::Win32::{
+    NetworkManagement::{IpHelper::*, Ndis::NET_LUID_LH},
+    Networking::WinSock::*,
+};
 
 pub(super) fn sockaddr(ip: IpAddr) -> SOCKADDR_INET {
     match ip {
@@ -161,9 +164,7 @@ mod tests {
         }
         let mut scoped = sockaddr("fd12::2".parse().unwrap());
         // Nonzero numeric scope must never get erased into an unscoped QR hint.
-        unsafe {
-            scoped.Ipv6.Anonymous.sin6_scope_id = 7;
-        }
+        scoped.Ipv6.Anonymous.sin6_scope_id = 7;
         assert!(ip(&scoped).is_err());
     }
 
