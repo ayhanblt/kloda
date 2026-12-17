@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, powerMonitor, screen, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, powerMonitor, screen, shell } from 'electron';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,6 +13,11 @@ import { DesktopBackground } from './runtime/background.js';
 import { backgroundLaunchArgument, DesktopAutostart } from './runtime/autostart.js';
 import { isAllowedExternalUrl } from './runtime/external-url.js';
 import { releaseSecurityBookmarks, restoreSecurityBookmarks } from './runtime/security-bookmarks.js';
+import {
+  detectUnsupportedEnvironment,
+  loadNativeLifecycle,
+  unsupportedEnvironmentCopy,
+} from './runtime/system-requirements.js';
 
 let primaryInstance = false;
 let profile: ReturnType<typeof initializeDesktopProfile>;
@@ -128,6 +133,28 @@ function isStorageForm(value: unknown): value is { endpoint: string; password: s
 // Do not suspend Electron's ESM entrypoint on ready: entry loading precedes ready.
 void app.whenReady().then(async () => {
   if (!primaryInstance) return;
+  const nativeLifecycle = loadNativeLifecycle();
+  const unsupported = detectUnsupportedEnvironment({
+    platform: process.platform,
+    arch: process.arch,
+    isWindowsDomainJoined: () => nativeLifecycle?.isWindowsDomainJoined?.() === true,
+  });
+  if (unsupported) {
+    const copy = unsupportedEnvironmentCopy(unsupported, app.getLocale());
+    dialog.showMessageBoxSync({
+      type: 'warning',
+      title: copy.title,
+      message: copy.message,
+      detail: copy.detail,
+      buttons: [copy.okLabel],
+      noLink: true,
+    });
+    app.exit(0);
+    return;
+  }
+  if (process.platform === 'win32') {
+    nativeLifecycle?.registerWindowsRestart?.();
+  }
   restoreSecurityBookmarks(app);
   const sqliteBinding = fileURLToPath(new URL('../native/better_sqlite3.node', import.meta.url));
   const journal = new DesktopSyncJournal(join(app.getPath('userData'), 'sync.sqlite'), sqliteBinding);

@@ -62,7 +62,7 @@ impl Route {
 
     pub(super) fn check(&self, peer: IpAddr) -> Result<()> {
         // Bad incoming contenders do not invalidate a healthy listener.
-        if !self.interface.prefix.accepts(peer) {
+        if !self.interface.prefix.accepts_peer(peer) {
             return Err(PairingError::LanUnavailable);
         }
         self.check_base()?;

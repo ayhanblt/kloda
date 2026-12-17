@@ -129,6 +129,7 @@ if (process.platform === 'darwin') {
     ['CFBundleDisplayName', 'Kloda: Secure Photos & Sync'],
     ['CFBundleShortVersionString', pkg.version],
     ['CFBundleVersion', '1'],
+    ['NSLocalNetworkUsageDescription', 'Kloda connects to your phone on your local network for pairing and backup.'],
   ]) {
     setPlistString(infoPlist, key, value);
   }

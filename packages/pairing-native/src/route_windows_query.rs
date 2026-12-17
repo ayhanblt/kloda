@@ -69,32 +69,41 @@ pub(super) fn best(peer: IpAddr) -> Result<(MIB_IPFORWARD_ROW2, SOCKADDR_INET)> 
     Ok((route, source))
 }
 
+pub(super) fn has_default_gateway(index: u32, luid: NET_LUID_LH, ipv4: bool) -> bool {
+    let destination = sockaddr(if ipv4 {
+        IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED)
+    } else {
+        IpAddr::V6(std::net::Ipv6Addr::UNSPECIFIED)
+    });
+    let mut route = MIB_IPFORWARD_ROW2::default();
+    let mut source = SOCKADDR_INET::default();
+    let status = unsafe {
+        GetBestRoute2(
+            &luid,
+            index,
+            ptr::null(),
+            &destination,
+            0,
+            &mut route,
+            &mut source,
+        )
+    };
+    status == 0 && route.InterfaceIndex == index && !route.Loopback && route.ValidLifetime > 0
+}
+
 pub(super) fn direct(peer: IpAddr, interface: Interface) -> Result<()> {
-    if !interface.prefix.accepts(peer) {
+    if !interface.prefix.accepts_peer(peer) {
         return Err(PairingError::LanUnavailable);
     }
+    let same_subnet = interface.prefix.contains_host(peer);
     let (route, source) = best(peer)?;
-    let network = ip(&route.DestinationPrefix.Prefix)?;
     let hop = ip(&route.NextHop)?;
-    let same_network = match (network, interface.prefix.local) {
-        (IpAddr::V4(network), IpAddr::V4(local)) => {
-            let mask = u32::MAX << (32 - interface.prefix.bits);
-            u32::from(network) == u32::from(local) & mask
-        }
-        (IpAddr::V6(network), IpAddr::V6(local)) => {
-            let mask = u128::MAX << (128 - interface.prefix.bits);
-            u128::from(network) == u128::from(local) & mask
-        }
-        _ => false,
-    };
     if route.InterfaceIndex != interface.index
         || unsafe { route.InterfaceLuid.Value } != interface.luid
         || ip(&source)? != interface.prefix.local
-        || route.DestinationPrefix.PrefixLength != interface.prefix.bits
-        || !same_network
         || route.Loopback
         || route.ValidLifetime == 0
-        || !hop.is_unspecified()
+        || (same_subnet && !hop.is_unspecified())
         || hop.is_ipv4() != peer.is_ipv4()
     {
         return Err(PairingError::LanUnavailable);

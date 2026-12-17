@@ -66,6 +66,16 @@ pub fn windows_package_family_name() -> Option<String> {
     }
 }
 
+#[napi]
+pub fn register_windows_restart() {
+    crate::windows_lifecycle::register_restart();
+}
+
+#[napi]
+pub fn is_windows_domain_joined() -> bool {
+    crate::windows_lifecycle::is_domain_joined()
+}
+
 pub struct RequestTask {
     owner: Arc<PairingOwner>,
     action: Option<Action>,

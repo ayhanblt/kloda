@@ -79,7 +79,7 @@ impl Route {
     }
 
     pub(super) fn check(&self, peer: IpAddr) -> Result<()> {
-        if !self.interface.prefix.accepts(peer) {
+        if !self.interface.prefix.accepts_peer(peer) {
             return Err(PairingError::LanUnavailable);
         }
         self.check_base()

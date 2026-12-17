@@ -100,6 +100,8 @@ mod store_generation_tests;
 mod store_windows_connection;
 #[cfg(target_os = "windows")]
 mod store_windows_vfs;
+#[cfg_attr(not(feature = "desktop-node"), allow(dead_code))]
+mod windows_lifecycle;
 #[cfg(test)]
 mod windows_publication_contract;
 #[cfg(any(target_os = "windows", test))]

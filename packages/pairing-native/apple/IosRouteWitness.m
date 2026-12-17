@@ -3,11 +3,15 @@
 #include <stdint.h>
 #include <string.h>
 
-@interface KlodaRouteObservation : NSObject
+@interface KlodaRouteObservation : NSObject {
+    char _selectedName[16];
+}
 @property(nonatomic, strong) nw_path_t path;
 @property(nonatomic) BOOL invalid;
 @property(nonatomic) nw_interface_type_t type;
+@property(nonatomic) uint32_t selectedIndex;
 @property(nonatomic, strong) dispatch_semaphore_t ready;
+- (void)selectName:(const char *)name index:(uint32_t)index;
 @end
 
 @implementation KlodaRouteObservation
@@ -15,11 +19,34 @@
     if ((self = [super init])) { _type = type; _ready = dispatch_semaphore_create(0); }
     return self;
 }
+- (void)selectName:(const char *)name index:(uint32_t)index {
+    @synchronized(self) {
+        memset(_selectedName, 0, sizeof(_selectedName));
+        if (name) strlcpy(_selectedName, name, sizeof(_selectedName));
+        self.selectedIndex = index;
+    }
+}
+- (BOOL)pathHasSelectedInterface:(nw_path_t)path {
+    __block BOOL found = NO;
+    nw_path_enumerate_interfaces(path, ^bool(nw_interface_t interface) {
+        if (nw_interface_get_type(interface) == self.type &&
+            nw_interface_get_index(interface) == self.selectedIndex &&
+            strcmp(nw_interface_get_name(interface), _selectedName) == 0) {
+            found = YES;
+            return false;
+        }
+        return true;
+    });
+    return found;
+}
 - (void)observe:(nw_path_t)path {
     @synchronized(self) {
         BOOL first = self.path == nil;
-        if (!first && !nw_path_is_equal(self.path, path)) self.invalid = YES;
-        if (first) self.path = path;
+        self.path = path;
+        if (!first && (nw_path_get_status(path) != nw_path_status_satisfied ||
+            (self.selectedIndex != 0 && ![self pathHasSelectedInterface:path]))) {
+            self.invalid = YES;
+        }
         if (first) dispatch_semaphore_signal(self.ready);
     }
 }
@@ -73,6 +100,7 @@
         int wired = [self.wired interfaceClass:name index:index];
         if ((wifi != 0) == (wired != 0)) return NO;
         self.selected = wifi ? self.wifi : self.wired;
+        [self.selected selectName:name index:index];
         return [self.selected valid];
     }
 }

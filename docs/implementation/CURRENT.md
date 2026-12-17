@@ -60,6 +60,20 @@ Historical Faz3 manifests, evidence, and OpenCode files are archived under `.loc
 - **Desktop UI, CI & Sürüm (`1.0.3`):**
   - `apps/desktop/src/shared/api/pairing.ts` (`windows_software_ksp` tipi), `PairingQuickpanel.tsx` (açılış hatasında sağ kartta `"Durum netleştirilemedi..."` uyarısı gizlendi), `.github/workflows/release-windows.yml` (`smoke-test-msix` TPM'siz runner'da da `windows_software_ksp` ile tam QR/davet doğrulaması), `apps/desktop/package.json` ve `apps/desktop/build/kloda-installer.iss` `1.0.3` sürümüne yükseltildi; [ADR0015](../decisions/0015-desktop-platform-and-signing-isolation.md) güncellendi.
 
+## Sıradaki Güncellemeler (V1.0.4 Desktop + Mağaza Onayı Sonrası Mobil/macOS)
+
+- **Çok Platformlu LAN/Rota Gevşetmesi (SPKI-pinned mTLS 1.3 korunarak — MELİH BEY `192.168.1.149` vs Mesh `192.168.68.103` + `Public` ağ profili tanısı):**
+  - `route_address.rs`: `accepts_peer()` ile aynı-ağ dışı özel RFC1918/ULA alt ağlar arası (`192.168.1.x` ↔ `192.168.68.x`) yerel eşleşme kabulü; genel internet/APIPA çapraz geçişi ve `fe80::` reddi korundu.
+  - **Windows (`route_windows_rank.rs`, `route_windows_if.rs`, `route_windows_query.rs`, `route_windows.rs`, `runtime_actor.rs`, `runtime_actions.rs`):** Host geneli `strong_host` IPv4 zehirlenmesi kaldırıldı (yalnızca seçili fiziksel kart denetlenir); sanal adaptör açıklamaları + `ConnectorPresent` + APIPA cezası + varsayılan ağ geçidi + `Metric` sıralaması, `NdisPhysicalMediumUnspecified` Ethernet uyumluluğu, split-tunnel/çapraz alt ağ rota desteği ve `createInvitation` anında dinleyici tazeleme eklendi.
+  - **macOS (`route_macos_if.rs`, `route_macos_query.rs`, `route_macos.rs`):** Varsayılan ağ geçidi önceliği, scoped `RTM_GET` (split-tunnel VPN uyumlu) ve çapraz alt ağ özel LAN yönlendirmesi eklendi.
+  - **Android & iOS (mağaza onayı sonrası güncelleme için hazırlandı):** `NativeLanRoutes.kt` (Wi-Fi `httpProxy` reddi kaldırıldı, çapraz alt ağ özel LAN rotası), `route_android.rs` & `route_android_query.rs` (ilgisiz `generation` artışı ve `.1` tanık engeli kaldırıldı), `IosRouteWitness.m`, `route_ios_if.rs` & `route_ios.rs` (`nw_path_is_equal` yerine aktif arayüz sürekliliği, deterministik sıralama ve çapraz alt ağ kabulü).
+- **V1.0.4 Desktop Hazırlığı (`apps/desktop`, `packages/pairing-native`, `tools/`):**
+  - `apps/desktop/build/msix/AppxManifest.xml`: `windows.firewallRules` (`Profile="all"`, `IPProtocol="TCP"`, `Direction="in"`) bildirimsel güvenlik duvarı kuralı eklendi (Windows `Public` ağ profilindeki gelen eşleştirme/yedekleme bağlantıları için).
+  - `tools/build-desktop-release.mjs` & `tools/build-macos-mas.mjs`: macOS `Info.plist` içine `NSLocalNetworkUsageDescription` eklendi.
+  - `packages/pairing-native/src/windows_lifecycle.rs` & `node.rs`: `RegisterApplicationRestart("--kloda-background", 3)` (`registerWindowsRestart`) ve `NetGetJoinInformation` Active Directory etki alanı kontrolü (`isWindowsDomainJoined`) eklendi.
+  - `apps/desktop/electron/runtime/background.ts` & `background.spec.ts`: Windows / Microsoft Store güncellemesi sırasında `query-session-end` ve `session-end` olaylarında onay penceresi açmadan hızlı kapanış (`forceSystemQuit` + `app.exit(0)`) eklendi.
+  - `apps/desktop/electron/runtime/system-requirements.ts`, `system-requirements.spec.ts` & `main.ts`: Açılışta Active Directory domain-joined Windows, 32-bit Windows (`ia32`) ve Intel macOS (`x64`) için `TR`/`EN`/`DE` sistem gereksinimi uyarısı + temiz kapanış eklendi; `apps/desktop/package.json` ve `apps/desktop/build/kloda-installer.iss` `1.0.4` sürümüne yükseltildi.
+
 ## Acil V1.0.1 Hotfix & Mağaza Doğrulama Planı (Sıradaki Oturum)
 
 1. [x] **Windows Microsoft Store (`MSIX`) QR / `storage_failure` Düzeltmesi:**

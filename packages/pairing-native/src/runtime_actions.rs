@@ -88,7 +88,7 @@ impl Actor {
         if matches!(self.context.role, OwnerRole::Phone) {
             return Err(PairingError::NativeUnsupported);
         }
-        self.ensure_listener()?;
+        self.refresh_listener_for_invitation()?;
         if let Some(mut old) = self.pc.take() {
             if matches!(old.phase(), Phase::Open | Phase::Reserved) {
                 let sid = *old.sid();

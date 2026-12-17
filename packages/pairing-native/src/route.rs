@@ -37,6 +37,10 @@ mod platform;
 ))]
 #[path = "route_socket.rs"]
 mod socket;
+#[cfg(any(target_os = "windows", test))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[path = "route_windows_rank.rs"]
+mod windows_rank;
 
 pub(crate) use clock::{elapsed_ms, unix_seconds};
 

@@ -97,7 +97,7 @@ impl Route {
 
     fn check_local_uncached(&self) -> Result<()> {
         self.check_base()?;
-        if query::direct(self.interface.prefix.witness()?, self.interface.index).is_err() {
+        if query::direct(self.interface.prefix.witness()?, self.interface.index, true).is_err() {
             self.invalid.store(true, Ordering::Release);
             return Err(PairingError::LanUnavailable);
         }
@@ -106,11 +106,15 @@ impl Route {
 
     fn check_uncached(&self, peer: IpAddr) -> Result<()> {
         // An ineligible contender cannot poison an otherwise valid listener.
-        if !self.interface.prefix.accepts(peer) {
+        if !self.interface.prefix.accepts_peer(peer) {
             return Err(PairingError::LanUnavailable);
         }
         self.check_base()?;
-        query::direct(peer, self.interface.index)?;
+        query::direct(
+            peer,
+            self.interface.index,
+            self.interface.prefix.contains_host(peer),
+        )?;
         self.check_base()
     }
 
@@ -138,7 +142,7 @@ impl Route {
     }
 
     pub(super) fn check(&self, peer: IpAddr) -> Result<()> {
-        if !self.interface.prefix.accepts(peer) {
+        if !self.interface.prefix.accepts_peer(peer) {
             return Err(PairingError::LanUnavailable);
         }
         let state = self.monitor_state()?;

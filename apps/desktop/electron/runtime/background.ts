@@ -25,6 +25,7 @@ export class DesktopBackground {
   private timer: NodeJS.Timeout | undefined;
   private polling: Promise<void> | undefined;
   private quitPrompt: Promise<void> | undefined;
+  private systemQuit: Promise<void> | undefined;
   private quitting = false;
   private quitComplete = false;
   private shutdownError = false;
@@ -58,6 +59,12 @@ export class DesktopBackground {
       if (this.quitComplete) return;
       event.preventDefault();
       if (!this.quitPrompt) this.quitPrompt = this.confirmQuit().finally(() => { this.quitPrompt = undefined; });
+    });
+    app.on('query-session-end', () => {
+      // Allow Windows / Microsoft Store updates to close the app without a modal prompt.
+    });
+    app.on('session-end', () => {
+      void this.forceSystemQuit();
     });
     this.registerHandlers();
     void this.refresh();
@@ -199,6 +206,29 @@ export class DesktopBackground {
       this.options.showWindow();
       this.updateTray();
     }
+  }
+
+  private forceSystemQuit(): Promise<void> {
+    if (this.systemQuit) return this.systemQuit;
+    this.systemQuit = (async () => {
+      this.quitting = true;
+      this.quitComplete = true;
+      this.options.stopSchedule();
+      this.options.runtime.prepareToQuit();
+      clearInterval(this.timer);
+      this.tray?.destroy();
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          this.options.closeReceiver().catch(() => undefined),
+          new Promise<void>((resolve) => { timeout = setTimeout(resolve, 3000); }),
+        ]);
+      } finally {
+        if (timeout) clearTimeout(timeout);
+        app.exit(0);
+      }
+    })();
+    return this.systemQuit;
   }
 
   private trusted(event: IpcMainInvokeEvent, active = false): void {

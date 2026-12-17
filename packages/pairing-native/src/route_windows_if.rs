@@ -1,10 +1,11 @@
 use super::super::address::Prefix;
 use super::query;
 use crate::error::{PairingError, Result};
+use crate::route::windows_rank::{is_virtual_description, selection_rank, RankInput};
 use std::{net::IpAddr, ptr};
 use windows_sys::Win32::{
     NetworkManagement::{IpHelper::*, Ndis::*},
-    Networking::WinSock::{IpDadStatePreferred, ADDRESS_FAMILY, AF_INET, AF_INET6, AF_UNSPEC},
+    Networking::WinSock::{IpDadStatePreferred, AF_INET, AF_INET6, AF_UNSPEC},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -37,39 +38,18 @@ impl Drop for Addresses {
     }
 }
 
-struct IpInterfaces(*mut MIB_IPINTERFACE_TABLE);
-impl Drop for IpInterfaces {
-    fn drop(&mut self) {
-        unsafe { FreeMibTable(self.0.cast()) };
-    }
-}
-
-fn strong_host(family: ADDRESS_FAMILY) -> Result<()> {
-    let mut table = ptr::null_mut();
-    if unsafe { GetIpInterfaceTable(family, &mut table) } != 0 || table.is_null() {
-        return Err(PairingError::LanUnavailable);
-    }
-    let table = IpInterfaces(table);
-    let count = unsafe { (*table.0).NumEntries } as usize;
-    if count == 0 || count > 65_536 {
-        return Err(PairingError::LanUnavailable);
-    }
-    let rows: &[MIB_IPINTERFACE_ROW] =
-        unsafe { std::slice::from_raw_parts(ptr::addr_of!((*table.0).Table).cast(), count) };
-    // UNICAST_IF constrains only egress. Every family interface must be strong
-    // host/nonforwarding, otherwise another adapter can receive our bound IP.
-    if rows.iter().any(|row| {
-        row.Family != family || row.WeakHostReceive || row.WeakHostSend || row.ForwardingEnabled
-    }) {
-        return Err(PairingError::LanUnavailable);
-    }
-    Ok(())
+fn utf16_z_to_string(wide: &[u16]) -> String {
+    let len = wide.iter().position(|&c| c == 0).unwrap_or(wide.len());
+    String::from_utf16_lossy(&wide[..len])
 }
 
 fn physical(row: &MIB_IF_ROW2) -> bool {
     let ethernet = row.Type == IF_TYPE_ETHERNET_CSMACD
         && row.MediaType == NdisMedium802_3
-        && row.PhysicalMediumType == NdisPhysicalMedium802_3;
+        && matches!(
+            row.PhysicalMediumType,
+            NdisPhysicalMedium802_3 | NdisPhysicalMediumUnspecified
+        );
     let wifi = row.Type == IF_TYPE_IEEE80211
         && matches!(row.MediaType, NdisMedium802_3 | NdisMediumNative802_11)
         && matches!(
@@ -96,7 +76,7 @@ fn physical(row: &MIB_IF_ROW2) -> bool {
         && row.ReceiveLinkSpeed != 0
 }
 
-fn classify(address: &MIB_UNICASTIPADDRESS_ROW) -> Result<Interface> {
+fn classify_with_meta(address: &MIB_UNICASTIPADDRESS_ROW) -> Result<(Interface, RankInput)> {
     if address.InterfaceIndex == 0
         || address.InterfaceIndex > 0x00ff_ffff
         || address.SkipAsSource
@@ -139,13 +119,33 @@ fn classify(address: &MIB_UNICASTIPADDRESS_ROW) -> Result<Interface> {
     }
     let mut permanent_mac = [0; 6];
     permanent_mac.copy_from_slice(&row.PermanentPhysicalAddress[..6]);
-    Ok(Interface {
+    let has_connector = row.InterfaceAndOperStatusFlags._bitfield & 0x04 != 0;
+    let is_virtual = is_virtual_description(&utf16_z_to_string(&row.Description));
+    let has_default_gateway = query::has_default_gateway(
+        row.InterfaceIndex,
+        row.InterfaceLuid,
+        prefix.local.is_ipv4(),
+    );
+    let interface = Interface {
         index: row.InterfaceIndex,
         luid: unsafe { row.InterfaceLuid.Value },
         prefix,
         created: address.CreationTimeStamp,
         permanent_mac,
-    })
+    };
+    let rank_input = RankInput {
+        local: prefix.local,
+        is_virtual,
+        has_connector,
+        has_default_gateway,
+        metric: ip_row.Metric,
+        index: row.InterfaceIndex,
+    };
+    Ok((interface, rank_input))
+}
+
+fn classify(address: &MIB_UNICASTIPADDRESS_ROW) -> Result<Interface> {
+    classify_with_meta(address).map(|(interface, _)| interface)
 }
 
 pub(super) fn select(peer: Option<IpAddr>) -> Result<Interface> {
@@ -159,7 +159,6 @@ pub(super) fn select(peer: Option<IpAddr>) -> Result<Interface> {
         if unsafe { GetUnicastIpAddressEntry(&mut address) } != 0 {
             return Err(PairingError::LanUnavailable);
         }
-        strong_host(unsafe { address.Address.si_family })?;
         let interface = classify(&address)?;
         query::direct(peer, interface)?;
         return Ok(interface);
@@ -176,41 +175,31 @@ pub(super) fn select(peer: Option<IpAddr>) -> Result<Interface> {
     // Table is an SDK flexible-array allocation, not a Rust one-element array.
     let rows: &[MIB_UNICASTIPADDRESS_ROW] =
         unsafe { std::slice::from_raw_parts(ptr::addr_of!((*table.0).Table).cast(), count) };
-    let ipv4 = strong_host(AF_INET).is_ok();
-    let ipv6 = strong_host(AF_INET6).is_ok();
-    let mut selected: Option<Interface> = None;
+    let mut selected: Option<(Interface, RankInput)> = None;
     for row in rows {
         let family = unsafe { row.Address.si_family };
-        if !(family == AF_INET && ipv4 || family == AF_INET6 && ipv6) {
+        if family != AF_INET && family != AF_INET6 {
             continue;
         }
-        let Ok(candidate) = classify(row) else {
+        let Ok((candidate, rank_input)) = classify_with_meta(row) else {
             continue;
         };
         let witness = candidate.prefix.witness()?;
         if query::direct(witness, candidate).is_err() {
             continue;
         }
-        let rank = |value: Interface| {
-            (
-                value.prefix.local.is_ipv6(),
-                value.index,
-                value.prefix.local,
-            )
-        };
-        if selected.is_none_or(|previous| rank(candidate) < rank(previous)) {
-            selected = Some(candidate);
+        if selected
+            .is_none_or(|(_, previous)| selection_rank(rank_input) < selection_rank(previous))
+        {
+            selected = Some((candidate, rank_input));
         }
     }
-    selected.ok_or(PairingError::LanUnavailable)
+    selected
+        .map(|(interface, _)| interface)
+        .ok_or(PairingError::LanUnavailable)
 }
 
 pub(super) fn current(interface: Interface) -> Result<()> {
-    strong_host(if interface.prefix.local.is_ipv4() {
-        AF_INET
-    } else {
-        AF_INET6
-    })?;
     let mut address = MIB_UNICASTIPADDRESS_ROW {
         Address: query::sockaddr(interface.prefix.local),
         InterfaceLuid: NET_LUID_LH {

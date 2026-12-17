@@ -147,6 +147,7 @@ for (const [key, type, value] of [
   ['CFBundleVersion', 'string', buildNumber],
   ['LSApplicationCategoryType', 'string', 'public.app-category.utilities'],
   ['ITSAppUsesNonExemptEncryption', 'bool', 'false'],
+  ['NSLocalNetworkUsageDescription', 'string', 'Kloda connects to your phone on your local network for pairing and backup.'],
 ]) {
   setPlistValue(infoPlist, key, type, value);
 }

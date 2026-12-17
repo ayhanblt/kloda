@@ -23,6 +23,7 @@ const electron = vi.hoisted(() => {
   const app = {
     on: vi.fn((name: string, callback: (event: { preventDefault(): void }) => void) => { appEvents.set(name, callback); }),
     quit: vi.fn(() => { appEvents.get('before-quit')?.({ preventDefault: vi.fn() }); }),
+    exit: vi.fn(),
     getVersion: vi.fn(() => '0.0.0'),
     dock: { hide: vi.fn(), show: vi.fn() },
   };
@@ -229,5 +230,21 @@ describe('DesktopBackground lifecycle', () => {
     expect(closeReceiver).not.toHaveBeenCalled();
     expect(stopSchedule).not.toHaveBeenCalled();
     expect(background.canHide()).toBe(true);
+  });
+
+  it('exits immediately without confirmation dialog on session-end', async () => {
+    const { closeReceiver, runtime, stopSchedule } = fixture('win32');
+    await settle();
+    const queryEvent = { preventDefault: vi.fn() };
+    electron.appEvents.get('query-session-end')?.(queryEvent);
+    expect(queryEvent.preventDefault).not.toHaveBeenCalled();
+    electron.appEvents.get('session-end')?.({ preventDefault: vi.fn() });
+    await settle();
+    expect(electron.dialog.showMessageBox).not.toHaveBeenCalled();
+    expect(stopSchedule).toHaveBeenCalledOnce();
+    expect(runtime.prepareToQuit).toHaveBeenCalledOnce();
+    expect(closeReceiver).toHaveBeenCalledOnce();
+    expect(electron.trays[0].destroy).toHaveBeenCalledOnce();
+    expect(electron.app.exit).toHaveBeenCalledWith(0);
   });
 });

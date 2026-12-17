@@ -118,23 +118,33 @@ unsafe fn ip(address: *const libc::sockaddr) -> Option<IpAddr> {
     }
 }
 
-fn choose(selected: Option<Interface>, candidate: Interface) -> Result<Option<Interface>> {
-    if selected.is_some_and(|previous| previous != candidate) {
-        return Err(PairingError::LanUnavailable);
-    }
-    Ok(Some(candidate))
+fn selection_rank(peer: IpAddr, candidate: Interface) -> (bool, bool, bool, u32, IpAddr) {
+    let is_apipa = match candidate.prefix.local {
+        IpAddr::V4(v4) => v4.is_link_local(),
+        IpAddr::V6(_) => false,
+    };
+    (
+        !candidate.prefix.contains_host(peer),
+        candidate.prefix.local.is_ipv6(),
+        is_apipa,
+        candidate.index,
+        candidate.prefix.local,
+    )
 }
 
 pub(super) fn select(peer: IpAddr, witness: &Witness) -> Result<Interface> {
     let addresses = Addresses::open()?;
     let mut next = addresses.0;
-    let mut selected = None;
+    let mut selected: Option<Interface> = None;
     while !next.is_null() {
         let address = unsafe { &*next };
         next = address.ifa_next;
-        if let Some(interface) = read(address, witness).filter(|i| i.prefix.accepts(peer)) {
-            // Multiple native candidates are ambiguous; never guess an interface or source IP.
-            selected = choose(selected, interface)?;
+        if let Some(interface) = read(address, witness).filter(|i| i.prefix.accepts_peer(peer)) {
+            if selected.is_none_or(|previous| {
+                selection_rank(peer, interface) < selection_rank(peer, previous)
+            }) {
+                selected = Some(interface);
+            }
         }
     }
     selected.ok_or(PairingError::LanUnavailable)
@@ -198,26 +208,27 @@ mod tests {
     }
 
     #[test]
-    fn distinct_interfaces_or_source_addresses_are_not_guessed() {
-        let first = candidate(3, [192, 168, 7, 2]);
-        assert!(choose(None, first).unwrap() == Some(first));
-        assert!(choose(Some(first), first).unwrap() == Some(first));
-        assert!(choose(Some(first), candidate(4, [192, 168, 7, 2])).is_err());
-        assert!(choose(Some(first), candidate(3, [192, 168, 7, 3])).is_err());
+    fn multiple_candidates_pick_deterministic_best_match() {
+        let peer: IpAddr = [192, 168, 7, 10].into();
+        let same_subnet = candidate(4, [192, 168, 7, 2]);
+        let cross_subnet = candidate(3, [192, 168, 68, 2]);
+        let other_same_subnet = candidate(5, [192, 168, 7, 3]);
+        assert!(selection_rank(peer, same_subnet) < selection_rank(peer, cross_subnet));
+        assert!(selection_rank(peer, same_subnet) < selection_rank(peer, other_same_subnet));
     }
 
     #[test]
-    fn peer_must_be_another_supported_host_on_the_selected_prefix() {
+    fn peer_must_be_same_subnet_or_private_lan_host() {
         let selected = candidate(3, [192, 168, 7, 2]);
-        assert!(selected.prefix.accepts([192, 168, 7, 3].into()));
+        assert!(selected.prefix.accepts_peer([192, 168, 7, 3].into()));
+        assert!(selected.prefix.accepts_peer([192, 168, 1, 149].into()));
         for peer in [
-            [192, 168, 7, 0],
             [192, 168, 7, 2],
-            [192, 168, 7, 255],
-            [192, 168, 8, 3],
+            [169, 254, 1, 2],
+            [8, 8, 8, 8],
             [127, 0, 0, 1],
         ] {
-            assert!(!selected.prefix.accepts(peer.into()));
+            assert!(!selected.prefix.accepts_peer(peer.into()));
         }
     }
 }

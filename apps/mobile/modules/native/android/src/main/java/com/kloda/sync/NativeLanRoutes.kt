@@ -29,7 +29,7 @@ internal class NativeLanRoutes(context: Context) : AutoCloseable {
 
   private data class AddressSig(val bytes: List<Byte>, val prefix: Int, val unusable: Boolean)
   private data class RouteSig(val dst: List<Byte>, val prefix: Int, val gw: List<Byte>?, val iface: String?, val type: Int)
-  private data class LinkSignature(val iface: String?, val hasProxy: Boolean, val addresses: List<AddressSig>, val routes: List<RouteSig>)
+  private data class LinkSignature(val iface: String?, val addresses: List<AddressSig>, val routes: List<RouteSig>)
 
   private data class State(
     var generation: Long,
@@ -82,7 +82,7 @@ internal class NativeLanRoutes(context: Context) : AutoCloseable {
           .takeIf { it != 0 } ?: a.type.compareTo(b.type)
           .takeIf { it != 0 } ?: compareBytes(a.gw ?: emptyList(), b.gw ?: emptyList())
       }
-    return LinkSignature(value.interfaceName, value.httpProxy != null, addrSigs, routeSigs)
+    return LinkSignature(value.interfaceName, addrSigs, routeSigs)
   }
 
   private fun generation(): Long {
@@ -176,8 +176,6 @@ internal class NativeLanRoutes(context: Context) : AutoCloseable {
         if (name.isEmpty() || name.length >= 16 || name.any { it.code !in 33..126 }) continue
         val iface = NetworkInterface.getByName(name) ?: continue
         if (iface.index <= 0 || !iface.isUp || iface.isLoopback || iface.isPointToPoint) continue
-        // These sockets never use DNS/proxies; also reject an explicit proxy on this network.
-        if (links.httpProxy != null) continue
         val actualAddresses = iface.interfaceAddresses
         val routes = links.routes
         for (link in state.addresses) {
@@ -189,7 +187,10 @@ internal class NativeLanRoutes(context: Context) : AutoCloseable {
           // deprecationTime while the kernel IPv4 address is live) or RFC 4429 optimistic IPv6.
           if (unusableAddressFlags(link.flags)) continue
           if (actualAddresses.none { it.address == local && it.networkPrefixLength.toInt() == prefix }) continue
-          if (target != null && (!supported(target) || local == target || !host(local, target, prefix))) continue
+          if (target != null && (!supported(target) || local == target
+              || (!host(local, target, prefix)
+                && !(isPrivateLan(local) && isPrivateLan(target) && local.address.size == target.address.size)))) continue
+          val sameSubnet = target == null || host(local, target, prefix)
           val destination = target ?: witness(local, prefix) ?: continue
           var route: RouteInfo? = null
           var longest = -1
@@ -208,8 +209,8 @@ internal class NativeLanRoutes(context: Context) : AutoCloseable {
           if (Build.VERSION.SDK_INT >= 33 && direct.type != RouteInfo.RTN_UNICAST) continue
           // API21 gateway getter, without invoking API29 hasGateway on older platforms.
           val gateway = direct.gateway
-          if (gateway != null && !gateway.isAnyLocalAddress
-            || direct.`interface` != name || direct.destination.prefixLength == 0) continue
+          if (direct.`interface` != name) continue
+          if (sameSubnet && ((gateway != null && !gateway.isAnyLocalAddress) || direct.destination.prefixLength == 0)) continue
           val handle = network.networkHandle
           if (handle == 0L || state.generation <= 0) continue
           return@synchronized JSONObject().put("network", handle)
@@ -256,6 +257,17 @@ internal class NativeLanRoutes(context: Context) : AutoCloseable {
         else -> "none"
       }
     }
+  }
+
+  private fun isPrivateLan(ip: InetAddress): Boolean {
+    val bytes = ip.address
+    if (ip is Inet6Address) {
+      return ip.scopeId == 0 && (bytes[0].toInt() and 254) == 252
+    }
+    if (ip !is Inet4Address) return false
+    val a = bytes[0].toInt() and 255
+    val b = bytes[1].toInt() and 255
+    return a == 10 || a == 172 && b in 16..31 || a == 192 && b == 168
   }
 
   private fun supported(ip: InetAddress): Boolean {

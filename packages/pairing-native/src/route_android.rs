@@ -25,16 +25,27 @@ unsafe extern "C" {
     fn android_setsocknetwork(network: u64, socket: libc::c_int) -> libc::c_int;
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 struct Evidence {
     network: u64,
-    generation: u64,
     index: u32,
     interface: [u8; 16],
     prefix: Prefix,
     transport: u8,
     api: u32,
 }
+
+impl PartialEq for Evidence {
+    fn eq(&self, other: &Self) -> bool {
+        self.network == other.network
+            && self.index == other.index
+            && self.interface == other.interface
+            && self.prefix == other.prefix
+            && self.transport == other.transport
+            && self.api == other.api
+    }
+}
+impl Eq for Evidence {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -117,9 +128,14 @@ fn snapshot(context: &AndroidContext, peer: Option<IpAddr>) -> Result<Evidence> 
         bits: value.prefix,
     };
     prefix.validate()?;
-    if value.route_prefix == 0
+    let cross_subnet_private = peer.is_some_and(|ip| {
+        !prefix.contains_host(ip)
+            && super::address::is_private_lan(local)
+            && super::address::is_private_lan(ip)
+    });
+    if (!cross_subnet_private && value.route_prefix == 0)
         || value.route_prefix > if local.is_ipv4() { 32 } else { 128 }
-        || peer.is_some_and(|ip| !prefix.accepts(ip))
+        || peer.is_some_and(|ip| !prefix.accepts_peer(ip))
     {
         return Err(PairingError::LanUnavailable);
     }
@@ -136,7 +152,6 @@ fn snapshot(context: &AndroidContext, peer: Option<IpAddr>) -> Result<Evidence> 
     }
     Ok(Evidence {
         network: value.network,
-        generation: value.generation,
         index: value.index,
         interface,
         prefix,
@@ -222,27 +237,27 @@ impl Route {
     }
 
     pub(super) fn check_local(&self) -> Result<()> {
-        let peer = self.evidence.prefix.witness()?;
-        self.compare(Some(peer))?;
-        if let Some(lookup) = &self.lookup {
-            lookup.direct(self.local_ip(), peer, self.evidence.index)?;
-        }
-        Ok(())
+        self.compare(None)
     }
 
     fn check_uncached(&self, peer: IpAddr) -> Result<()> {
-        if !self.evidence.prefix.accepts(peer) {
+        if !self.evidence.prefix.accepts_peer(peer) {
             return Err(PairingError::LanUnavailable);
         }
         self.compare(Some(peer))?;
         if let Some(lookup) = &self.lookup {
-            lookup.direct(self.local_ip(), peer, self.evidence.index)?;
+            lookup.direct(
+                self.local_ip(),
+                peer,
+                self.evidence.index,
+                self.evidence.prefix.contains_host(peer),
+            )?;
         }
         Ok(())
     }
 
     pub(super) fn check(&self, peer: IpAddr) -> Result<()> {
-        if self.invalid.load(Ordering::Acquire) || !self.evidence.prefix.accepts(peer) {
+        if self.invalid.load(Ordering::Acquire) || !self.evidence.prefix.accepts_peer(peer) {
             return Err(PairingError::LanUnavailable);
         }
         let now = super::elapsed_ms()?;

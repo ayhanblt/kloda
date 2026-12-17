@@ -178,7 +178,10 @@ unsafe fn ip(address: *const libc::sockaddr) -> Option<IpAddr> {
     }
 }
 
-fn selection_rank(interface: Interface) -> (bool, bool, u32, IpAddr) {
+fn selection_rank(
+    interface: Interface,
+    has_default_gateway: bool,
+) -> (bool, bool, bool, u32, IpAddr) {
     let is_apipa = match interface.prefix.local {
         IpAddr::V4(v4) => v4.is_link_local(),
         IpAddr::V6(_) => false,
@@ -186,6 +189,7 @@ fn selection_rank(interface: Interface) -> (bool, bool, u32, IpAddr) {
     (
         interface.prefix.local.is_ipv6(),
         is_apipa,
+        !has_default_gateway,
         interface.index,
         interface.prefix.local,
     )
@@ -194,29 +198,37 @@ fn selection_rank(interface: Interface) -> (bool, bool, u32, IpAddr) {
 pub(super) fn select(peer: Option<IpAddr>) -> Result<Interface> {
     let interfaces = Interfaces::open()?;
     let mut next = interfaces.addresses;
-    let mut selected: Option<Interface> = None;
+    let mut selected: Option<(Interface, bool)> = None;
     while !next.is_null() {
         let address = unsafe { &*next };
         next = address.ifa_next;
         let Some(interface) = interfaces.read(address) else {
             continue;
         };
-        let target = match peer {
-            Some(peer) if interface.prefix.accepts(peer) => peer,
+        let (target, same_subnet) = match peer {
+            Some(peer) if interface.prefix.accepts_peer(peer) => {
+                (peer, interface.prefix.contains_host(peer))
+            }
             Some(_) => continue,
-            None => interface.prefix.witness()?,
+            None => (interface.prefix.witness()?, true),
         };
-        if super::query::direct(target, interface.index).is_err() {
+        if super::query::direct(target, interface.index, same_subnet).is_err() {
             continue;
         }
         if peer.is_some() {
             return Ok(interface);
         }
-        if selected.is_none_or(|previous| selection_rank(interface) < selection_rank(previous)) {
-            selected = Some(interface);
+        let has_gateway =
+            super::query::has_default_route(interface.index, interface.prefix.local.is_ipv4());
+        if selected.is_none_or(|(prev, prev_gw)| {
+            selection_rank(interface, has_gateway) < selection_rank(prev, prev_gw)
+        }) {
+            selected = Some((interface, has_gateway));
         }
     }
-    selected.ok_or(PairingError::LanUnavailable)
+    selected
+        .map(|(interface, _)| interface)
+        .ok_or(PairingError::LanUnavailable)
 }
 
 pub(super) fn current(expected: Interface) -> Result<()> {
@@ -280,9 +292,10 @@ mod tests {
         let wifi_v6 = mk(14, "fd12:3456:789a::42", 64, 1);
         let eth_lan = mk(18, "10.0.0.5", 24, 2);
 
-        assert!(selection_rank(wifi_lan) < selection_rank(dock_apipa));
-        assert!(selection_rank(eth_lan) < selection_rank(dock_apipa));
-        assert!(selection_rank(dock_apipa) < selection_rank(wifi_v6));
-        assert!(selection_rank(wifi_lan) < selection_rank(eth_lan));
+        assert!(selection_rank(wifi_lan, true) < selection_rank(dock_apipa, false));
+        assert!(selection_rank(eth_lan, true) < selection_rank(dock_apipa, false));
+        assert!(selection_rank(dock_apipa, false) < selection_rank(wifi_v6, true));
+        assert!(selection_rank(wifi_lan, true) < selection_rank(eth_lan, true));
+        assert!(selection_rank(eth_lan, true) < selection_rank(wifi_lan, false));
     }
 }
