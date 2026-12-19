@@ -311,7 +311,7 @@ describe('App', () => {
     jest.mocked(loadIntroSeen).mockResolvedValueOnce(false);
     const first = await render(<App />);
     await waitFor(() => expect(first.getByRole('header', { name: i18n.t('ui.setup.introTitle') })).toBeTruthy());
-    await fireEvent.press(first.getByRole('button', { name: i18n.t('ui.setup.introStart') }));
+    await fireEvent.press(first.getByRole('button', { name: i18n.t('ui.setup.introSkip') }));
     expect(saveIntroSeen).toHaveBeenCalledTimes(1);
     expect(first.getByText(i18n.t('ui.setup.start'))).toBeTruthy();
     await first.unmount();
