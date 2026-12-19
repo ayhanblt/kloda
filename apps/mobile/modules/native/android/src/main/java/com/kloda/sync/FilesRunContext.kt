@@ -14,8 +14,9 @@ internal data class FilesRunContext(val binding: String, val sources: Map<String
   fun totalSourceBytes(context: Context): Long {
     var total = 0L
     val scanner = AndroidSafSourceScanner(context.contentResolver)
-    for (tree in sources.values.filter { !AndroidPhotosSources.isPhotos(it) }) {
-      runCatching { for (file in scanner.scan(tree)) total += maxOf(0L, file.size) }
+    for ((sourceId, tree) in sources.filterValues { !AndroidPhotosSources.isPhotos(it) }) {
+      val exclusions = AndroidDirectoryBrowser.exclusionsFor(context, sourceId)
+      runCatching { for (file in scanner.scan(tree, excludedPaths = exclusions)) total += maxOf(0L, file.size) }
     }
     val photos = AndroidPhotosSources(context)
     val seen = mutableSetOf<String>()
@@ -67,10 +68,14 @@ internal data class FilesRunContext(val binding: String, val sources: Map<String
       }
       val mode = values["backupMode"] ?: if (values.containsKey("intervalHours")) "scheduled" else "live"
       if (mode !in listOf("live", "scheduled")) throw FilesFailure("queue_unavailable")
+      val exclusions = AndroidDirectoryBrowser.canonicalExclusions(values["directoryExclusions"])
       val canonical = JSONArray().put(revision)
         .put(interval).put(time).put(JSONArray().apply {
           sources.forEach { (id, reference) -> put(JSONArray().put(id).put(reference)) }
-        }).apply { if (values.containsKey("backupMode")) put(mode) }.toString()
+        }).apply {
+          if (values.containsKey("backupMode")) put(mode)
+          if (exclusions.length() > 0) put(exclusions)
+        }.toString()
       val hash = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
       return FilesRunContext(hash, sources.toMap())

@@ -2,31 +2,37 @@ import Foundation
 import Photos
 
 final class IosSourceScanner {
-  func scanDirectory(bookmark: String) throws -> [IosQueuedSourceFile] {
+  func scanDirectory(bookmark: String, excludedPaths: Set<String> = []) throws -> [IosQueuedSourceFile] {
     guard let bookmarkData = Data(base64Encoded: bookmark) else { throw sourceError("The directory reference is invalid.") }
     var stale = false
     let root = try URL(resolvingBookmarkData: bookmarkData, bookmarkDataIsStale: &stale)
     guard !stale, root.startAccessingSecurityScopedResource() else { throw sourceError("The selected directory is unavailable.") }
     defer { root.stopAccessingSecurityScopedResource() }
 
-    let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]
+    let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey]
     var enumerationError: Error?
     guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys,
       options: [.skipsHiddenFiles], errorHandler: { _, error in enumerationError = error; return false }) else {
       throw sourceError("Could not enumerate the selected directory.")
     }
     var files: [IosQueuedSourceFile] = []
+    let base = root.standardizedFileURL.pathComponents
     for case let fileUrl as URL in enumerator {
       let values = try fileUrl.resourceValues(forKeys: Set(keys))
       if values.isSymbolicLink == true { enumerator.skipDescendants(); continue }
-      guard values.isRegularFile == true else { continue }
-      let base = root.standardizedFileURL.pathComponents
       let components = fileUrl.standardizedFileURL.pathComponents
-      guard components.starts(with: base), components.count > base.count,
-        let byteCount = values.fileSize, byteCount >= 0, let date = values.contentModificationDate else {
+      guard components.starts(with: base), components.count > base.count else {
         throw IosPairingFailure.native("source_unavailable")
       }
       let relativePath = components.dropFirst(base.count).joined(separator: "/")
+      if !excludedPaths.isEmpty && IosDirectoryBrowser.isExcluded(relativePath, excluded: excludedPaths) {
+        if values.isDirectory == true { enumerator.skipDescendants() }
+        continue
+      }
+      guard values.isRegularFile == true else { continue }
+      guard let byteCount = values.fileSize, byteCount >= 0, let date = values.contentModificationDate else {
+        throw IosPairingFailure.native("source_unavailable")
+      }
       _ = try IosFilesSource.components(relativePath)
       let size = Int64(byteCount)
       let modified = Int64(date.timeIntervalSince1970)

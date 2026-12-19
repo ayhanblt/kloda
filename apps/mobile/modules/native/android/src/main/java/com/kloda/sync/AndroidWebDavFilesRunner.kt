@@ -2,7 +2,7 @@ package com.kloda.sync
 
 import android.content.Context
 
-internal class AndroidWebDavFilesRunner(context: Context, private val publisher: AndroidWebDavPublisher,
+internal class AndroidWebDavFilesRunner(private val context: Context, private val publisher: AndroidWebDavPublisher,
   private val onItemDone: (Long) -> Unit = {}) {
   private val scanner = AndroidSafSourceScanner(context.contentResolver)
   private val snapshots = publisher.snapshots
@@ -14,7 +14,8 @@ internal class AndroidWebDavFilesRunner(context: Context, private val publisher:
     for ((source, tree) in sources.filterValues { !AndroidPhotosSources.isPhotos(it) }) {
       check()
       try {
-        for (file in scanner.scan(tree)) {
+        val exclusions = AndroidDirectoryBrowser.exclusionsFor(context, source)
+        for (file in scanner.scan(tree, excludedPaths = exclusions)) {
           check()
           try { publish(file, source, tree) }
           catch (error: FilesFailure) {

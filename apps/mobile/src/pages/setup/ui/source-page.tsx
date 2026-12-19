@@ -1,21 +1,31 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Check, Folder, FolderOpen, FolderPlus, Images, Lock, ShieldCheck, Trash2 } from 'lucide-react-native';
+import { ArrowRight, Folder, FolderOpen, Images, Lock, ShieldCheck, Trash2 } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
-import { Text } from '../../../shared/ui/text';
+import type { NativeDirectorySource } from '../../../../modules/native/src/KlodaSyncRuntimeModule';
 import type { BackupSetupModel } from '../../../features/backup-setup/model/use-backup-setup';
+import { useMediaBuckets } from '../../../features/backup-setup/model/use-media-buckets';
+import { AlbumPreviewModal } from '../../../features/backup-setup/ui/album-preview-modal';
+import { FilesExplorerModal } from '../../../features/backup-setup/ui/files-explorer-modal';
+import { FilesShortcuts } from '../../../features/backup-setup/ui/files-shortcuts';
+import { PhotoAlbumsGrid } from '../../../features/backup-setup/ui/photo-albums-grid';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
+import { formatBytes } from '../../../shared/lib/format-bytes';
+import { useThemeColors } from '../../../shared/theme/theme-provider';
 import { HeroEmptyVisual } from '../../../shared/ui/hero-empty-visual';
 import { IconTile, NoticeBox, PillSegmented, RichCard, SectionLabel, StepsBar } from '../../../shared/ui/rich';
+import { Text } from '../../../shared/ui/text';
 import { MobileSurface } from '../../../widgets/mobile-surface/ui';
-import { useThemeColors } from '../../../shared/theme/theme-provider';
 
 export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupModel; onBack: () => void; onNext: () => void }) {
   const colors = useThemeColors();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [tab, setTab] = useState<'photos' | 'files'>('photos');
+  const [explorerSource, setExplorerSource] = useState<NativeDirectorySource | null>(null);
   const photoSources = m.sources.filter((source) => source.kind === 'photos');
-  const directorySources = m.sources.filter((source) => source.kind === 'directory');
+  const directorySources = m.sources.filter((source): source is NativeDirectorySource => source.kind === 'directory');
+  const selectedPhotoNames = useMemo(() => new Set(m.sources.map((s) => s.displayName)), [m.sources]);
+  const media = useMediaBuckets(m.photoAlbums);
 
   return (
     <MobileSurface
@@ -74,9 +84,14 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
                     <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-1">
                       <Lock size={19} color={colors['text-secondary']} />
                     </View>
-                    <Text className="min-w-0 flex-1 text-sm font-inter-medium text-primary-text">
-                      {t('onboarding.choosePhotoAlbum')}
-                    </Text>
+                    <View className="min-w-0 flex-1 gap-0.5">
+                      <Text className="text-sm font-inter-medium text-primary-text">
+                        {t('onboarding.choosePhotoAlbum')}
+                      </Text>
+                      <Text className="font-sans text-xs text-secondary-text">
+                        {t('ui.sources.loadAlbumsHint')}
+                      </Text>
+                    </View>
                   </Pressable>
                 )}
               </View>
@@ -128,29 +143,14 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
             </View>
           )}
 
-          {m.photoAlbums.length > 0 && (
-            <View className="gap-2">
-              {m.photoAlbums.map((album) => {
-                const alreadyPicked = m.sources.some((s) => s.displayName === album.displayName);
-                return (
-                  <Pressable
-                    key={album.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={album.displayName}
-                    onPress={() => m.sourceAction(() => m.selectPhotoAlbum(album))}
-                    className="min-h-[64px] flex-row items-center gap-3 rounded-3xl border border-border-subtle bg-surface-1 p-3.5 active:opacity-80"
-                  >
-                    <IconTile tone={alreadyPicked ? 'brand' : 'neutral'}>
-                      {alreadyPicked
-                        ? <Check size={19} color={colors['brand-text']} />
-                        : <Images size={19} color={colors['text-secondary']} />}
-                    </IconTile>
-                    <Text className="min-w-0 flex-1 text-base font-inter-semibold text-primary-text">{album.displayName}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
+          <PhotoAlbumsGrid
+            albums={m.photoAlbums}
+            selectedNames={selectedPhotoNames}
+            coverUris={media.coverUris}
+            canPreview={media.canPreview}
+            onSelectAlbum={(album) => m.sourceAction(() => m.selectPhotoAlbum(album))}
+            onPreviewAlbum={media.openPreview}
+          />
         </View>
       ) : (
         <View className="gap-3">
@@ -158,12 +158,7 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
             {directorySources.length === 0 && (
               <HeroEmptyVisual visual={{ kind: 'reason', reason: 'folder' }} className="aspect-[2.2] w-full rounded-2xl" />
             )}
-            <PairingButton
-              variant="secondary"
-              icon={<FolderPlus size={20} color={colors['text-primary']} />}
-              onPress={() => m.sourceAction(m.selectDirectory)}
-              label={t('onboarding.chooseFolder')}
-            />
+            <FilesShortcuts onSelectPreset={(preset) => m.sourceAction(() => m.selectDirectory(preset))} />
           </RichCard>
         </View>
       )}
@@ -171,31 +166,68 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
       {directorySources.length > 0 && (
         <View className="gap-2.5">
           {tab === 'photos' && <SectionLabel title={t('ui.sources.files')} count={directorySources.length} />}
-          {directorySources.map((source) => (
-            <RichCard key={source.id} className="p-3.5">
-              <View className="flex-row items-center gap-3">
-                <IconTile tone="brand">
-                  <Folder size={20} color={colors['brand-text']} />
-                </IconTile>
-                <View className="min-w-0 flex-1 gap-0.5">
-                  <Text className="text-base font-inter-semibold text-primary-text">{source.displayName}</Text>
-                  {m.sourceAccess[source.id] === false && (
-                    <Text accessibilityRole="alert" className="font-sans text-sm text-danger-text">
-                      {t('onboarding.sourceUnavailable')}
-                    </Text>
-                  )}
+          {directorySources.map((source) => {
+            const summary = m.folderSummaries[source.id];
+            const excludedCount = m.exclusions[source.id]?.length ?? 0;
+            const summaryText = summary
+              ? t(summary.truncated ? 'ui.sources.summaryItemsTruncated' : 'ui.sources.summaryItems', {
+                count: summary.itemCount,
+                size: formatBytes(summary.totalBytes, i18n.language),
+              })
+              : null;
+            return (
+              <RichCard key={source.id} className="gap-2.5 p-3.5">
+                <View className="flex-row items-center gap-3">
+                  <IconTile tone="brand">
+                    <Folder size={20} color={colors['brand-text']} />
+                  </IconTile>
+                  <View className="min-w-0 flex-1 gap-0.5">
+                    <Text className="text-base font-inter-semibold text-primary-text">{source.displayName}</Text>
+                    {summaryText && (
+                      <Text className="font-sans text-xs text-secondary-text">{summaryText}</Text>
+                    )}
+                    {m.sourceAccess[source.id] === false && (
+                      <Text accessibilityRole="alert" className="font-sans text-sm text-danger-text">
+                        {t('onboarding.sourceUnavailable')}
+                      </Text>
+                    )}
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t('onboarding.removeSource', { name: source.displayName })}
+                    onPress={() => m.sourceAction(() => m.removeSource(source))}
+                    className="h-10 w-10 items-center justify-center rounded-full bg-surface-2 active:opacity-75"
+                  >
+                    <Trash2 size={18} color={colors['danger-text']} />
+                  </Pressable>
                 </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('onboarding.removeSource', { name: source.displayName })}
-                  onPress={() => m.sourceAction(() => m.removeSource(source))}
-                  className="h-10 w-10 items-center justify-center rounded-full bg-surface-2 active:opacity-75"
-                >
-                  <Trash2 size={18} color={colors['danger-text']} />
-                </Pressable>
-              </View>
-            </RichCard>
-          ))}
+                {(excludedCount > 0 || m.supportsDirectoryExplorer) && (
+                  <View className="flex-row items-center justify-between gap-2 border-t border-border-subtle pt-2.5">
+                    {excludedCount > 0 ? (
+                      <View className="rounded-full bg-surface-2 px-2.5 py-1">
+                        <Text className="font-sans text-xs text-secondary-text">
+                          {t('ui.sources.excludedBadge', { count: excludedCount })}
+                        </Text>
+                      </View>
+                    ) : <View />}
+                    {m.supportsDirectoryExplorer && (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('ui.sources.browseContents')}
+                        onPress={() => setExplorerSource(source)}
+                        className="flex-row items-center gap-1.5 rounded-xl bg-surface-2 px-3 py-1.5 active:opacity-80"
+                      >
+                        <FolderOpen size={14} color={colors['brand-text']} />
+                        <Text className="text-xs font-inter-semibold text-primary-text">
+                          {t('ui.sources.browseContents')}
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
+                )}
+              </RichCard>
+            );
+          })}
         </View>
       )}
 
@@ -225,6 +257,26 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
           <ArrowRight size={18} color={colors['on-brand']} />
         </View>
       </Pressable>
+
+      <FilesExplorerModal
+        visible={explorerSource !== null}
+        sourceId={explorerSource?.id ?? null}
+        sourceName={explorerSource?.displayName ?? ''}
+        exclusions={explorerSource ? (m.exclusions[explorerSource.id] ?? []) : []}
+        onToggleExclusion={m.toggleExclusion}
+        onClose={() => setExplorerSource(null)}
+      />
+
+      <AlbumPreviewModal
+        album={media.previewAlbum}
+        items={media.previewItems}
+        hasMore={media.previewHasMore}
+        loading={media.previewLoading}
+        thumbs={media.previewThumbs}
+        onRequestThumb={media.requestThumb}
+        onLoadMore={media.loadMorePreview}
+        onClose={media.closePreview}
+      />
     </MobileSurface>
   );
 }

@@ -9,7 +9,12 @@ final class IosWebDavFilesRunner {
     for source in try IosFilesSelection.current() {
       try publisher.check()
       let files: [IosQueuedSourceFile]
-      do { files = try IosSourceScanner().scanDirectory(bookmark: source.bookmark) }
+      do {
+        files = try IosSourceScanner().scanDirectory(
+          bookmark: source.bookmark,
+          excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id)
+        )
+      }
       catch { errorCode = Self.code(error); continue }
       for file in files {
         try publisher.check()

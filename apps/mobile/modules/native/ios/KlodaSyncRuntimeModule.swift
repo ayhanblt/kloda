@@ -78,11 +78,27 @@ public class KlodaSyncRuntimeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("KlodaSyncRuntime")
 
-    AsyncFunction("pickDirectory") { (_: String) async throws -> [String: String]? in
+    AsyncFunction("pickDirectory") { (_: String, _: String?) async throws -> [String: String]? in
       guard let selection = await self.presentDirectoryPicker() else {
         return nil
       }
       return try self.saveDirectorySource(selection)
+    }
+
+    AsyncFunction("listDirectory") { (sourceId: String, relativePath: String) throws -> [[String: Any]] in
+      try IosDirectoryBrowser.listDirectory(sourceId: sourceId, relativePath: relativePath)
+    }
+
+    AsyncFunction("getDirectorySummary") { (sourceId: String, relativePath: String) throws -> [String: Any] in
+      try IosDirectoryBrowser.getDirectorySummary(sourceId: sourceId, relativePath: relativePath)
+    }
+
+    AsyncFunction("getDirectoryExclusions") { (sourceId: String) -> [String] in
+      IosDirectoryBrowser.exclusions(for: sourceId)
+    }
+
+    AsyncFunction("setDirectoryExclusions") { (sourceId: String, excludedPaths: [String]) throws -> [String] in
+      try IosDirectoryBrowser.setExclusions(sourceId: sourceId, paths: excludedPaths)
     }
 
     AsyncFunction("loadDirectorySources") { () -> [[String: String]] in
@@ -100,7 +116,8 @@ public class KlodaSyncRuntimeModule: Module {
       let directorySources = UserDefaults.standard.array(forKey: self.directorySourcesKey) as? [[String: String]] ?? []
       for source in directorySources {
         guard let id = source["id"], let bookmark = source["reference"] else { continue }
-        queuedFiles += try journal.replaceSourceFiles(sourceId: id, files: scanner.scanDirectory(bookmark: bookmark))
+        let excluded = IosDirectoryBrowser.exclusionSet(for: id)
+        queuedFiles += try journal.replaceSourceFiles(sourceId: id, files: scanner.scanDirectory(bookmark: bookmark, excludedPaths: excluded))
       }
       let photoSources = UserDefaults.standard.array(forKey: self.photoSourcesKey) as? [[String: String]] ?? []
       for source in photoSources {
@@ -121,11 +138,30 @@ public class KlodaSyncRuntimeModule: Module {
       return try self.savePhotoSource(reference: "photos-library", displayName: "Photos library")
     }
 
-    AsyncFunction("loadPhotoAlbums") { () async -> [[String: String]] in
+    AsyncFunction("loadPhotoAlbums") { () async -> [[String: Any]] in
       guard await self.requestPhotoLibraryAuthorization() else {
         return []
       }
       return self.photoAlbums()
+    }
+
+    AsyncFunction("listMediaBuckets") { () async -> [[String: Any]] in
+      guard await self.requestPhotoLibraryAuthorization() else {
+        return []
+      }
+      return self.photoAlbums()
+    }
+
+    AsyncFunction("albumCoverPreview") { (albumId: String) throws -> String? in
+      try IosGallery.albumCoverPreview(albumId)
+    }
+
+    AsyncFunction("albumPreviewPage") { (albumId: String, offset: Int) throws -> [String: Any] in
+      try IosGallery.albumPreviewPage(albumId, offset)
+    }
+
+    AsyncFunction("albumPreviewThumb") { (albumId: String, assetId: String) throws -> String? in
+      try IosGallery.albumPreviewThumb(albumId, assetId)
     }
 
     AsyncFunction("selectPhotoAlbum") { (id: String) async throws -> [String: String]? in
@@ -236,7 +272,12 @@ public class KlodaSyncRuntimeModule: Module {
   private func removeSource(id: String, forKey key: String) throws {
     try IosSyncJournal().removeSource(sourceId: id)
     let sources = UserDefaults.standard.array(forKey: key) as? [[String: String]] ?? []
-    try IosWebDavContext.mutate { UserDefaults.standard.set(sources.filter { $0["id"] != id }, forKey: key) }
+    try IosWebDavContext.mutate {
+      UserDefaults.standard.set(sources.filter { $0["id"] != id }, forKey: key)
+      if key == self.directorySourcesKey {
+        IosDirectoryBrowser.removeExclusions(for: id)
+      }
+    }
     IosAutomaticCoordinator.shared.settingsChanged()
   }
 
@@ -302,13 +343,28 @@ public class KlodaSyncRuntimeModule: Module {
     return source
   }
 
-  private func photoAlbums() -> [[String: String]] {
+  private func photoAlbums() -> [[String: Any]] {
     let collections = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil)
-    var albums: [[String: String]] = []
+    let options = PHFetchOptions()
+    options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+    options.predicate = NSPredicate(
+      format: "mediaType == %d OR mediaType == %d",
+      PHAssetMediaType.image.rawValue,
+      PHAssetMediaType.video.rawValue
+    )
+    var albums: [[String: Any]] = []
     collections.enumerateObjects { collection, _, _ in
-      if let displayName = collection.localizedTitle {
-        albums.append(["displayName": displayName, "id": collection.localIdentifier])
+      guard let displayName = collection.localizedTitle else { return }
+      let assets = PHAsset.fetchAssets(in: collection, options: options)
+      var row: [String: Any] = [
+        "displayName": displayName,
+        "id": collection.localIdentifier,
+        "itemCount": assets.count
+      ]
+      if let coverId = assets.firstObject?.localIdentifier {
+        row["coverAssetId"] = coverId
       }
+      albums.append(row)
     }
     return albums
   }

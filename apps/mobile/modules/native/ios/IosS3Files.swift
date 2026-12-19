@@ -19,7 +19,10 @@ final class IosS3Files {
     }
     for source in sources.files {
       try check()
-      for file in try IosSourceScanner().scanDirectory(bookmark: source.bookmark) {
+      for file in try IosSourceScanner().scanDirectory(
+        bookmark: source.bookmark,
+        excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id)
+      ) {
         try check()
         if let copying, !copying.matches(source: source.id, reference: file.reference) { continue }
         let prepared = try snapshots.prepare(sourceId: source.id, bookmark: source.bookmark, file: file, cancelled: { (try? check()) == nil })

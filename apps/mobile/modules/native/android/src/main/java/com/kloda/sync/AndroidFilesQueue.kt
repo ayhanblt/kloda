@@ -193,7 +193,8 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
         scanCancellation = cancellation
         try {
           checkPaused()
-          val files = if (AndroidPhotosSources.isPhotos(tree)) media.scan(tree, cancellation) else scanner.scan(tree, cancellation)
+          val exclusions = AndroidDirectoryBrowser.exclusionsFor(context, source)
+          val files = if (AndroidPhotosSources.isPhotos(tree)) media.scan(tree, cancellation) else scanner.scan(tree, cancellation, exclusions)
           journal.reconcileSourceFiles(source, tree, files.onEach { checkPaused() })
         } finally { scanCancellation = null }
         var retainedAfter: String? = null

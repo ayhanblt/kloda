@@ -2,7 +2,7 @@
   "expo": {
     "name": "Kloda",
     "slug": "kloda",
-    "version": "1.0.0",
+    "version": "1.0.2",
     "icon": "./assets/icon.png",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
@@ -28,7 +28,8 @@
           "iosAppId": "ca-app-pub-3940256099942544~1458002511",
           "userTrackingUsageDescription": "Kloda uses this identifier to show relevant ads in official free store releases."
         }
-      ]
+      ],
+      "expo-image"
     ],
     "ios": {
       "bundleIdentifier": "com.kloda.app",

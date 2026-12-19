@@ -69,7 +69,10 @@ enum IosPhotosSource {
     var total: Int64 = 0
     let fileSelections = files ?? ((try? IosFilesSelection.current()) ?? [])
     for source in fileSelections {
-      guard let scanned = try? IosSourceScanner().scanDirectory(bookmark: source.bookmark) else { continue }
+      guard let scanned = try? IosSourceScanner().scanDirectory(
+        bookmark: source.bookmark,
+        excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id)
+      ) else { continue }
       for item in scanned where item.size > 0 { total += item.size }
     }
     return total

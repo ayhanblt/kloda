@@ -1,7 +1,7 @@
 {
   "name": "@kloda/mobile",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.2",
   "main": "expo/AppEntry",
   "scripts": {
     "dev": "expo start --dev-client",
@@ -12,10 +12,12 @@
   },
   "dependencies": {
     "@gorhom/bottom-sheet": "5.2.14",
+    "@shopify/flash-list": "2.0.2",
     "expo": "~57.0.26",
     "expo-camera": "57.0.6",
     "expo-dev-client": "~57.0.0",
     "expo-font": "~57.0.4",
+    "expo-image": "~57.0.5",
     "expo-secure-store": "~57.0.4",
     "i18next": "^26.4.2",
     "lucide-react-native": "1.52.0",

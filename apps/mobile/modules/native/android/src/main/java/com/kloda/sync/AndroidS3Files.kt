@@ -17,7 +17,8 @@ internal class AndroidS3Files(private val app: Context, private val profiles: An
     val scanner = AndroidSafSourceScanner(app.contentResolver)
     for ((source, tree) in sources.sources.sources.filterValues { !AndroidPhotosSources.isPhotos(it) }) {
       check()
-      for (file in scanner.scan(tree)) {
+      val exclusions = AndroidDirectoryBrowser.exclusionsFor(app, source)
+      for (file in scanner.scan(tree, excludedPaths = exclusions)) {
         check(); if (copying != null && !copying.matches(source, file.reference)) continue
         val staged = snapshots.stage(tree, file.reference)
         val job = AndroidS3Job(staged.id, journal.installation(), captured.context, captured.profile.target, source, file.reference,

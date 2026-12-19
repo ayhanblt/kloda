@@ -10,6 +10,7 @@ export function MobileSurface({
   onBack,
   backLabel,
   headerTop,
+  scrollable = true,
   children,
 }: {
   title: string;
@@ -17,22 +18,29 @@ export function MobileSurface({
   onBack?: () => void;
   backLabel?: string;
   headerTop?: ReactNode;
+  scrollable?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
+  const content = (
+    <View className="mx-auto w-full max-w-[440px] gap-4 px-4 pb-36 pt-3">
+      {onBack && <BackLink label={backLabel ?? t('onboarding.back')} onPress={onBack} />}
+      {headerTop}
+      <View className="gap-1.5">
+        <Text accessibilityRole="header" className="text-[28px] font-inter-semibold leading-8 tracking-tight text-primary-text">
+          {title}
+        </Text>
+        {description && <Text className="font-sans text-sm leading-5 text-secondary-text">{description}</Text>}
+      </View>
+      {children}
+    </View>
+  );
+  if (!scrollable) {
+    return <View className="flex-1 bg-background">{content}</View>;
+  }
   return (
     <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" className="flex-1 bg-background">
-      <View className="mx-auto w-full max-w-[440px] gap-4 px-4 pb-36 pt-3">
-        {onBack && <BackLink label={backLabel ?? t('onboarding.back')} onPress={onBack} />}
-        {headerTop}
-        <View className="gap-1.5">
-          <Text accessibilityRole="header" className="text-[28px] font-inter-semibold leading-8 tracking-tight text-primary-text">
-            {title}
-          </Text>
-          {description && <Text className="font-sans text-sm leading-5 text-secondary-text">{description}</Text>}
-        </View>
-        {children}
-      </View>
+      {content}
     </ScrollView>
   );
 }

@@ -7,10 +7,14 @@ import android.os.CancellationSignal
 import android.provider.DocumentsContract
 
 internal class AndroidSafSourceScanner(private val contentResolver: ContentResolver) {
-  fun scan(treeReference: String, cancellation: CancellationSignal? = null): Sequence<QueuedSourceFile> = sequence {
+  fun scan(
+    treeReference: String,
+    cancellation: CancellationSignal? = null,
+    excludedPaths: Set<String> = emptySet()
+  ): Sequence<QueuedSourceFile> = sequence {
     val treeUri = permittedTree(treeReference)
     val rootDocumentId = DocumentsContract.getTreeDocumentId(treeUri)
-    yieldAll(scanDirectory(treeUri, rootDocumentId, "", emptySet(), cancellation))
+    yieldAll(scanDirectory(treeUri, rootDocumentId, "", emptySet(), cancellation, excludedPaths))
   }
 
   fun permittedTree(reference: String): Uri {
@@ -60,7 +64,14 @@ internal class AndroidSafSourceScanner(private val contentResolver: ContentResol
     return directories.any { listedDescendant(tree, it, target, ancestors + parent, cancellation, check) }
   }
 
-  private fun scanDirectory(treeUri: Uri, documentId: String, prefix: String, ancestors: Set<String>, cancellation: CancellationSignal?): Sequence<QueuedSourceFile> = sequence {
+  private fun scanDirectory(
+    treeUri: Uri,
+    documentId: String,
+    prefix: String,
+    ancestors: Set<String>,
+    cancellation: CancellationSignal?,
+    excludedPaths: Set<String>
+  ): Sequence<QueuedSourceFile> = sequence {
     cancellation?.throwIfCanceled()
     if (documentId in ancestors || ancestors.size >= 256) throw FilesFailure("backup_path_rejected")
     permittedTree(treeUri.toString())
@@ -93,11 +104,12 @@ internal class AndroidSafSourceScanner(private val contentResolver: ContentResol
           throw FilesFailure("backup_path_rejected")
         }
         val relativePath = if (prefix.isEmpty()) name else "$prefix/$name"
+        if (AndroidDirectoryBrowser.isExcluded(relativePath, excludedPaths)) continue
         if (cursor.getString(mimeTypeIndex) == DocumentsContract.Document.MIME_TYPE_DIR) {
           val child = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId).toString()
           // Pre29 discovery already traverses provider edges; actual opens revalidate independently.
           if (Build.VERSION.SDK_INT >= 29) checkedDocument(treeUri.toString(), child, cancellation)
-          yieldAll(scanDirectory(treeUri, childId, relativePath, ancestors + documentId, cancellation))
+          yieldAll(scanDirectory(treeUri, childId, relativePath, ancestors + documentId, cancellation, excludedPaths))
         } else {
           val size = if (cursor.isNull(sizeIndex)) 0L else cursor.getLong(sizeIndex)
           val modified = if (cursor.isNull(modifiedIndex)) 0L else cursor.getLong(modifiedIndex)

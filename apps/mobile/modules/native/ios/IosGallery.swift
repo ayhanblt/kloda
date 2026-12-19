@@ -67,12 +67,82 @@ enum IosGallery {
   }
   static func preview(_ source: String, _ id: String, _ detail: Bool) throws -> String? {
     let selected = try selection(source), asset = try checked(source, id)
+    let encoded = renderThumb(for: asset, edge: detail ? 1024 : 256)
+    _ = try checked(source, id)
+    guard try selection(source) == selected else { throw IosPairingFailure.native("source_changed") }
+    return encoded
+  }
+
+  private static func albumAssets(_ albumId: String) throws -> PHFetchResult<PHAsset> {
+    guard !albumId.isEmpty, albumId.utf8.count <= 4096 else {
+      throw IosPairingFailure.native("invalid_request")
+    }
+    guard permission() != "denied" else { throw IosPairingFailure.native("photo_permission_lost") }
+    guard let album = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [albumId], options: nil).firstObject,
+          album.assetCollectionSubtype == .albumRegular else {
+      throw IosPairingFailure.native("source_unavailable")
+    }
+    let options = PHFetchOptions()
+    options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+    options.predicate = NSPredicate(
+      format: "mediaType == %d OR mediaType == %d",
+      PHAssetMediaType.image.rawValue,
+      PHAssetMediaType.video.rawValue
+    )
+    return PHAsset.fetchAssets(in: album, options: options)
+  }
+
+  static func albumCoverPreview(_ albumId: String) throws -> String? {
+    let result = try albumAssets(albumId)
+    guard let cover = result.firstObject else { return nil }
+    return renderThumb(for: cover, edge: 256)
+  }
+
+  static func albumPreviewPage(_ albumId: String, _ offset: Int) throws -> [String: Any] {
+    guard offset >= 0, offset <= Int.max - 24 else { throw IosPairingFailure.native("invalid_request") }
+    let result = try albumAssets(albumId)
+    let end = min(result.count, offset + 24)
+    var items: [[String: Any]] = []
+    if offset < end {
+      for index in offset..<end {
+        let asset = result.object(at: index)
+        var row: [String: Any] = [
+          "id": asset.localIdentifier,
+          "name": PHAssetResource.assetResources(for: asset).first?.originalFilename ?? asset.localIdentifier,
+          "width": asset.pixelWidth,
+          "height": asset.pixelHeight,
+          "video": asset.mediaType == .video
+        ]
+        if let created = asset.creationDate {
+          let milliseconds = created.timeIntervalSince1970 * 1000
+          if milliseconds.isFinite && abs(milliseconds) <= 8640000000000000 {
+            row["created"] = String(Int64(milliseconds))
+          }
+        }
+        items.append(row)
+      }
+    }
+    return ["items": items, "hasMore": end < result.count]
+  }
+
+  static func albumPreviewThumb(_ albumId: String, _ assetId: String) throws -> String? {
+    guard !assetId.isEmpty, assetId.utf8.count <= 4096 else {
+      throw IosPairingFailure.native("invalid_request")
+    }
+    let result = try albumAssets(albumId)
+    guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [assetId], options: nil).firstObject,
+          result.index(of: asset) != NSNotFound else {
+      throw IosPairingFailure.native("source_changed")
+    }
+    return renderThumb(for: asset, edge: 256)
+  }
+
+  private static func renderThumb(for asset: PHAsset, edge: Int) -> String? {
     let options = PHImageRequestOptions()
     options.isNetworkAccessAllowed = false
     options.isSynchronous = true
     options.deliveryMode = .highQualityFormat
     options.resizeMode = .exact
-    let edge = detail ? 1024 : 256
     var data: Data?
     PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: edge, height: edge),
       contentMode: .aspectFit, options: options) { image, info in
@@ -87,8 +157,6 @@ enum IosGallery {
         image.draw(in: CGRect(origin: .zero, size: size))
       }.jpegData(compressionQuality: 0.75)
     }
-    _ = try checked(source, id)
-    guard try selection(source) == selected else { throw IosPairingFailure.native("source_changed") }
     guard let data, data.count <= 1048576 else { return nil }
     return "data:image/jpeg;base64," + data.base64EncodedString()
   }

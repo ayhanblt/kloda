@@ -2,6 +2,23 @@ import { NativeModule, requireNativeModule } from 'expo';
 
 export type NativeSourceKind = 'directory' | 'photos';
 
+export type DirectoryShortcutPreset = 'documents' | 'whatsapp' | 'dcim' | 'custom';
+
+export interface NativeDirectoryEntry {
+  name: string;
+  relativePath: string;
+  isDirectory: boolean;
+  sizeBytes: number;
+  lastModified: number;
+  mimeType: string;
+}
+
+export interface NativeDirectorySummary {
+  itemCount: number;
+  totalBytes: number;
+  truncated: boolean;
+}
+
 export interface NativeDirectorySource {
   displayName: string;
   id: string;
@@ -17,8 +34,27 @@ export interface NativePhotoSource {
 }
 
 export interface NativePhotoAlbum {
+  coverAssetId?: string;
   displayName: string;
   id: string;
+  itemCount?: number;
+  latestModified?: number;
+  relativePath?: string;
+  totalBytes?: number;
+}
+
+export interface NativeAlbumPreviewItem {
+  created?: number;
+  height: number;
+  id: string;
+  name: string;
+  video: boolean;
+  width: number;
+}
+
+export interface NativeAlbumPreviewPage {
+  hasMore: boolean;
+  items: NativeAlbumPreviewItem[];
 }
 
 export interface NativeSourceAccess {
@@ -51,11 +87,19 @@ declare class KlodaSyncRuntimeModule extends NativeModule<{}> {
   loadPhotoSources(): Promise<NativePhotoSource[]>;
   loadSchedule(): Promise<NativeSchedule>;
   loadStorageConfig(): Promise<NativeStorageConfig | null>;
-  pickDirectory(request: string): Promise<NativeDirectorySource | null>;
+  pickDirectory(request: string, initialFolder?: string): Promise<NativeDirectorySource | null>;
+  listDirectory?(sourceId: string, relativePath: string): Promise<NativeDirectoryEntry[]>;
+  getDirectorySummary?(sourceId: string): Promise<NativeDirectorySummary>;
+  getDirectoryExclusions?(sourceId: string): Promise<string[]>;
+  setDirectoryExclusions?(sourceId: string, exclusions: string[]): Promise<void>;
   prepareSourceJobs(): Promise<NativeSourceJobPreparation>;
   removeDirectorySource(id: string): Promise<void>;
   removePhotoSource(id: string): Promise<void>;
   loadPhotoAlbums(): Promise<NativePhotoAlbum[]>;
+  listMediaBuckets?(): Promise<NativePhotoAlbum[]>;
+  albumCoverPreview?(albumId: string, coverAssetId?: string): Promise<string | null>;
+  albumPreviewPage?(albumId: string, offset: number, limit?: number): Promise<NativeAlbumPreviewPage>;
+  albumPreviewThumb?(albumId: string, assetId: string): Promise<string | null>;
   validateDirectorySources(): Promise<NativeSourceAccess[]>;
   selectPhotoAlbum(id: string): Promise<NativePhotoSource | null>;
   selectPhotoLibrary(): Promise<NativePhotoSource | null>;

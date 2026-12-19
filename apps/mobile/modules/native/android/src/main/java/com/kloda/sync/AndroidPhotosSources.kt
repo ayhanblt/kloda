@@ -35,11 +35,12 @@ internal class AndroidPhotosSources(private val context: Context) {
         else granted(Manifest.permission.READ_EXTERNAL_STORAGE)
       return media && (sdk < 29 || granted(Manifest.permission.ACCESS_MEDIA_LOCATION))
     }
-    private fun albumReference(id: String): String {
+    fun albumReferenceFor(id: String): String {
       val fields = id.split(':', limit = 2)
       if (fields.size != 2 || fields.any { it.isEmpty() }) throw FilesFailure("source_changed")
       return "$albumPrefix$id"
     }
+    private fun albumReference(id: String): String = albumReferenceFor(id)
   }
 
   private val preferences get() = context.getSharedPreferences("kloda-sync", 0)
@@ -86,7 +87,7 @@ internal class AndroidPhotosSources(private val context: Context) {
   fun selectAlbum(id: String): Map<String, String>? {
     val reference = albumReference(id)
     val album = albums().firstOrNull { it["id"] == id } ?: return null
-    return save(reference, album.getValue("displayName"))
+    return save(reference, album.getValue("displayName") as String)
   }
 
   private fun save(reference: String, name: String): Map<String, String> = synchronized(AndroidSyncJournal.sourceLock) {
@@ -107,21 +108,73 @@ internal class AndroidPhotosSources(private val context: Context) {
     AndroidSyncJournal(context).use { it.removeSource(id) }
   }
 
-  fun albums(): List<Map<String, String>> {
+  private data class BucketAccumulator(
+    val id: String,
+    var displayName: String,
+    var relativePath: String,
+    var itemCount: Int = 0,
+    var totalBytes: Long = 0L,
+    var latestModified: Long = -1L,
+    var coverRowId: Long = -1L,
+    var coverAssetId: String = ""
+  )
+
+  fun listMediaBuckets(): List<Map<String, Any>> = albums()
+
+  fun albums(): List<Map<String, Any>> {
     checkPermission()
-    val albums = linkedMapOf<String, String>()
+    val buckets = linkedMapOf<String, BucketAccumulator>()
+    val extraColumns = arrayOf(
+      MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
+      MediaStore.MediaColumns._ID,
+      MediaStore.MediaColumns.SIZE,
+      MediaStore.MediaColumns.DATE_MODIFIED
+    )
+    val projection = folderColumns() + extraColumns
+    val folderCount = folderColumns().size
+    val nameIndex = folderCount
+    val idIndex = folderCount + 1
+    val sizeIndex = folderCount + 2
+    val modifiedIndex = folderCount + 3
     for (collection in collections) {
-      query(collection, folderColumns() + MediaStore.Images.Media.BUCKET_DISPLAY_NAME, null, null, null).use { cursor ->
+      query(collection, projection, null, null, null).use { cursor ->
         while (cursor.moveToNext()) {
           checkPermission()
-          val id = albumId(cursor)
-          val name = cursor.getString(cursor.columnCount - 1)
-          if (id != null && !name.isNullOrBlank()) albums[id] = name
+          val id = albumId(cursor) ?: continue
+          val name = cursor.getString(nameIndex)
+          if (name.isNullOrBlank()) continue
+          val folder = if (Build.VERSION.SDK_INT >= 29) cursor.getString(1).orEmpty()
+          else cursor.getString(0)?.substringBeforeLast('/', "").orEmpty()
+          val rowId = cursor.getLong(idIndex)
+          val size = if (cursor.isNull(sizeIndex)) 0L else maxOf(0L, cursor.getLong(sizeIndex))
+          val modified = if (cursor.isNull(modifiedIndex)) 0L else maxOf(0L, cursor.getLong(modifiedIndex))
+          val entry = buckets.getOrPut(id) { BucketAccumulator(id, name, folder) }
+          entry.displayName = name
+          if (entry.relativePath.isEmpty() && folder.isNotEmpty()) entry.relativePath = folder
+          entry.itemCount += 1
+          entry.totalBytes += size
+          if (modified > entry.latestModified || (modified == entry.latestModified && rowId > entry.coverRowId)) {
+            entry.latestModified = modified
+            entry.coverRowId = rowId
+            entry.coverAssetId = ContentUris.withAppendedId(collection, rowId).toString()
+          }
         }
       }
     }
     checkPermission()
-    return albums.map { (id, name) -> mapOf("id" to id, "displayName" to name) }.sortedBy { it.getValue("displayName") }
+    return buckets.values
+      .sortedBy { it.displayName }
+      .map { bucket ->
+        mapOf(
+          "id" to bucket.id,
+          "displayName" to bucket.displayName,
+          "relativePath" to bucket.relativePath,
+          "itemCount" to bucket.itemCount,
+          "totalBytes" to bucket.totalBytes,
+          "latestModified" to maxOf(0L, bucket.latestModified),
+          "coverAssetId" to bucket.coverAssetId
+        )
+      }
   }
 
   fun scan(source: String, cancellation: CancellationSignal? = null): Sequence<QueuedSourceFile> = sequence {

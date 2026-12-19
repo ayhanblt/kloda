@@ -20,3 +20,13 @@ jest.mock('react-native-google-mobile-ads', () => ({
   },
   TestIds: { INTERSTITIAL: 'ca-app-pub-3940256099942544/1033173712' },
 }));
+
+jest.mock('@shopify/flash-list', () => {
+  const { FlatList } = require('react-native');
+  return { FlashList: FlatList };
+});
+
+jest.mock('expo-image', () => {
+  const { Image } = require('react-native');
+  return { Image };
+});

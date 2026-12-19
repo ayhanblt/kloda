@@ -32,7 +32,8 @@ internal class AndroidFtpsFiles(private val app: Context, private val journal: A
     for ((source, tree) in sources.sources.sources.filterValues { !AndroidPhotosSources.isPhotos(it) }) {
       if (review != null && review.source != source) continue
       check()
-      for (file in scanner.scan(tree)) {
+      val exclusions = AndroidDirectoryBrowser.exclusionsFor(app, source)
+      for (file in scanner.scan(tree, excludedPaths = exclusions)) {
         if (review != null && review.reference != file.reference) continue
         check()
         val staged = snapshots.stage(tree, file.reference)

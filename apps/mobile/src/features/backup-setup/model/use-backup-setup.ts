@@ -1,8 +1,17 @@
 import { requireOptionalNativeModule } from 'expo';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppState } from 'react-native';
-import type { NativeDirectorySource, NativePhotoAlbum, NativePhotoSource, NativeSchedule, NativeSourceAccess, NativeStorageConfig } from '../../../../modules/native/src/KlodaSyncRuntimeModule';
+import type {
+  DirectoryShortcutPreset,
+  NativeDirectorySource,
+  NativeDirectorySummary,
+  NativePhotoAlbum,
+  NativePhotoSource,
+  NativeSchedule,
+  NativeSourceAccess,
+  NativeStorageConfig,
+} from '../../../../modules/native/src/KlodaSyncRuntimeModule';
 import { loadWebDavSettings, testAndSaveWebDavSettings } from '../../../shared/api/webdav-settings';
 import type { MobileStorageForm } from '../../../shared/api/webdav';
 import { webDavDiagnostic, type WebDavDiagnostic } from '../../../shared/api/webdav-diagnostics';
@@ -12,8 +21,12 @@ interface NativeScheduleRuntime {
   loadPhotoSources(): Promise<NativePhotoSource[]>;
   loadSchedule(): Promise<NativeSchedule>;
   loadStorageConfig(): Promise<NativeStorageConfig | null>;
-  pickDirectory(request: string): Promise<NativeDirectorySource | null>;
+  pickDirectory(request: string, initialFolder?: string): Promise<NativeDirectorySource | null>;
+  getDirectorySummary?(sourceId: string): Promise<NativeDirectorySummary>;
+  getDirectoryExclusions?(sourceId: string): Promise<string[]>;
+  setDirectoryExclusions?(sourceId: string, exclusions: string[]): Promise<void>;
   loadPhotoAlbums(): Promise<NativePhotoAlbum[]>;
+  listMediaBuckets?(): Promise<NativePhotoAlbum[]>;
   removeDirectorySource(id: string): Promise<void>;
   removePhotoSource(id: string): Promise<void>;
   selectPhotoAlbum(id: string): Promise<NativePhotoSource | null>;
@@ -36,6 +49,8 @@ export function useBackupSetup() {
   const [storage, setStorage] = useState<MobileStorageForm>({ endpoint: '', password: '', targetPath: 'Kloda', username: '' });
   const [photoAlbums, setPhotoAlbums] = useState<NativePhotoAlbum[]>([]);
   const [sourceAccess, setSourceAccess] = useState<Record<string, boolean>>({});
+  const [folderSummaries, setFolderSummaries] = useState<Record<string, NativeDirectorySummary>>({});
+  const [exclusions, setExclusions] = useState<Record<string, string[]>>({});
   const [savedStorage, setSavedStorage] = useState<Omit<MobileStorageForm, 'password'> | null>(null);
   const [storageTested, setStorageTested] = useState(false);
   const [storageWarning, setStorageWarning] = useState(false);
@@ -46,13 +61,29 @@ export function useBackupSetup() {
   const [storageTesting, setStorageTesting] = useState(false);
   const storageAbort = useRef<AbortController | null>(null);
 
+  const loadFolderMeta = useCallback((sourceId: string) => {
+    if (runtime?.getDirectorySummary) {
+      void runtime.getDirectorySummary(sourceId)
+        .then((summary) => setFolderSummaries((prev) => ({ ...prev, [sourceId]: summary })))
+        .catch(() => undefined);
+    }
+    if (runtime?.getDirectoryExclusions) {
+      void runtime.getDirectoryExclusions(sourceId)
+        .then((list) => setExclusions((prev) => ({ ...prev, [sourceId]: list })))
+        .catch(() => undefined);
+    }
+  }, []);
+
   useEffect(() => {
     void runtime?.loadSchedule().then((schedule) => {
       setBackupMode(schedule.backupMode === 'live' && runtime?.saveLiveSchedule ? 'live' : 'scheduled');
       setIntervalHours(schedule.intervalHours);
       setLocalTime(schedule.localTime);
     }).catch(() => setMessage(t('onboarding.runtimeUnavailable')));
-    void runtime?.loadDirectorySources().then((directorySources) => setSources((currentSources) => [...currentSources, ...directorySources])).catch(() => setMessage(t('onboarding.sourceUnavailable')));
+    void runtime?.loadDirectorySources().then((directorySources) => {
+      setSources((currentSources) => [...currentSources, ...directorySources]);
+      directorySources.forEach(({ id }) => loadFolderMeta(id));
+    }).catch(() => setMessage(t('onboarding.sourceUnavailable')));
     void runtime?.loadPhotoSources?.().then((photoSources) => setSources((currentSources) => [...currentSources, ...photoSources])).catch(() => setMessage(t('onboarding.sourceUnavailable')));
     const version = storageVersion.current;
     void loadWebDavSettings().then(async (saved) => {
@@ -91,14 +122,34 @@ export function useBackupSetup() {
     setMessage(null);
     void action().catch(() => setMessage(t('onboarding.sourceUnavailable')));
   };
-  const selectDirectory = async () => {
+  const selectDirectory = async (preset?: DirectoryShortcutPreset) => {
     if (!runtime) return setMessage(t('onboarding.runtimeUnavailable'));
-    const selected = await runtime.pickDirectory('source');
+    const initialFolder = preset && preset !== 'custom' ? preset : undefined;
+    const selected = initialFolder !== undefined
+      ? await runtime.pickDirectory('source', initialFolder)
+      : await runtime.pickDirectory('source');
     if (selected) {
       setSources((currentSources) => currentSources.some(({ id }) => id === selected.id) ? currentSources : [...currentSources, selected]);
       setSourceAccess((currentAccess) => ({ ...currentAccess, [selected.id]: true }));
+      loadFolderMeta(selected.id);
     }
   };
+
+  const toggleExclusion = useCallback((sourceId: string, relativePath: string) => {
+    const normalized = relativePath.replace(/^\/+|\/+$/g, '');
+    if (!normalized) return;
+    setExclusions((prev) => {
+      const current = prev[sourceId] ?? [];
+      const exists = current.some((rule) => rule.replace(/^\/+|\/+$/g, '') === normalized);
+      const next = exists
+        ? current.filter((rule) => rule.replace(/^\/+|\/+$/g, '') !== normalized)
+        : [...current, normalized];
+      if (runtime?.setDirectoryExclusions) {
+        void runtime.setDirectoryExclusions(sourceId, next).catch(() => setMessage(t('onboarding.sourceUnavailable')));
+      }
+      return { ...prev, [sourceId]: next };
+    });
+  }, [t]);
 
   const selectPhotoLibrary = async () => {
     if (!runtime) return setMessage(t('onboarding.runtimeUnavailable'));
@@ -117,10 +168,29 @@ export function useBackupSetup() {
       delete remainingAccess[source.id];
       return remainingAccess;
     });
+    if (source.kind === 'directory') {
+      setFolderSummaries((prev) => {
+        const next = { ...prev };
+        delete next[source.id];
+        return next;
+      });
+      setExclusions((prev) => {
+        const next = { ...prev };
+        delete next[source.id];
+        return next;
+      });
+    }
   };
 
   const loadPhotoAlbums = async () => {
     if (!runtime) return setMessage(t('onboarding.runtimeUnavailable'));
+    if (runtime.listMediaBuckets) {
+      const buckets = await runtime.listMediaBuckets();
+      if (buckets.length > 0) {
+        setPhotoAlbums(buckets);
+        return;
+      }
+    }
     setPhotoAlbums(await runtime.loadPhotoAlbums());
   };
 
@@ -177,10 +247,12 @@ export function useBackupSetup() {
     setMessage(null);
   };
   return { backupMode, setBackupMode, intervalHours, setIntervalHours, localTime, setLocalTime,
-    sources, message, photoAlbums, sourceAccess, storage, storageTested, storageWarning, storageDiagnostic, storageTesting, savedStorage,
-    sourceAction, selectDirectory, selectPhotoLibrary, removeSource, loadPhotoAlbums, selectPhotoAlbum,
+    sources, message, photoAlbums, sourceAccess, folderSummaries, exclusions, storage, storageTested, storageWarning, storageDiagnostic, storageTesting, savedStorage,
+    sourceAction, selectDirectory, toggleExclusion, selectPhotoLibrary, removeSource, loadPhotoAlbums, selectPhotoAlbum,
     saveSchedule, editStorage, testStorage, leaveStorage, clearStorage,
     supportsLive: !!runtime?.saveLiveSchedule, supportsPhotos: !!runtime?.selectPhotoLibrary,
-    supportsAlbums: !!runtime?.loadPhotoAlbums };
+    supportsAlbums: !!(runtime?.listMediaBuckets || runtime?.loadPhotoAlbums),
+    supportsDirectoryExplorer: !!runtime?.getDirectorySummary,
+    supportsMediaBuckets: !!runtime?.listMediaBuckets };
 }
 export type BackupSetupModel = ReturnType<typeof useBackupSetup>;

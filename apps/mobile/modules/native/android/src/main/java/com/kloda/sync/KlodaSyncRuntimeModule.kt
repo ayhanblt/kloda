@@ -26,8 +26,24 @@ class KlodaSyncRuntimeModule : Module() {
     }
 
     Name("KlodaSyncRuntime")
-    AsyncFunction("pickDirectory") Coroutine { request: String ->
-      directoryPicker.launch(DirectoryPickerInput(request))?.let(::saveDirectorySource)?.also { reconcileSources() }
+    AsyncFunction("pickDirectory") Coroutine { request: String, initialFolder: String? ->
+      directoryPicker.launch(DirectoryPickerInput(request, initialFolder))?.let(::saveDirectorySource)?.also { reconcileSources() }
+    }
+    AsyncFunction("listDirectory") { sourceId: String, relativePath: String ->
+      val context = appContext.reactContext ?: throw IllegalStateException("Application context is unavailable.")
+      AndroidDirectoryBrowser.listDirectory(context, sourceId, relativePath)
+    }
+    AsyncFunction("getDirectorySummary") { sourceId: String, relativePath: String ->
+      val context = appContext.reactContext ?: throw IllegalStateException("Application context is unavailable.")
+      AndroidDirectoryBrowser.getDirectorySummary(context, sourceId, relativePath)
+    }
+    AsyncFunction("getDirectoryExclusions") { sourceId: String ->
+      val context = appContext.reactContext ?: throw IllegalStateException("Application context is unavailable.")
+      AndroidDirectoryBrowser.getExclusions(context, sourceId)
+    }
+    AsyncFunction("setDirectoryExclusions") { sourceId: String, excludedPaths: List<String> ->
+      val context = appContext.reactContext ?: throw IllegalStateException("Application context is unavailable.")
+      AndroidDirectoryBrowser.setExclusions(context, sourceId, excludedPaths).also { reconcileSources() }
     }
 
     AsyncFunction("loadDirectorySources") {
@@ -66,8 +82,14 @@ class KlodaSyncRuntimeModule : Module() {
       if (requestPhotoAccess()) photos().selectLibrary().also { reconcileSources() } else null
     }
     AsyncFunction("loadPhotoAlbums") Coroutine { ->
-      if (requestPhotoAccess()) photos().albums() else emptyList<Map<String, String>>()
+      if (requestPhotoAccess()) photos().albums() else emptyList<Map<String, Any>>()
     }
+    AsyncFunction("listMediaBuckets") Coroutine { ->
+      if (requestPhotoAccess()) photos().listMediaBuckets() else emptyList<Map<String, Any>>()
+    }
+    AsyncFunction("albumCoverPreview") { albumId: String -> gallery().albumCoverPreview(albumId) }
+    AsyncFunction("albumPreviewPage") { albumId: String, offset: Int -> gallery().albumPreviewPage(albumId, offset) }
+    AsyncFunction("albumPreviewThumb") { albumId: String, assetId: String -> gallery().albumPreviewThumb(albumId, assetId) }
     AsyncFunction("selectPhotoAlbum") Coroutine { id: String ->
       if (requestPhotoAccess()) photos().selectAlbum(id).also { reconcileSources() } else null
     }
@@ -82,9 +104,11 @@ class KlodaSyncRuntimeModule : Module() {
       AndroidSyncJournal(context).use { journal ->
         repeat(sources.length()) { index ->
           val source = sources.getJSONObject(index)
+          val sourceId = source.getString("id")
           val reference = source.getString("reference")
-          val files = if (AndroidPhotosSources.isPhotos(reference)) media.scan(reference) else scanner.scan(reference)
-          queuedFiles += journal.reconcileSourceFiles(source.getString("id"), reference, files)
+          val files = if (AndroidPhotosSources.isPhotos(reference)) media.scan(reference)
+            else scanner.scan(reference, excludedPaths = AndroidDirectoryBrowser.exclusionsFor(context, sourceId))
+          queuedFiles += journal.reconcileSourceFiles(sourceId, reference, files)
         }
       }
       mapOf("queuedFiles" to queuedFiles, "scannedSources" to sources.length())
@@ -103,7 +127,9 @@ class KlodaSyncRuntimeModule : Module() {
       if (removedReference != null && !FilesRunContext.stamp(preferences().edit().putString("directorySources", remainingSources.toString())).commit()) {
         throw IllegalStateException("Could not remove the source.")
       }
-      AndroidSyncJournal(appContext.reactContext ?: throw IllegalStateException("Application context is unavailable.")).use { it.removeSource(id) }
+      val context = appContext.reactContext ?: throw IllegalStateException("Application context is unavailable.")
+      AndroidDirectoryBrowser.removeExclusions(context, id)
+      AndroidSyncJournal(context).use { it.removeSource(id) }
       removedReference?.let { reference ->
         runCatching {
           appContext.reactContext?.contentResolver?.releasePersistableUriPermission(

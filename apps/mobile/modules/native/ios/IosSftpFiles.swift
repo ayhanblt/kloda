@@ -35,7 +35,10 @@ final class IosSftpFiles {
     let publisher = IosSftpPublisher(profiles: profiles, snapshots: snapshots, check: check)
     for source in sources.files where review == nil || review?.source == source.id {
       try check()
-      for file in try IosSourceScanner().scanDirectory(bookmark: source.bookmark) {
+      for file in try IosSourceScanner().scanDirectory(
+        bookmark: source.bookmark,
+        excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id)
+      ) {
         if let review, review.reference != file.reference { continue }
         try check()
         let prepared = try snapshots.prepare(sourceId: source.id, bookmark: source.bookmark, file: file,

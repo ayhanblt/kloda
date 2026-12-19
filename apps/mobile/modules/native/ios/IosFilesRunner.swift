@@ -35,7 +35,10 @@ final class IosFilesRunner {
         guard previous.allSatisfy({ $0.wireSourceId == IosFilesSource.wireSource(directory: directoryIdentity, reference: $0.reference) }) else {
           throw IosPairingFailure.native("source_identity_unknown")
         }
-        files = try IosSourceScanner().scanDirectory(bookmark: source.bookmark)
+        files = try IosSourceScanner().scanDirectory(
+          bookmark: source.bookmark,
+          excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id)
+        )
       }
       catch { let code = IosFilesQueue.failure(error).code; sourceFailures[source.id] = code; errorCode = code; continue }
       for file in files {
