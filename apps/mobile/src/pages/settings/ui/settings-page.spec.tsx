@@ -101,7 +101,7 @@ test('G456-05 keeps theme/language selection and every existing navigation targe
   await fireEvent.press(screen.getByRole('radio', { name: 'Deutsch' }));
   expect(await screen.findByText('Datenschutz')).toBeTruthy();
   await act(async () => { await i18n.changeLanguage('en'); });
-  const targets: [string, string][] = [[t('ui.sources.title'), 'sources'], [t('ui.schedule.title'), 'schedule'], [t('ui.nav.backups'), 'backups'], [t('recovery.settingsEntry'), 'recovery'], [t('transfer.title'), 'activity'], [t('ui.settings.rerunSetup'), 'welcome']];
+  const targets: [string, string][] = [[t('ui.sources.title'), 'sources'], [t('ui.schedule.title'), 'schedule'], [t('ui.nav.backups'), 'backups'], [t('recovery.settingsEntry'), 'recovery'], [t('transfer.title'), 'activity'], [t('ui.settings.rerunSetup'), 'intro']];
   for (const [name, target] of targets) { navigate.mockClear(); await fireEvent.press(screen.getByRole('button', { name })); expect(navigate).toHaveBeenCalledTimes(1); expect(navigate).toHaveBeenCalledWith(target); }
   navigate.mockClear();
   await view.unmount();

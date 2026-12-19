@@ -167,7 +167,7 @@ export function SettingsPage({ navigate }: { navigate: NavigateMobile }) {
         variant="secondary"
         icon={<RotateCcw size={18} color={colors['text-primary']} />}
         label={t('ui.settings.rerunSetup')}
-        onPress={() => navigate('welcome')}
+        onPress={() => navigate('intro')}
       />
 
       <SectionLabel title={t('ui.settings.about')} />
