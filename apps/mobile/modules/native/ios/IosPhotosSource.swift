@@ -39,6 +39,20 @@ struct IosPhotosExportedResource {
 }
 
 enum IosPhotosSource {
+  static let supportedSmartAlbumSubtypes: [PHAssetCollectionSubtype] = [
+    .smartAlbumUserLibrary,
+    .smartAlbumFavorites,
+    .smartAlbumScreenshots,
+    .smartAlbumVideos,
+    .smartAlbumSelfPortraits,
+    .smartAlbumLivePhotos,
+    .smartAlbumPanoramas
+  ]
+
+  static func isSupportedCollection(_ album: PHAssetCollection) -> Bool {
+    album.assetCollectionSubtype == .albumRegular || supportedSmartAlbumSubtypes.contains(album.assetCollectionSubtype)
+  }
+
   static func currentSelections() throws -> [IosPhotosSelection] {
     guard let raw = UserDefaults.standard.object(forKey: "kloda.sync.photoSources") else { return [] }
     guard let rows = raw as? [[String: String]] else { throw failure("review_required") }
@@ -58,7 +72,7 @@ enum IosPhotosSource {
     if selection.reference == "photos-library" { result = PHAsset.fetchAssets(with: options) }
     else {
       guard let album = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [selection.reference], options: nil).firstObject,
-        album.assetCollectionSubtype == .albumRegular else { throw failure("review_required") }
+        isSupportedCollection(album) else { throw failure("review_required") }
       result = PHAsset.fetchAssets(in: album, options: options)
     }
     var assets: [PHAsset] = []

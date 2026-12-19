@@ -486,7 +486,12 @@
       "albumPreviewVideo": "Video",
       "albumPreviewClose": "Close",
       "albumPreviewLoadMore": "Load more",
-      "loadAlbumsHint": "View albums with cover previews"
+      "loadAlbumsHint": "View albums with cover previews",
+      "albumModalTitle": "Photo albums",
+      "albumSearchPlaceholder": "Search albums…",
+      "albumEmpty": "No photo albums found yet.",
+      "albumDone": "Done",
+      "albumPreviewBack": "Back to albums"
     },
     "schedule": {
       "weekdays": [

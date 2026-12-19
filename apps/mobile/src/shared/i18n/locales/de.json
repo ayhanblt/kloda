@@ -486,7 +486,12 @@
       "albumPreviewVideo": "Video",
       "albumPreviewClose": "Schließen",
       "albumPreviewLoadMore": "Mehr laden",
-      "loadAlbumsHint": "Alben mit Vorschaubildern anzeigen"
+      "loadAlbumsHint": "Alben mit Vorschaubildern anzeigen",
+      "albumModalTitle": "Fotoalben",
+      "albumSearchPlaceholder": "Alben suchen…",
+      "albumEmpty": "Noch keine Fotoalben gefunden.",
+      "albumDone": "Fertig",
+      "albumPreviewBack": "Zurück zu Alben"
     },
     "schedule": {
       "weekdays": [

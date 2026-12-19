@@ -69,7 +69,8 @@ export function useDirectoryExplorer({
       .then((list) => {
         if (requestIdRef.current === requestId) setEntries(list);
       })
-      .catch(() => {
+      .catch((err) => {
+        if (__DEV__) console.warn('[directory-explorer] listDirectory failed:', sourceId, currentPath, err);
         if (requestIdRef.current === requestId) setEntries([]);
       })
       .finally(() => {

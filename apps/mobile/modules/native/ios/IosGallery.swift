@@ -79,7 +79,7 @@ enum IosGallery {
     }
     guard permission() != "denied" else { throw IosPairingFailure.native("photo_permission_lost") }
     guard let album = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [albumId], options: nil).firstObject,
-          album.assetCollectionSubtype == .albumRegular else {
+          IosPhotosSource.isSupportedCollection(album) else {
       throw IosPairingFailure.native("source_unavailable")
     }
     let options = PHFetchOptions()

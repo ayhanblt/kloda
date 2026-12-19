@@ -5,10 +5,9 @@ import { Pressable, View } from 'react-native';
 import type { NativeDirectorySource } from '../../../../modules/native/src/KlodaSyncRuntimeModule';
 import type { BackupSetupModel } from '../../../features/backup-setup/model/use-backup-setup';
 import { useMediaBuckets } from '../../../features/backup-setup/model/use-media-buckets';
-import { AlbumPreviewModal } from '../../../features/backup-setup/ui/album-preview-modal';
 import { FilesExplorerModal } from '../../../features/backup-setup/ui/files-explorer-modal';
 import { FilesShortcuts } from '../../../features/backup-setup/ui/files-shortcuts';
-import { PhotoAlbumsGrid } from '../../../features/backup-setup/ui/photo-albums-grid';
+import { PhotoAlbumsModal } from '../../../features/backup-setup/ui/photo-albums-modal';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
 import { formatBytes } from '../../../shared/lib/format-bytes';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
@@ -21,11 +20,26 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
   const colors = useThemeColors();
   const { t, i18n } = useTranslation();
   const [tab, setTab] = useState<'photos' | 'files'>('photos');
+  const [albumsModalOpen, setAlbumsModalOpen] = useState(false);
   const [explorerSource, setExplorerSource] = useState<NativeDirectorySource | null>(null);
   const photoSources = m.sources.filter((source) => source.kind === 'photos');
   const directorySources = m.sources.filter((source): source is NativeDirectorySource => source.kind === 'directory');
   const selectedPhotoNames = useMemo(() => new Set(m.sources.map((s) => s.displayName)), [m.sources]);
   const media = useMediaBuckets(m.photoAlbums);
+
+  const openAlbumsModal = () => {
+    setAlbumsModalOpen(true);
+    m.sourceAction(m.loadPhotoAlbums);
+  };
+
+  const toggleAlbumSelection = (album: (typeof m.photoAlbums)[number]) => {
+    const existing = photoSources.find((source) => source.displayName === album.displayName);
+    if (existing) {
+      m.sourceAction(() => m.removeSource(existing));
+    } else {
+      m.sourceAction(() => m.selectPhotoAlbum(album));
+    }
+  };
 
   return (
     <MobileSurface
@@ -78,7 +92,7 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={t('onboarding.choosePhotoAlbum')}
-                    onPress={() => m.sourceAction(m.loadPhotoAlbums)}
+                    onPress={openAlbumsModal}
                     className="min-h-[64px] w-full flex-row items-center gap-3 rounded-2xl border border-border-subtle bg-surface-2 px-4 py-3 active:opacity-80"
                   >
                     <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-1">
@@ -135,7 +149,7 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
                   <PairingButton
                     variant="secondary"
                     icon={<FolderOpen size={18} color={colors['text-primary']} />}
-                    onPress={() => m.sourceAction(m.loadPhotoAlbums)}
+                    onPress={openAlbumsModal}
                     label={t('onboarding.choosePhotoAlbum')}
                   />
                 )}
@@ -143,14 +157,7 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
             </View>
           )}
 
-          <PhotoAlbumsGrid
-            albums={m.photoAlbums}
-            selectedNames={selectedPhotoNames}
-            coverUris={media.coverUris}
-            canPreview={media.canPreview}
-            onSelectAlbum={(album) => m.sourceAction(() => m.selectPhotoAlbum(album))}
-            onPreviewAlbum={media.openPreview}
-          />
+          {/* Albüm listesi ayrı tam ekran PhotoAlbumsModal içinde gösterilir */}
         </View>
       ) : (
         <View className="gap-3">
@@ -267,15 +274,27 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
         onClose={() => setExplorerSource(null)}
       />
 
-      <AlbumPreviewModal
-        album={media.previewAlbum}
-        items={media.previewItems}
-        hasMore={media.previewHasMore}
-        loading={media.previewLoading}
-        thumbs={media.previewThumbs}
+      <PhotoAlbumsModal
+        visible={albumsModalOpen}
+        loading={m.albumsLoading}
+        albums={m.photoAlbums}
+        selectedNames={selectedPhotoNames}
+        coverUris={media.coverUris}
+        canPreview={media.canPreview}
+        previewAlbum={media.previewAlbum}
+        previewItems={media.previewItems}
+        previewHasMore={media.previewHasMore}
+        previewLoading={media.previewLoading}
+        previewThumbs={media.previewThumbs}
         onRequestThumb={media.requestThumb}
-        onLoadMore={media.loadMorePreview}
-        onClose={media.closePreview}
+        onLoadMorePreview={media.loadMorePreview}
+        onPreviewAlbum={media.openPreview}
+        onClosePreview={media.closePreview}
+        onToggleAlbum={toggleAlbumSelection}
+        onClose={() => {
+          media.closePreview();
+          setAlbumsModalOpen(false);
+        }}
       />
     </MobileSurface>
   );

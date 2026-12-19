@@ -7,13 +7,13 @@ import type {
 } from '../../../../modules/native/src/KlodaSyncRuntimeModule';
 
 interface MediaBucketsNative {
-  albumCoverPreview?(albumId: string, coverAssetId?: string): Promise<string | null>;
-  albumPreviewPage?(albumId: string, offset: number, limit?: number): Promise<NativeAlbumPreviewPage>;
+  albumCoverPreview?(albumId: string): Promise<string | null>;
+  albumPreviewPage?(albumId: string, offset: number): Promise<NativeAlbumPreviewPage>;
   albumPreviewThumb?(albumId: string, assetId: string): Promise<string | null>;
 }
 
 const runtime = requireOptionalNativeModule<MediaBucketsNative>('KlodaSyncRuntime');
-const PREVIEW_PAGE_LIMIT = 24;
+const MAX_CONCURRENT_COVERS = 4;
 
 export function useMediaBuckets(photoAlbums: NativePhotoAlbum[]) {
   const [coverUris, setCoverUris] = useState<Record<string, string | null>>({});
@@ -31,11 +31,12 @@ export function useMediaBuckets(photoAlbums: NativePhotoAlbum[]) {
     if (!runtime?.albumCoverPreview) return;
     if (album.id in coverUris || coverInFlight.current.has(album.id)) return;
     coverInFlight.current.add(album.id);
-    void runtime.albumCoverPreview(album.id, album.coverAssetId)
+    void runtime.albumCoverPreview(album.id)
       .then((uri) => {
         setCoverUris((prev) => (album.id in prev ? prev : { ...prev, [album.id]: uri ?? null }));
       })
-      .catch(() => {
+      .catch((err) => {
+        if (__DEV__) console.warn('[media-buckets] albumCoverPreview failed:', album.id, err);
         setCoverUris((prev) => (album.id in prev ? prev : { ...prev, [album.id]: null }));
       })
       .finally(() => {
@@ -45,10 +46,11 @@ export function useMediaBuckets(photoAlbums: NativePhotoAlbum[]) {
 
   useEffect(() => {
     if (!runtime?.albumCoverPreview || photoAlbums.length === 0) return;
-    photoAlbums.slice(0, 12).forEach((album) => {
-      if (!(album.id in coverUris) && !coverInFlight.current.has(album.id)) {
-        requestCover(album);
-      }
+    const available = MAX_CONCURRENT_COVERS - coverInFlight.current.size;
+    if (available <= 0) return;
+    const pending = photoAlbums.filter((album) => !(album.id in coverUris) && !coverInFlight.current.has(album.id));
+    pending.slice(0, available).forEach((album) => {
+      requestCover(album);
     });
   }, [photoAlbums, coverUris, requestCover]);
 
@@ -60,13 +62,14 @@ export function useMediaBuckets(photoAlbums: NativePhotoAlbum[]) {
       return;
     }
     setPreviewLoading(true);
-    void runtime.albumPreviewPage(album.id, offset, PREVIEW_PAGE_LIMIT)
+    void runtime.albumPreviewPage(album.id, offset)
       .then((page) => {
         if (previewSessionRef.current !== session) return;
         setPreviewItems((prev) => (append ? [...prev, ...page.items] : page.items));
         setPreviewHasMore(page.hasMore);
       })
-      .catch(() => {
+      .catch((err) => {
+        if (__DEV__) console.warn('[media-buckets] albumPreviewPage failed:', album.id, err);
         if (previewSessionRef.current !== session) return;
         if (!append) setPreviewItems([]);
         setPreviewHasMore(false);
@@ -110,7 +113,8 @@ export function useMediaBuckets(photoAlbums: NativePhotoAlbum[]) {
       .then((uri) => {
         setPreviewThumbs((prev) => (key in prev ? prev : { ...prev, [key]: uri ?? null }));
       })
-      .catch(() => {
+      .catch((err) => {
+        if (__DEV__) console.warn('[media-buckets] albumPreviewThumb failed:', albumId, assetId, err);
         setPreviewThumbs((prev) => (key in prev ? prev : { ...prev, [key]: null }));
       })
       .finally(() => {

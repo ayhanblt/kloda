@@ -87,9 +87,9 @@ declare class KlodaSyncRuntimeModule extends NativeModule<{}> {
   loadPhotoSources(): Promise<NativePhotoSource[]>;
   loadSchedule(): Promise<NativeSchedule>;
   loadStorageConfig(): Promise<NativeStorageConfig | null>;
-  pickDirectory(request: string, initialFolder?: string): Promise<NativeDirectorySource | null>;
+  pickDirectory(request: string, initialFolder?: string | null): Promise<NativeDirectorySource | null>;
   listDirectory?(sourceId: string, relativePath: string): Promise<NativeDirectoryEntry[]>;
-  getDirectorySummary?(sourceId: string): Promise<NativeDirectorySummary>;
+  getDirectorySummary?(sourceId: string, relativePath: string): Promise<NativeDirectorySummary>;
   getDirectoryExclusions?(sourceId: string): Promise<string[]>;
   setDirectoryExclusions?(sourceId: string, exclusions: string[]): Promise<void>;
   prepareSourceJobs(): Promise<NativeSourceJobPreparation>;
@@ -97,8 +97,8 @@ declare class KlodaSyncRuntimeModule extends NativeModule<{}> {
   removePhotoSource(id: string): Promise<void>;
   loadPhotoAlbums(): Promise<NativePhotoAlbum[]>;
   listMediaBuckets?(): Promise<NativePhotoAlbum[]>;
-  albumCoverPreview?(albumId: string, coverAssetId?: string): Promise<string | null>;
-  albumPreviewPage?(albumId: string, offset: number, limit?: number): Promise<NativeAlbumPreviewPage>;
+  albumCoverPreview?(albumId: string): Promise<string | null>;
+  albumPreviewPage?(albumId: string, offset: number): Promise<NativeAlbumPreviewPage>;
   albumPreviewThumb?(albumId: string, assetId: string): Promise<string | null>;
   validateDirectorySources(): Promise<NativeSourceAccess[]>;
   selectPhotoAlbum(id: string): Promise<NativePhotoSource | null>;

@@ -48,7 +48,7 @@ export function PhotoAlbumsGrid({
                   <Image
                     source={{ uri: coverUri }}
                     contentFit="cover"
-                    className="h-full w-full"
+                    style={{ width: '100%', height: '100%' }}
                     recyclingKey={album.id}
                   />
                 ) : (

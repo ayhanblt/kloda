@@ -79,6 +79,7 @@ describe('SourcePage v1.0.2', () => {
     await waitFor(() => {
       expect(getByText(/42/)).toBeTruthy();
       expect(getByText(i18n.t('ui.sources.excludedBadge', { count: 1 }))).toBeTruthy();
+      expect(nativeRuntime.getDirectorySummary).toHaveBeenCalledWith('dir-1', '');
     });
 
     await fireEvent.press(getByRole('button', { name: i18n.t('ui.sources.browseContents') }));
@@ -96,18 +97,27 @@ describe('SourcePage v1.0.2', () => {
     await fireEvent.press(getByRole('button', { name: i18n.t('ui.sources.explorerClose') }));
   });
 
-  it('loads media buckets grid and opens AlbumPreviewModal via separate preview button', async () => {
+  it('loads media buckets inside PhotoAlbumsModal, supports search and empty state, and opens preview inside the same modal', async () => {
+    nativeRuntime.listMediaBuckets.mockResolvedValueOnce([]);
+    const empty = await renderSourcePage();
+    await fireEvent.press(empty.getByRole('button', { name: new RegExp(i18n.t('onboarding.choosePhotoAlbum'), 'i') }));
+    await waitFor(() => {
+      expect(empty.getByText(i18n.t('ui.sources.albumEmpty'))).toBeTruthy();
+    });
+    await empty.unmount();
+
     nativeRuntime.listMediaBuckets.mockResolvedValueOnce([
       { id: 'bucket-cam', displayName: 'Camera', itemCount: 18, coverAssetId: 'asset-1' },
+      { id: 'bucket-fav', displayName: 'Favorites', itemCount: 5, coverAssetId: 'asset-2' },
     ]);
-    nativeRuntime.albumCoverPreview.mockResolvedValueOnce('file:///tmp/cover.jpg');
+    nativeRuntime.albumCoverPreview.mockResolvedValue('file:///tmp/cover.jpg');
     nativeRuntime.albumPreviewPage.mockResolvedValueOnce({
       items: [{ id: 'a1', name: 'IMG_001.jpg', width: 100, height: 100, video: false }],
       hasMore: false,
     });
     nativeRuntime.albumPreviewThumb.mockResolvedValueOnce('file:///tmp/thumb.jpg');
 
-    const { getByRole, getByText } = await renderSourcePage();
+    const { getByRole, getByText, getByPlaceholderText, queryByRole } = await renderSourcePage();
     await fireEvent.press(getByRole('button', { name: new RegExp(i18n.t('onboarding.choosePhotoAlbum'), 'i') }));
 
     await waitFor(() => {
@@ -115,9 +125,15 @@ describe('SourcePage v1.0.2', () => {
       expect(getByText(i18n.t('ui.sources.albumItems', { count: 18 }))).toBeTruthy();
     });
 
+    await fireEvent.changeText(getByPlaceholderText(i18n.t('ui.sources.albumSearchPlaceholder')), 'Cam');
+    expect(getByRole('button', { name: /^Camera$/i })).toBeTruthy();
+    expect(queryByRole('button', { name: /^Favorites$/i })).toBeNull();
+
     await fireEvent.press(getByRole('button', { name: i18n.t('ui.sources.previewAlbum', { name: 'Camera' }) }));
     await waitFor(() => {
-      expect(nativeRuntime.albumPreviewPage).toHaveBeenCalledWith('bucket-cam', 0, 24);
+      expect(nativeRuntime.albumCoverPreview).toHaveBeenCalledWith('bucket-cam');
+      expect(nativeRuntime.albumPreviewPage).toHaveBeenCalledWith('bucket-cam', 0);
+      expect(getByRole('button', { name: i18n.t('ui.sources.albumPreviewBack') })).toBeTruthy();
     });
   });
 });

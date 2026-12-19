@@ -1,3 +1,4 @@
+import { useContext } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowDown,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react-native';
 import { FlashList } from '@shopify/flash-list';
 import { ActivityIndicator, Modal, Pressable, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import type { NativeDirectoryEntry } from '../../../../modules/native/src/KlodaSyncRuntimeModule';
 import { formatBytes } from '../../../shared/lib/format-bytes';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
@@ -37,6 +38,7 @@ export function FilesExplorerModal({
 }) {
   const { t, i18n } = useTranslation();
   const colors = useThemeColors();
+  const insets = useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
   const explorer = useDirectoryExplorer({
     sourceId: visible ? sourceId : null,
     exclusions,
@@ -132,7 +134,7 @@ export function FilesExplorerModal({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+      <View className="flex-1 bg-background" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <View className="flex-row items-center justify-between border-b border-border-subtle px-4 py-3">
           <View className="min-w-0 flex-1 pr-2">
             <Text numberOfLines={1} className="text-base font-inter-semibold text-primary-text">
@@ -250,7 +252,7 @@ export function FilesExplorerModal({
             }
           />
         )}
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 }

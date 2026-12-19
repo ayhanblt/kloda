@@ -344,7 +344,6 @@ public class KlodaSyncRuntimeModule: Module {
   }
 
   private func photoAlbums() -> [[String: Any]] {
-    let collections = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil)
     let options = PHFetchOptions()
     options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
     options.predicate = NSPredicate(
@@ -352,10 +351,15 @@ public class KlodaSyncRuntimeModule: Module {
       PHAssetMediaType.image.rawValue,
       PHAssetMediaType.video.rawValue
     )
+    var seen = Set<String>()
     var albums: [[String: Any]] = []
-    collections.enumerateObjects { collection, _, _ in
-      guard let displayName = collection.localizedTitle else { return }
+
+    let appendCollection: (PHAssetCollection, Bool) -> Void = { collection, skipEmpty in
+      guard seen.insert(collection.localIdentifier).inserted,
+            let displayName = collection.localizedTitle,
+            !displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
       let assets = PHAsset.fetchAssets(in: collection, options: options)
+      if skipEmpty && assets.count == 0 { return }
       var row: [String: Any] = [
         "displayName": displayName,
         "id": collection.localIdentifier,
@@ -365,6 +369,18 @@ public class KlodaSyncRuntimeModule: Module {
         row["coverAssetId"] = coverId
       }
       albums.append(row)
+    }
+
+    for subtype in IosPhotosSource.supportedSmartAlbumSubtypes {
+      let smartCollections = PHAssetCollection.fetchAssetCollections(with: .smartAlbum, subtype: subtype, options: nil)
+      smartCollections.enumerateObjects { collection, _, _ in
+        appendCollection(collection, true)
+      }
+    }
+
+    let userCollections = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil)
+    userCollections.enumerateObjects { collection, _, _ in
+      appendCollection(collection, false)
     }
     return albums
   }

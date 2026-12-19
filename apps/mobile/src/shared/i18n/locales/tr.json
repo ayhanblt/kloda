@@ -486,7 +486,12 @@
       "albumPreviewVideo": "Video",
       "albumPreviewClose": "Kapat",
       "albumPreviewLoadMore": "Daha fazla yükle",
-      "loadAlbumsHint": "Albümleri kapak görselleriyle gör"
+      "loadAlbumsHint": "Albümleri kapak görselleriyle gör",
+      "albumModalTitle": "Fotoğraf albümleri",
+      "albumSearchPlaceholder": "Albüm ara…",
+      "albumEmpty": "Henüz fotoğraf albümü bulunamadı.",
+      "albumDone": "Tamam",
+      "albumPreviewBack": "Albümlere dön"
     },
     "schedule": {
       "weekdays": [
