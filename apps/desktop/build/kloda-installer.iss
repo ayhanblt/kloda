@@ -1,6 +1,6 @@
 ; Kloda Desktop Windows 11 Installer (Inno Setup 6)
 #define MyAppName "Kloda"
-#define MyAppVersion "1.0.4"
+#define MyAppVersion "1.0.5"
 #define MyAppPublisher "Ayhan Bulut (Kloda Project)"
 #define MyAppURL "https://github.com/ayhanblt/kloda"
 #define MyAppDocsURL "https://github.com/ayhanblt/kloda/blob/main/docs/DOCUMENTATION.md"

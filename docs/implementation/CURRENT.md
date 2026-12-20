@@ -5,12 +5,12 @@ Tamamlanan eski faz/hotfix ayrıntıları Git geçmişinde ve `.local-evidence/e
 
 ## 1. Sürüm Hattı Politikası (İki Ayrı Hat)
 
-- **Desktop (`apps/desktop` — Windows + macOS ortak):** `apps/desktop/package.json` & `kloda-installer.iss` üzerinden ortak sürüm (güncel: **`1.0.4`**, MSIX: **`1.0.4.0`**). macOS `1.0.0` onayından sonraki güncelleme doğrudan güncel Desktop sürümüyle (`1.0.4` / `1.0.5`) çıkılır.
+- **Desktop (`apps/desktop` — Windows + macOS ortak):** `apps/desktop/package.json` & `kloda-installer.iss` üzerinden ortak sürüm (güncel: **`1.0.5`**, MSIX: **`1.0.5.0`**; macOS `1.0.5` ile eşitlendi). macOS `1.0.0` onayından sonraki güncelleme doğrudan güncel Desktop sürümüyle (`1.0.5`) çıkılır.
 - **Mobil (`apps/mobile` — Android + iOS ortak):** Desktop'tan bağımsız ama **Android ve iOS birlikte** ilerler (güncel ortak sürüm: **`1.0.2`**; Android `versionCode 3`, iOS `CURRENT_PROJECT_VERSION 8`). **Kilitli kural (19.12.2026):** Android `1.0.1` ve iOS `1.0.0` ayrışması **`1.0.2`** sürümünde eşitlendi; bundan sonra Android ve iOS aynı pazarlama sürümüyle (`1.0.2`, `1.0.3`, …) ortak ilerleyecek, mağaza derleme sayaçları (`versionCode` / `CURRENT_PROJECT_VERSION`) her yüklemede bağımsız +1 artırılacak.
 
 ## 2. Güncel Mağaza & Sürüm Durumu (19.12.2026)
 
-- **Windows Microsoft Store (`MSIX`):** Yayında (`ms-windows-store://pdp/?productid=9N1RXDCJBXWW`). **`v1.0.4.0`** gönderildi; TPM-kapalı (`windows_software_ksp` + DPAPI), geniş-grup üst dizin ACL, MSIX `windows.firewallRules` (`Profile="all"`), Store güncellemesinde `session-end` otomatik kapanış + `RegisterApplicationRestart`, açılış sistem gereksinimi uyarısı ve Mesh çapraz alt ağ desteği canlı doğrulandı.
+- **Windows Microsoft Store (`MSIX`):** Yayında (`ms-windows-store://pdp/?productid=9N1RXDCJBXWW`). **`v1.0.4.0`** gönderildi; TPM-kapalı (`windows_software_ksp` + DPAPI), geniş-grup üst dizin ACL, MSIX `windows.firewallRules` (`Profile="all"`), Store güncellemesinde `session-end` otomatik kapanış + `RegisterApplicationRestart`, açılış sistem gereksinimi uyarısı ve Mesh çapraz alt ağ desteği canlı doğrulandı. Sonraki paket **`v1.0.5.0`** (4 adımlı Kloda Intro Onboarding Preview, macOS ile eşitlenmiş sürüm).
 - **Android (Google Play):** 14 günlük kapalı test (Closed Testing) sürecinde; **`1.0.1`** (Mesh/çapraz alt ağ özel LAN + Wi-Fi `httpProxy`/`generation`/`.1` gevşetmesi) yüklendi ve Melih Bey Mesh (`192.168.1.149` ↔ `192.168.68.103`) uçtan uca testi doğrulandı. *(AdMob mağaza çıkışı sonrası eklenecek.)*
 - **iOS (App Store):** Build `1.0.0 (7)` (iOS 27 `UIScene` yaşam döngüsü düzeltmesi + `tools/verify-ios-release.mjs` kapısı) incelemede.
 - **macOS App Store (`MAS`):** `1.0.0` incelemede.
@@ -37,7 +37,7 @@ Tamamlanan eski faz/hotfix ayrıntıları Git geçmişinde ve `.local-evidence/e
 4. [ ] **Mağaza Onayı Sonrası Bekleyen Yayınlar:**
    - iOS `1.0.0` onaylandıktan sonra doğrudan ortak **`1.0.2`** (`CURRENT_PROJECT_VERSION 8`, `kloda-ios-signing`) güncellemesini yayınlamak.
    - Android kapalı test / mağaza güncellemesi olarak ortak **`1.0.2`** (`versionCode 3`, `kloda-android-signing`) yayınlamak.
-   - macOS `1.0.0` onaylandıktan sonra **`1.0.4`+** güncellemesini yayınlamak (`kloda-macos-signing`).
+   - macOS `1.0.0` onaylandıktan sonra **`1.0.5`** güncellemesini yayınlamak (`kloda-macos-signing`).
 
 ## 4. `v1.1.0` Öncelik Sıralı Yol Haritası
 
