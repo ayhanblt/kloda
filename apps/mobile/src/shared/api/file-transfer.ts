@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import type { TransportMode } from './pairing-errors';
 export type { TransportMode } from './pairing-errors';
 
-export type FileJobState = 'queued' | 'preparing' | 'uploading' | 'finalizing' | 'completed' | 'paused' | 'blocked' | 'owner_deleted';
+export type FileJobState = 'queued' | 'preparing' | 'uploading' | 'finalizing' | 'completed' | 'paused' | 'blocked' | 'owner_deleted' | 'skipped';
 export interface FileJob {
   id: string;
   sourceId: string;
@@ -71,6 +71,8 @@ export interface PhotosImportStatus {
 export const photoManifestPrefix = 'kloda-photo-v1-';
 interface NativeFiles {
   rebackupFile(record: string, job: string): Promise<unknown>;
+  skipBlockedFile?(job: string): Promise<unknown>;
+  retryBlockedFile?(record: string, job: string): Promise<unknown>;
   runFiles(record: string): Promise<unknown>;
   runIcloudOriginals?(record: string): Promise<unknown>;
   queueStatus(): Promise<unknown>;
@@ -84,7 +86,7 @@ interface NativeFiles {
   restorePhotos(record: string, operation: string | null, sha256: string | null, size: string | null, name: string | null): Promise<unknown>;
 }
 const states: Record<FileJobState, true> = {
-  queued: true, preparing: true, uploading: true, finalizing: true, completed: true, paused: true, blocked: true, owner_deleted: true,
+  queued: true, preparing: true, uploading: true, finalizing: true, completed: true, paused: true, blocked: true, owner_deleted: true, skipped: true,
 };
 function decimal(value: unknown): string {
   if (typeof value !== 'string' || !/^(0|[1-9]\d{0,18})$/.test(value)) throw new Error('outcome_unknown');
@@ -262,6 +264,14 @@ export const fileTransfer = {
     return native.runIcloudOriginals(recordId);
   }),
   rebackup: (record: string, job: string) => invoke((native) => native.rebackupFile(record, job)),
+  skipBlocked: (job: string) => invoke((native) => {
+    if (typeof native.skipBlockedFile !== 'function') throw new Error('native_unsupported');
+    return native.skipBlockedFile(job);
+  }),
+  retryBlocked: (record: string, job: string) => invoke((native) => {
+    if (typeof native.retryBlockedFile !== 'function') throw new Error('native_unsupported');
+    return native.retryBlockedFile(record, job);
+  }),
   pause: () => invoke((native) => native.pauseFiles()),
   resumeAutomatic: () => invoke((native) => native.resumeAutomatic()),
   list: async (recordId: string, after?: string) => completedBackupsFromNative(

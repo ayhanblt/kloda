@@ -41,7 +41,9 @@ Tamamlanan eski faz/hotfix ayrıntıları Git geçmişinde ve `.local-evidence/e
 8. [x] **Fast Resume (Android SHA-256 Tekrar Okumayı Atlama):** `AndroidSyncJournal` şema `v7` `completed_revision_cache` tablosu ve `AndroidFilesQueue` üzerinden `revision` + `size_bytes` değişmemiş tamamlanmış fotoğraflarda `currentDigest` yeniden okuma/hash adımını atlama.
 9. [x] **Küçük UI & Metin Cilaları (`TR`/`EN`/`DE`):** Ana Sayfa hedef satırlarında `ProviderIcon` kullanımı, `transfer.errors.review_required` metninin yedekleme çakışmasını kapsayacak şekilde netleştirilmesi ve PC (`"Yedekleme tamamlandı"`) ile NAS/bulut (`"Aktarıldı"`) durum etiketi ayrımı.
 10. [x] **PC `revoked` Durumunda Akıllı Temizleme UX'i (Android + iOS):** PC eşleşmeyi kaldırdığında arka plan denemeleri durdurulur; Ana Sayfa ve `ComputerPage` üzerinde açık uyarı gösterilir ve tek dokunuşla **`Eşleşmeyi temizle ve yeniden bağlan`** butonuyla yerel kayıt temizlenip QR tarama butonlu ekrana dönülür (kamera otomatik açılmaz).
-11. [ ] **Mağaza Onayı Sonrası Bekleyen Yayınlar:**
+11. [x] **iOS Sınırlı Erişim (`Limited Access`) Desteği:** `IosPhotosSource.swift` `.limited` erişim desteği, `KlodaSyncRuntime.podspec` `Photos`/`PhotosUI` framework bağlantısı, `getPhotoPermissionStatus` / `presentLimitedPhotoPicker` native köprüleri, sayaç yanında/kaynaklarda `"Kloda yalnızca izin verdiğiniz fotoğrafları görebiliyor."` uyarısı ve iOS `"İzinli fotoğrafları seç"` ortalanmış butonu (`TR`/`EN`/`DE`). iPhone 17 / iOS 26.5 Simülatör üzerinde canlı doğrulandı.
+12. [x] **Android PC `blocked` Öğelerde "Atla / Yeniden dene" Ekranı:** `AndroidSyncJournal` / `AndroidFilesQueue` / `KlodaPairingModule` üzerinde `skipped` durumu, `skipBlockedFile` ve `retryBlockedFile` köprüleri (iOS argüman-uyumlu stub'larla); **Etkinlik > Şu an** ekranında üst uyarı şeridi, `Yeniden dene` ve onaylı `Atla` akışı; **Geçmiş > Tümü** içinde `Atlandı` (tamamlananlar dışında) gösterimi (`TR`/`EN`/`DE`). `RFCX616PKDL` cihazında canlı doğrulandı.
+13. [ ] **Mağaza Onayı Sonrası Bekleyen Yayınlar *(Şu an bu adımda bekleniyor — 20.12.2026)*:**
    - iOS `1.0.0` onaylandıktan sonra doğrudan ortak **`1.0.2`** (`CURRENT_PROJECT_VERSION 8`, `kloda-ios-signing`) güncellemesini yayınlamak.
    - Android kapalı test / mağaza güncellemesi olarak ortak **`1.0.2`** (`versionCode 3`, `kloda-android-signing`) yayınlamak.
    - macOS `1.0.0` onaylandıktan sonra **`1.0.5`** güncellemesini yayınlamak (`kloda-macos-signing`).
@@ -51,9 +53,9 @@ Tamamlanan eski faz/hotfix ayrıntıları Git geçmişinde ve `.local-evidence/e
 *(Gerektiğinde aşağıdaki maddeler öncelik sırasına göre `v1.0.X` ara sürümlerine çekilebilir.)*
 
 ### Öncelik 1 — Kenar Durumlar & Cihaz Doğrulamaları
-1. **iOS Sınırlı Erişim (`Limited Access`) Desteği:** Seçilen öğelerle sınırlı erişim akışı ve sayacın yanında bilgilendirme metni (`Kloda yalnızca izin verdiğiniz fotoğrafları görebiliyor`).
-2. **Android PC `blocked` Öğelerde "Atla / Yeniden dene" Ekranı.**
-3. **iOS İleri PhotoKit & Fiziksel Cihaz Testleri:** `PHCloudIdentifier` (telefon değişikliğinde aday eşleştirme + çapraz cihaz hash doğrulama), iOS 26+ `BGContinuedProcessingTask` ile arka planda iCloud indirme + arka plan Keychain doğrulaması, fiziksel iPhone kabul kriterleri (Wi-Fi kaybı/staging temizliği, düşük alan yeniden ölçüm, ciddi ısınma).
+1. [x] **iOS Sınırlı Erişim (`Limited Access`) Desteği:** Seçilen öğelerle sınırlı erişim akışı ve sayacın yanında bilgilendirme metni (`Kloda yalnızca izin verdiğiniz fotoğrafları görebiliyor`) — Mobil `v1.0.2` kapsamına alındı ve doğrulandı.
+2. [x] **Android PC `blocked` Öğelerde "Atla / Yeniden dene" Ekranı** — Mobil `v1.0.2` kapsamına alındı ve doğrulandı.
+3. [ ] **iOS İleri PhotoKit & Fiziksel Cihaz Testleri:** `PHCloudIdentifier` (telefon değişikliğinde aday eşleştirme + çapraz cihaz hash doğrulama), iOS 26+ `BGContinuedProcessingTask` ile arka planda iCloud indirme + arka plan Keychain doğrulaması, fiziksel iPhone kabul kriterleri (Wi-Fi kaybı/staging temizliği, düşük alan yeniden ölçüm, ciddi ısınma).
 
 ### Öncelik 2 — Yeni Sağlayıcılar & Platform Genişlemesi
 4. **Google Drive** (OAuth marka doğrulamasıyla).

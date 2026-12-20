@@ -210,9 +210,7 @@ enum IosPhotosSource {
   }
   private static func permission() throws {
     let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-    if status == .authorized { return }
-    // Limited access cannot establish complete album membership for the v1 sidecar.
-    if status == .limited { throw failure("photo_limited_access") }
+    if status == .authorized || status == .limited { return }
     throw failure("photo_permission_lost")
   }
   private static func failure(_ code: String) -> IosPairingFailure { .native(code) }

@@ -64,8 +64,14 @@
       "completed": "Tamamlandı",
       "paused": "Duraklatıldı — iş korunuyor",
       "blocked": "Engellendi — iş korunuyor",
-      "owner_deleted": "Bilgisayarda silindi; otomatik yeniden yükleme engellendi"
+      "owner_deleted": "Bilgisayarda silindi; otomatik yeniden yükleme engellendi",
+      "skipped": "Atlandı"
     },
+    "blockedBanner": "{{count}} engellenen öğe — yeniden deneyebilir veya atlayabilirsiniz.",
+    "retryBlocked": "Yeniden dene",
+    "skipBlocked": "Atla",
+    "skipBlockedConfirmTitle": "Bu öğe atlansın mı?",
+    "skipBlockedConfirmBody": "Telefondaki özgün dosya silinmez. Bu öğe yedeklenmiş olarak işaretlenmez ve kuyrukta atlandı olarak görünür.",
     "errors": {
       "pairing_required": "Dosya göndermeden önce PC ile eşleşin.",
       "cancelled": "İşlem iptal edildi. Tamamlanmamış işler korunur; başarı varsayılmaz.",
@@ -475,6 +481,8 @@
       "permissionBody": "Kloda, sen izin verene kadar fotoğraflarını okumaz. İzin sistem penceresiyle istenir.",
       "privacyNote": "Kaynak ve hedef kontrolü sende. Yalnız seçtiğin klasör ve albümler yedeklenir.",
       "selectedCount": "{{count}} kaynak seçildi",
+      "limitedAccessNotice": "Kloda yalnızca izin verdiğiniz fotoğrafları görebiliyor.",
+      "manageLimitedPhotos": "İzinli fotoğrafları seç",
       "shortcutsTitle": "Hızlı klasör kısayolları",
       "shortcutDocuments": "Belgeler",
       "shortcutWhatsapp": "WhatsApp Medya",
@@ -655,7 +663,7 @@
   "gallery": {
     "readOnly": "Seçili Photos kaynakları · Salt okunur · Önizlemeler uygulama belleğinde tutulur; otomatik bulut indirmesi yoktur.",
     "error": "Fotoğraflar güvenli biçimde okunamadı. Yenile veya kaynak izinlerini kontrol et.",
-    "limited": "Sınırlı fotoğraf erişimi: yalnız izinli öğeler görünür. Yedekleme için hâlâ tam Photos izni gerekir.",
+    "limited": "Sınırlı fotoğraf erişimi: Kloda yalnızca izin verdiğiniz fotoğrafları görebiliyor ve yedekleyebiliyor.",
     "empty": "Bu kaynakta erişilebilir fotoğraf veya video yok.",
     "open": "{{name}} öğesini aç",
     "previous": "Önceki sayfa",

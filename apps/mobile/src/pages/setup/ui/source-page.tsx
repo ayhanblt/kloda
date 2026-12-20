@@ -12,6 +12,7 @@ import { PairingButton } from '../../../features/pairing/ui/pairing-button';
 import { formatBytes } from '../../../shared/lib/format-bytes';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
 import { HeroEmptyVisual } from '../../../shared/ui/hero-empty-visual';
+import { LimitedPhotoNotice } from '../../../shared/ui/limited-photo-notice';
 import { IconTile, NoticeBox, PillSegmented, RichCard, SectionLabel, StepsBar } from '../../../shared/ui/rich';
 import { Text } from '../../../shared/ui/text';
 import { MobileSurface } from '../../../widgets/mobile-surface/ui';
@@ -115,6 +116,9 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
               <NoticeBox tone="ok" icon={<ShieldCheck size={18} color={colors['brand-text']} />}>
                 <Text className="font-sans text-sm leading-5 text-primary-text">{t('onboarding.sourcesSelected')}</Text>
               </NoticeBox>
+              {m.photoPermission === 'limited' && (
+                <LimitedPhotoNotice onManage={m.supportsLimitedPhotoPicker ? () => m.sourceAction(m.manageLimitedPhotos) : undefined} />
+              )}
               {photoSources.map((source) => (
                 <RichCard key={source.id} className="p-3.5">
                   <View className="flex-row items-center gap-3">
@@ -291,6 +295,8 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
         onPreviewAlbum={media.openPreview}
         onClosePreview={media.closePreview}
         onToggleAlbum={toggleAlbumSelection}
+        photoPermission={m.photoPermission}
+        onManageLimitedPhotos={m.supportsLimitedPhotoPicker ? () => m.sourceAction(m.manageLimitedPhotos) : undefined}
         onClose={() => {
           media.closePreview();
           setAlbumsModalOpen(false);

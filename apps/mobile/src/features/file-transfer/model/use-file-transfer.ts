@@ -148,6 +148,48 @@ export function useFileTransfer() {
       if (mounted.current) setWorking(false);
     }
   }, []);
+  const skipBlocked = useCallback(async (job: { id: string }) => {
+    if (action.current || !foreground.current) return;
+    action.current = true;
+    const version = ++epoch.current;
+    setWorking(true);
+    setActionError(null);
+    try {
+      const observed = await fileTransfer.skipBlocked(job.id);
+      if (mounted.current && foreground.current && version === epoch.current) {
+        setQueue(observed);
+        setError(observed.errorCode ?? null);
+      }
+    } catch (cause) {
+      if (mounted.current && version === epoch.current) setActionError(cause instanceof Error ? cause.message : 'outcome_unknown');
+    } finally {
+      action.current = false;
+      if (mounted.current) setWorking(false);
+    }
+  }, []);
+  const retryBlocked = useCallback(async (job: { id: string; recordId: string }) => {
+    if (action.current || !foreground.current) return;
+    action.current = true;
+    const version = ++epoch.current;
+    setWorking(true);
+    setActionError(null);
+    try {
+      const target = await pairing.status();
+      if (!mounted.current || !foreground.current || version !== epoch.current) return;
+      if (target.phase !== 'complete' || !target.recordId || !target.peerFingerprint) throw new Error('pairing_required');
+      setPeer(target.peerName || target.peerFingerprint);
+      const observed = await fileTransfer.retryBlocked(target.recordId, job.id);
+      if (mounted.current && foreground.current && version === epoch.current) {
+        setQueue(observed);
+        setError(observed.errorCode ?? null);
+      }
+    } catch (cause) {
+      if (mounted.current && version === epoch.current) setActionError(cause instanceof Error ? cause.message : 'outcome_unknown');
+    } finally {
+      action.current = false;
+      if (mounted.current) setWorking(false);
+    }
+  }, []);
   const automatic = useCallback(async (resume: boolean) => {
     if (action.current || !foreground.current) return;
     action.current = true;
@@ -220,5 +262,5 @@ export function useFileTransfer() {
     try { await fileTransfer.cancelRestore(); }
     catch (cause) { if (mounted.current) setActionError(cause instanceof Error ? cause.message : 'outcome_unknown'); }
   }, []);
-  return { queue, error: error ?? actionError, webdavActionError, working, peer, run, runIcloudOriginals, pause: () => automatic(false), resumeAutomatic: () => automatic(true), backups, restored, restoring, ownBackup, cancelRestore, photos };
+  return { queue, error: error ?? actionError, webdavActionError, working, peer, run, runIcloudOriginals, skipBlocked, retryBlocked, pause: () => automatic(false), resumeAutomatic: () => automatic(true), backups, restored, restoring, ownBackup, cancelRestore, photos };
 }

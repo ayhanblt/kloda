@@ -64,8 +64,14 @@
       "completed": "Completed",
       "paused": "Paused — job retained",
       "blocked": "Blocked — job retained",
-      "owner_deleted": "Deleted on computer; automatic reupload suppressed"
+      "owner_deleted": "Deleted on computer; automatic reupload suppressed",
+      "skipped": "Skipped"
     },
+    "blockedBanner": "{{count}} blocked item(s) — you can retry or skip them.",
+    "retryBlocked": "Retry",
+    "skipBlocked": "Skip",
+    "skipBlockedConfirmTitle": "Skip this item?",
+    "skipBlockedConfirmBody": "The original file on your phone is not deleted. This item will not be marked as backed up and will stay in history as skipped.",
     "errors": {
       "pairing_required": "Pair with a PC before sending files.",
       "cancelled": "Operation cancelled. Incomplete work is retained; no success is assumed.",
@@ -475,6 +481,8 @@
       "permissionBody": "Kloda does not read your photos until you allow it. Permission is requested via the system prompt.",
       "privacyNote": "You stay in control of sources and destinations. Only selected folders and albums are backed up.",
       "selectedCount": "{{count}} sources selected",
+      "limitedAccessNotice": "Kloda can only see the photos you allowed.",
+      "manageLimitedPhotos": "Manage selected photos",
       "shortcutsTitle": "Quick folder shortcuts",
       "shortcutDocuments": "Documents",
       "shortcutWhatsapp": "WhatsApp Media",
@@ -655,7 +663,7 @@
   "gallery": {
     "readOnly": "Selected Photos sources · Read only · Previews are kept in app memory; no automatic cloud download.",
     "error": "Photos could not be read safely. Refresh or review source permissions.",
-    "limited": "Limited photo access: only permitted items appear. Backup still requires full Photos access.",
+    "limited": "Limited photo access: Kloda can only see and back up the photos you allowed.",
     "empty": "No accessible photos or videos in this source.",
     "open": "Open {{name}}",
     "previous": "Previous page",

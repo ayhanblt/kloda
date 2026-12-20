@@ -27,3 +27,13 @@ it('never treats finalizing or fully acknowledged upload as a past success', () 
   expect(activityPastJobs(pending, 'done')).toEqual([]);
   expect(ids(activityNowJobs(pending))).toEqual(['j-full', 'j-final']);
 });
+
+it('keeps skipped jobs out of Now and Past > Done while showing them in Past > All', () => {
+  const queue: FileQueue = { running: false, totalJobs: '3', hasMore: false, jobs: [
+    job('j-done', 'completed'), job('j-skipped', 'skipped'), job('j-blocked', 'blocked'),
+  ] };
+  expect(ids(activityNowJobs(queue))).toEqual(['j-blocked']);
+  expect(ids(activityPastJobs(queue, 'done'))).toEqual(['j-done']);
+  expect(ids(activityPastJobs(queue, 'issues'))).toEqual(['j-blocked']);
+  expect(ids(activityPastJobs(queue, 'all'))).toEqual(['j-done', 'j-skipped', 'j-blocked']);
+});

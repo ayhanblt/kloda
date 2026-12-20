@@ -62,6 +62,32 @@ class KlodaPairingModule : Module() {
                 startFiles(record, transferOwner(record), job)
             }
         } }
+        AsyncFunction("skipBlockedFile") { job: String -> guarded {
+            reference(job)
+            synchronized(ownerLock) {
+                if (restore != null || photosRestore != null || photosRequests.active) fail("backup_busy")
+                withAutomaticState(filesQueue().skipBlocked(job))
+            }
+        } }
+        AsyncFunction("retryBlockedFile") { record: String, job: String -> guarded {
+            reference(record); reference(job)
+            synchronized(ownerLock) {
+                if (restore != null || photosRestore != null || photosRequests.active) fail("backup_busy")
+                checkUi()
+                val queue = filesQueue()
+                val context = appContext.reactContext?.applicationContext ?: fail("native_unsupported")
+                if (queue.running() || AndroidPairingRuntime.hasScheduledLease()) fail("backup_busy")
+                val ownerId = transferOwner(record)
+                AndroidFilesService.acquire(context)
+                try {
+                    checkUi()
+                    withAutomaticState(queue.retryBlocked(record, job, ownerId))
+                } catch (error: Throwable) {
+                    AndroidFilesService.stop()
+                    throw error
+                }
+            }
+        } }
         AsyncFunction("queueStatus") { guarded { synchronized(ownerLock) { withAutomaticState(filesQueue().status()) } } }
         AsyncFunction("pauseFiles") { guarded { synchronized(ownerLock) {
             checkUi()

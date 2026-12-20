@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { History, Lock, Pause, Play, RefreshCw } from 'lucide-react-native';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -7,18 +7,17 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Text } from '../../../shared/ui/text';
 import { RichCard } from '../../../shared/ui/rich';
 import { HeroEmptyVisual } from '../../../shared/ui/hero-empty-visual';
-import { gallery, type GalleryPage } from '../../../shared/api/gallery';
+import { LimitedPhotoNotice } from '../../../shared/ui/limited-photo-notice';
+import type { GalleryPage } from '../../../shared/api/gallery';
 import { formatBytes } from '../../../shared/lib/format-bytes';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
 import type { NavigateMobile } from '../../../shared/model/mobile-navigation';
 import { markFirstBackupOrPairingCompleted, maybeShowInterstitial, updateAdBackupActive } from '../../../shared/ads/interstitial-manager';
 import { homeStatus, otherTargetState, targetProgressText, type HomeState, type StatusProgress } from '../model/home-status';
+import { useHeroPhotos } from '../model/use-hero-photos';
 import { useHomeStatus } from '../model/use-home-status';
 import { HeroMosaic, HeroMosaicSkeleton, type HeroPhoto } from './hero-mosaic';
 import { ConfiguredHomeSection, SetupHomeSection, type StatusTarget } from './status-sections';
-
-let cachedHeroPhotos: HeroPhoto[] = [];
-let cachedHeroPermission: GalleryPage['permission'] | null = null;
 
 interface StatusViewProps {
   state: HomeState;
@@ -36,6 +35,7 @@ interface StatusViewProps {
   heroPhotos?: HeroPhoto[];
   heroPermission?: GalleryPage['permission'] | null;
   heroLoading?: boolean;
+  onManageLimited?: () => void;
   pcFolderPending?: { name?: string } | null;
   pcRevoked?: { name?: string } | null;
   icloudPending?: { local: number; pending: number } | null;
@@ -49,39 +49,7 @@ export function HomePage({ sourceCount, navigate }: { sourceCount: number; navig
   const { t, i18n } = useTranslation();
   const model = useHomeStatus(sourceCount);
   const { transfer, webdav, pcSelected, others } = model;
-  const [heroPhotos, setHeroPhotos] = useState<HeroPhoto[]>(() => (sourceCount > 0 ? cachedHeroPhotos : []));
-  const [heroPermission, setHeroPermission] = useState<GalleryPage['permission'] | null>(() => (sourceCount > 0 ? cachedHeroPermission : null));
-  const [heroLoading, setHeroLoading] = useState<boolean>(() => sourceCount > 0 && cachedHeroPhotos.length === 0);
-
-  useEffect(() => {
-    let alive = true;
-    if (sourceCount === 0) {
-      cachedHeroPhotos = []; cachedHeroPermission = null;
-      setHeroPhotos([]); setHeroPermission(null); setHeroLoading(false);
-      return;
-    }
-    if (cachedHeroPhotos.length === 0) setHeroLoading(true);
-    const loadHero = async () => {
-      try {
-        const first = (await gallery.sources())[0];
-        if (!alive) return;
-        if (!first) { cachedHeroPhotos = []; cachedHeroPermission = null; setHeroPhotos([]); setHeroPermission(null); return; }
-        const page = await gallery.page(first.id, 0);
-        if (!alive) return;
-        cachedHeroPermission = page.permission; setHeroPermission(page.permission);
-        if (page.permission === 'denied' || page.items.length === 0) { cachedHeroPhotos = []; setHeroPhotos([]); return; }
-        const previews = await Promise.all(page.items.slice(0, 4).map(async (item) => {
-          const uri = await gallery.preview(first.id, item.id);
-          return uri ? { id: item.id, uri } : null;
-        }));
-        const loaded = previews.filter((item): item is HeroPhoto => item !== null);
-        if (alive) { cachedHeroPhotos = loaded; setHeroPhotos(loaded); }
-      } catch { if (alive && cachedHeroPhotos.length === 0) setHeroPhotos([]); }
-      finally { if (alive) setHeroLoading(false); }
-    };
-    void loadHero();
-    return () => { alive = false; };
-  }, [sourceCount]);
+  const { heroPhotos, heroPermission, heroLoading, manageLimited: handleManageLimited } = useHeroPhotos(sourceCount);
 
   const manualBackupRef = useRef(false);
   const prevHomeStateRef = useRef<HomeState>(model.state);
@@ -128,12 +96,12 @@ export function HomePage({ sourceCount, navigate }: { sourceCount: number; navig
   return <StatusView state={model.state} progress={model.progress} targets={targets} sourceCount={sourceCount}
     paused={isRevokedPaused || webdav.status?.run?.state === 'paused' || otherPaused} working={transfer.working || webdav.working || model.otherControls?.working === true}
     navigate={navigate} run={runAll} pause={pauseAll} resume={resumeAll}
-    heroPhotos={heroPhotos} heroPermission={heroPermission} heroLoading={heroLoading} pcFolderPending={pcFolderPending} pcRevoked={pcRevoked} icloudPending={icloudPending} />;
+    heroPhotos={heroPhotos} heroPermission={heroPermission} heroLoading={heroLoading} onManageLimited={handleManageLimited} pcFolderPending={pcFolderPending} pcRevoked={pcRevoked} icloudPending={icloudPending} />;
 }
 
 export function StatusView({
   state, progress, targets, sourceCount, paused, working, navigate, run, pause, resume,
-  action = true, heroPhotos = [], heroPermission = null, heroLoading = false, pcFolderPending = null, pcRevoked = null, icloudPending = null,
+  action = true, heroPhotos = [], heroPermission = null, heroLoading = false, onManageLimited, pcFolderPending = null, pcRevoked = null, icloudPending = null,
 }: StatusViewProps) {
   const { t, i18n } = useTranslation();
   const c = useThemeColors();
@@ -273,6 +241,13 @@ export function StatusView({
                   total: progress.kind === 'bytes' ? formatBytes(progress.total, i18n.language) : progress.total,
                 })}
               </Text>
+              {heroPermission === 'limited' && <LimitedPhotoNotice compact onManage={onManageLimited} />}
+            </View>
+          )}
+
+          {!progress && heroPermission === 'limited' && !primary && sourceCount > 0 && (
+            <View className="mt-1">
+              <LimitedPhotoNotice compact onManage={onManageLimited} />
             </View>
           )}
 

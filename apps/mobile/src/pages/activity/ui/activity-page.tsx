@@ -226,6 +226,8 @@ export function ActivityPage({ onBack, view = 'activity', embedded = false, targ
               queueRunning={!!queue?.running}
               canShowJobError={canShowJobError}
               onRebackup={(job) => { void run(job); }}
+              onSkipBlocked={(job) => { void transfer.skipBlocked(job); }}
+              onRetryBlocked={(job) => { void transfer.retryBlocked(job); }}
             />
             {queue?.hasMore && <Text className="font-sans text-xs leading-4 text-tertiary-text">{t('transfer.more', { count: queue.totalJobs })}</Text>}
           </>}

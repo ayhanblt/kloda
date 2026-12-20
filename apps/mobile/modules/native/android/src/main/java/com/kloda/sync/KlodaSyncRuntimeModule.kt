@@ -81,6 +81,8 @@ class KlodaSyncRuntimeModule : Module() {
     AsyncFunction("selectPhotoLibrary") Coroutine { ->
       if (requestPhotoAccess()) photos().selectLibrary().also { reconcileSources() } else null
     }
+    AsyncFunction("getPhotoPermissionStatus") { gallery().permission() }
+    AsyncFunction("presentLimitedPhotoPicker") { false }
     AsyncFunction("loadPhotoAlbums") Coroutine { ->
       if (requestPhotoAccess()) photos().albums() else emptyList<Map<String, Any>>()
     }

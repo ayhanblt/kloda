@@ -1,4 +1,4 @@
-import { Ban, Check, ChevronDown, CircleAlert, PauseCircle } from 'lucide-react-native';
+import { Ban, Check, ChevronDown, CircleAlert, PauseCircle, SkipForward } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
@@ -48,8 +48,8 @@ export function ActivityFilterMenu({ filter, onFilter }: { filter: ActivityFilte
 function JournalRow({ job, divider = false }: { job: FileJob; divider?: boolean }) {
   const { t, i18n } = useTranslation();
   const colors = useThemeColors();
-  const Icon = job.state === 'completed' ? Check : job.state === 'owner_deleted' ? Ban : job.state === 'paused' ? PauseCircle : CircleAlert;
-  const tone = job.state === 'completed' ? colors['brand-text'] : job.state === 'owner_deleted' ? colors['text-secondary'] : colors['attention-base'];
+  const Icon = job.state === 'completed' ? Check : job.state === 'skipped' ? SkipForward : job.state === 'owner_deleted' ? Ban : job.state === 'paused' ? PauseCircle : CircleAlert;
+  const tone = job.state === 'completed' ? colors['brand-text'] : job.state === 'owner_deleted' || job.state === 'skipped' ? colors['text-secondary'] : colors['attention-base'];
   return <View className={`flex-row items-start gap-3 px-4 py-3 ${divider ? 'border-t border-border-subtle' : ''}`}>
     <IconTile tone={job.state === 'completed' ? 'brand' : 'neutral'}>
       <Icon color={tone} size={18} />

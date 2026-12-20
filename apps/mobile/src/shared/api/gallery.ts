@@ -12,8 +12,10 @@ interface NativeGallery {
   galleryPage(source: string, offset: number): Promise<unknown>;
   galleryPreview(source: string, asset: string, detail: boolean): Promise<unknown>;
   galleryHistory(source: string, asset: string): Promise<unknown>;
+  getPhotoPermissionStatus?(): Promise<unknown>;
+  presentLimitedPhotoPicker?(): Promise<unknown>;
 }
-const states = ['queued', 'preparing', 'uploading', 'finalizing', 'completed', 'paused', 'blocked', 'owner_deleted'];
+const states = ['queued', 'preparing', 'uploading', 'finalizing', 'completed', 'paused', 'blocked', 'owner_deleted', 'skipped'];
 function invalid(): never { throw new Error('gallery_invalid'); }
 function text(value: unknown): string {
   if (typeof value !== 'string' || !value.length || value.length > 4096 || Array.from(value).some((char) => char.charCodeAt(0) < 32)) return invalid();
@@ -76,5 +78,17 @@ export const gallery = {
   },
   async history(source: string, asset: string): Promise<GalleryHistory[]> {
     return galleryHistoryFromNative(await native().galleryHistory(text(source), text(asset)));
+  },
+  async photoPermission(): Promise<'granted' | 'limited' | 'denied' | 'undetermined' | null> {
+    const module = requireOptionalNativeModule<NativeGallery>('KlodaSyncRuntime');
+    if (typeof module?.getPhotoPermissionStatus !== 'function') return null;
+    const value = await module.getPhotoPermissionStatus();
+    if (value === 'granted' || value === 'limited' || value === 'denied' || value === 'undetermined') return value;
+    return null;
+  },
+  async presentLimitedPicker(): Promise<boolean> {
+    const module = requireOptionalNativeModule<NativeGallery>('KlodaSyncRuntime');
+    if (typeof module?.presentLimitedPhotoPicker !== 'function') return false;
+    return (await module.presentLimitedPhotoPicker()) === true;
   },
 };

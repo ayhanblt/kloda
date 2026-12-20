@@ -1,6 +1,7 @@
 import ExpoModulesCore
 import UIKit
 import Photos
+import PhotosUI
 import UniformTypeIdentifiers
 
 struct DirectorySelection {
@@ -136,6 +137,19 @@ public class KlodaSyncRuntimeModule: Module {
         return nil
       }
       return try self.savePhotoSource(reference: "photos-library", displayName: "Photos library")
+    }
+
+    AsyncFunction("getPhotoPermissionStatus") { () -> String in
+      switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
+      case .authorized: return "granted"
+      case .limited: return "limited"
+      case .notDetermined: return "undetermined"
+      default: return "denied"
+      }
+    }
+
+    AsyncFunction("presentLimitedPhotoPicker") { () async -> Bool in
+      await self.showLimitedPhotoPicker()
     }
 
     AsyncFunction("loadPhotoAlbums") { () async -> [[String: Any]] in
@@ -311,6 +325,28 @@ public class KlodaSyncRuntimeModule: Module {
     try IosWebDavContext.mutate { UserDefaults.standard.set(sources + [source], forKey: directorySourcesKey) }
     IosAutomaticCoordinator.shared.settingsChanged()
     return source
+  }
+
+  @MainActor private func showLimitedPhotoPicker() async -> Bool {
+    guard PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited,
+          let root = appContext?.utilities?.currentViewController() else {
+      return false
+    }
+    var presenter = root
+    while let next = presenter.presentedViewController {
+      presenter = next
+    }
+    let selector = NSSelectorFromString("presentLimitedLibraryPickerFromViewController:completionHandler:")
+    guard PHPhotoLibrary.shared().responds(to: selector) else {
+      return false
+    }
+    let presented = await withCheckedContinuation { continuation in
+      PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: presenter) { _ in
+        continuation.resume(returning: true)
+      }
+    }
+    IosAutomaticCoordinator.shared.settingsChanged()
+    return presented
   }
 
   private func requestPhotoLibraryAuthorization() async -> Bool {

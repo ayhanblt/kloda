@@ -64,8 +64,14 @@
       "completed": "Abgeschlossen",
       "paused": "Pausiert — Auftrag erhalten",
       "blocked": "Blockiert — Auftrag erhalten",
-      "owner_deleted": "Am Computer gelöscht; automatisches Hochladen unterdrückt"
+      "owner_deleted": "Am Computer gelöscht; automatisches Hochladen unterdrückt",
+      "skipped": "Übersprungen"
     },
+    "blockedBanner": "{{count}} blockierte(s) Element(e) — erneut versuchen oder überspringen.",
+    "retryBlocked": "Erneut versuchen",
+    "skipBlocked": "Überspringen",
+    "skipBlockedConfirmTitle": "Dieses Element überspringen?",
+    "skipBlockedConfirmBody": "Die Originaldatei auf Ihrem Telefon wird nicht gelöscht. Dieses Element wird nicht als gesichert markiert und bleibt im Verlauf als übersprungen erhalten.",
     "errors": {
       "pairing_required": "Kopple zuerst einen PC, bevor Dateien gesendet werden.",
       "cancelled": "Vorgang abgebrochen. Unvollständige Aufträge bleiben erhalten; Erfolg wird nicht angenommen.",
@@ -475,6 +481,8 @@
       "permissionBody": "Kloda liest deine Fotos erst, wenn du zustimmst. Die Freigabe erfolgt über den Systemdialog.",
       "privacyNote": "Du behältst die Kontrolle über Quellen und Ziele. Nur ausgewählte Ordner und Alben werden gesichert.",
       "selectedCount": "{{count}} Quellen ausgewählt",
+      "limitedAccessNotice": "Kloda kann nur die Fotos sehen, die Sie freigegeben haben.",
+      "manageLimitedPhotos": "Auswahl ändern",
       "shortcutsTitle": "Schnellzugriff auf Ordner",
       "shortcutDocuments": "Dokumente",
       "shortcutWhatsapp": "WhatsApp-Medien",
@@ -655,7 +663,7 @@
   "gallery": {
     "readOnly": "Ausgewählte Photos-Quellen · Nur lesen · Vorschauen bleiben im App-Speicher; kein automatischer Cloud-Download.",
     "error": "Fotos konnten nicht sicher gelesen werden. Aktualisiere oder prüfe die Quellberechtigungen.",
-    "limited": "Eingeschränkter Fotozugriff: Nur erlaubte Elemente erscheinen. Backups benötigen weiterhin vollen Photos-Zugriff.",
+    "limited": "Eingeschränkter Fotozugriff: Kloda kann nur die Fotos sehen und sichern, die Sie freigegeben haben.",
     "empty": "Keine zugänglichen Fotos oder Videos in dieser Quelle.",
     "open": "{{name}} öffnen",
     "previous": "Vorherige Seite",

@@ -82,6 +82,12 @@ public final class KlodaPairingModule: Module {
     AsyncFunction("runIcloudOriginals") { (record: String, promise: Promise) in
       MainActor.assumeIsolated { self.restore.cancel(); self.photos.cancel(); self.refreshVisibility(); self.files.startIcloudOriginals(record: record, session: self.session) { Self.finish($0, promise: promise) } }
     }.runOnQueue(.main)
+    AsyncFunction("skipBlockedFile") { (_: String) throws -> [String: Any] in
+      throw IosPairingFailure.native("native_unsupported")
+    }
+    AsyncFunction("retryBlockedFile") { (_: String, _: String, promise: Promise) in
+      Self.finish(.failure(.native("native_unsupported")), promise: promise)
+    }
     AsyncFunction("pauseFiles") { () throws -> [String: Any] in try IosAutomaticCoordinator.shared.pause(); return try self.queueStatus() }
     AsyncFunction("resumeAutomatic") { () throws -> [String: Any] in
       MainActor.assumeIsolated { self.refreshVisibility() }

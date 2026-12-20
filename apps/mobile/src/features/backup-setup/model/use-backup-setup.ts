@@ -1,7 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import type {
   DirectoryShortcutPreset,
   NativeDirectorySource,
@@ -31,6 +31,8 @@ interface NativeScheduleRuntime {
   removePhotoSource(id: string): Promise<void>;
   selectPhotoAlbum(id: string): Promise<NativePhotoSource | null>;
   selectPhotoLibrary(): Promise<NativePhotoSource | null>;
+  getPhotoPermissionStatus?(): Promise<'granted' | 'limited' | 'denied' | 'undetermined'>;
+  presentLimitedPhotoPicker?(): Promise<boolean>;
   validateDirectorySources(): Promise<NativeSourceAccess[]>;
   saveSchedule(intervalHours: 12 | 24, localTime: string): Promise<void>;
   saveLiveSchedule?(): Promise<void>;
@@ -49,6 +51,7 @@ export function useBackupSetup() {
   const [storage, setStorage] = useState<MobileStorageForm>({ endpoint: '', password: '', targetPath: 'Kloda', username: '' });
   const [photoAlbums, setPhotoAlbums] = useState<NativePhotoAlbum[]>([]);
   const [albumsLoading, setAlbumsLoading] = useState(false);
+  const [photoPermission, setPhotoPermission] = useState<'granted' | 'limited' | 'denied' | 'undetermined' | null>(null);
   const [sourceAccess, setSourceAccess] = useState<Record<string, boolean>>({});
   const [folderSummaries, setFolderSummaries] = useState<Record<string, NativeDirectorySummary>>({});
   const [exclusions, setExclusions] = useState<Record<string, string[]>>({});
@@ -61,6 +64,13 @@ export function useBackupSetup() {
   const testingStorage = useRef(false);
   const [storageTesting, setStorageTesting] = useState(false);
   const storageAbort = useRef<AbortController | null>(null);
+
+  const refreshPhotoPermission = useCallback(() => {
+    if (!runtime?.getPhotoPermissionStatus) return;
+    void runtime.getPhotoPermissionStatus()
+      .then((status) => setPhotoPermission(status))
+      .catch((err) => { if (__DEV__) console.warn('[backup-setup] getPhotoPermissionStatus failed:', err); });
+  }, []);
 
   const loadFolderMeta = useCallback((sourceId: string) => {
     if (runtime?.getDirectorySummary) {
@@ -97,14 +107,16 @@ export function useBackupSetup() {
       }
     }).catch(() => setMessage(t('onboarding.webdavErrors.webdav_storage')));
     void runtime?.validateDirectorySources().then((access) => setSourceAccess(Object.fromEntries(access.map(({ accessible, id }) => [id, accessible])))).catch(() => setMessage(t('onboarding.sourceUnavailable')));
-  }, []);
+    refreshPhotoPermission();
+  }, [refreshPhotoPermission]);
 
   useEffect(() => {
     const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refreshPhotoPermission();
       if (state !== 'active') { storageVersion.current += 1; storageAbort.current?.abort(); setStorageTested(false); setStorageDiagnostic(null); }
     });
     return () => { storageVersion.current += 1; storageAbort.current?.abort(); listener.remove(); };
-  }, []);
+  }, [refreshPhotoPermission]);
 
   const saveSchedule = async () => {
     if (sources.length === 0) return setMessage(t('onboarding.sourceRequired'));
@@ -153,6 +165,7 @@ export function useBackupSetup() {
   const selectPhotoLibrary = async () => {
     if (!runtime) return setMessage(t('onboarding.runtimeUnavailable'));
     const selected = await runtime.selectPhotoLibrary();
+    refreshPhotoPermission();
     if (selected) setSources((currentSources) => currentSources.some(({ id }) => id === selected.id) ? currentSources : [...currentSources, selected]);
     else setMessage(t('onboarding.sourceUnavailable'));
   };
@@ -194,13 +207,22 @@ export function useBackupSetup() {
       }
       setPhotoAlbums(await runtime.loadPhotoAlbums());
     } finally {
+      refreshPhotoPermission();
       setAlbumsLoading(false);
     }
+  };
+
+  const manageLimitedPhotos = async () => {
+    if (!runtime?.presentLimitedPhotoPicker) return;
+    const updated = await runtime.presentLimitedPhotoPicker();
+    refreshPhotoPermission();
+    if (updated && photoAlbums.length > 0) await loadPhotoAlbums();
   };
 
   const selectPhotoAlbum = async (album: NativePhotoAlbum) => {
     if (!runtime) return setMessage(t('onboarding.runtimeUnavailable'));
     const selected = await runtime.selectPhotoAlbum(album.id);
+    refreshPhotoPermission();
     if (selected) setSources((currentSources) => currentSources.some(({ id }) => id === selected.id) ? currentSources : [...currentSources, selected]);
     else setMessage(t('onboarding.sourceUnavailable'));
   };
@@ -251,12 +273,13 @@ export function useBackupSetup() {
     setMessage(null);
   };
   return { backupMode, setBackupMode, intervalHours, setIntervalHours, localTime, setLocalTime,
-    sources, message, photoAlbums, albumsLoading, sourceAccess, folderSummaries, exclusions, storage, storageTested, storageWarning, storageDiagnostic, storageTesting, savedStorage,
-    sourceAction, selectDirectory, toggleExclusion, selectPhotoLibrary, removeSource, loadPhotoAlbums, selectPhotoAlbum,
+    sources, message, photoAlbums, albumsLoading, photoPermission, sourceAccess, folderSummaries, exclusions, storage, storageTested, storageWarning, storageDiagnostic, storageTesting, savedStorage,
+    sourceAction, selectDirectory, toggleExclusion, selectPhotoLibrary, removeSource, loadPhotoAlbums, selectPhotoAlbum, manageLimitedPhotos,
     saveSchedule, editStorage, testStorage, leaveStorage, clearStorage,
     supportsLive: !!runtime?.saveLiveSchedule, supportsPhotos: !!runtime?.selectPhotoLibrary,
     supportsAlbums: !!(runtime?.listMediaBuckets || runtime?.loadPhotoAlbums),
     supportsDirectoryExplorer: !!runtime?.getDirectorySummary,
-    supportsMediaBuckets: !!runtime?.listMediaBuckets };
+    supportsMediaBuckets: !!runtime?.listMediaBuckets,
+    supportsLimitedPhotoPicker: Platform.OS === 'ios' && !!runtime?.presentLimitedPhotoPicker };
 }
 export type BackupSetupModel = ReturnType<typeof useBackupSetup>;

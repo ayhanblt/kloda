@@ -104,6 +104,28 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
     return status()
   }
 
+  fun skipBlocked(jobId: String): Map<String, Any> = synchronized(lock) {
+    if (worker?.isAlive == true) throw FilesFailure("backup_busy")
+    val job = journal.skipBlocked(jobId)
+    runCatching { snapshots.discard(FilesSnapshot(job.id, FilesDigest(job.sha256, job.size))) }
+    if (errorCode == job.errorCode) errorCode = null
+    status()
+  }
+
+  fun retryBlocked(record: String, jobId: String, owner: Long): Map<String, Any> = synchronized(lock) {
+    if (worker?.isAlive == true) throw FilesFailure("backup_busy")
+    val job = journal.find(jobId) ?: throw FilesFailure("invalid_request")
+    if (job.state != "blocked" || job.recordId != record) throw FilesFailure("invalid_request")
+    val staleCodes = setOf("source_changed", "snapshot_unavailable", "hash_mismatch", "conflict", "not_found")
+    if (job.errorCode in staleCodes || !snapshots.exists(job.id)) {
+      journal.skipBlocked(job.id)
+      runCatching { snapshots.discard(FilesSnapshot(job.id, FilesDigest(job.sha256, job.size))) }
+    } else {
+      journal.requeueBlocked(job.id)
+    }
+    start(record, owner)
+  }
+
   fun close() { try { pause() } finally { try { manifests.close() } finally { journal.close() } } }
 
   private fun checkPaused() {

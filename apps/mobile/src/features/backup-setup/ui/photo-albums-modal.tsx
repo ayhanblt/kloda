@@ -7,6 +7,7 @@ import { ActivityIndicator, Modal, Pressable, TextInput, View } from 'react-nati
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import type { NativeAlbumPreviewItem, NativePhotoAlbum } from '../../../../modules/native/src/KlodaSyncRuntimeModule';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
+import { LimitedPhotoNotice } from '../../../shared/ui/limited-photo-notice';
 import { Text } from '../../../shared/ui/text';
 import { AlbumPreviewContent } from './album-preview-modal';
 
@@ -27,6 +28,8 @@ export function PhotoAlbumsModal({
   onPreviewAlbum,
   onClosePreview,
   onToggleAlbum,
+  photoPermission,
+  onManageLimitedPhotos,
   onClose,
 }: {
   visible: boolean;
@@ -45,6 +48,8 @@ export function PhotoAlbumsModal({
   onPreviewAlbum: (album: NativePhotoAlbum) => void;
   onClosePreview: () => void;
   onToggleAlbum: (album: NativePhotoAlbum) => void;
+  photoPermission?: 'granted' | 'limited' | 'denied' | 'undetermined' | null;
+  onManageLimitedPhotos?: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -106,6 +111,12 @@ export function PhotoAlbumsModal({
                 <Text className="text-sm font-inter-semibold text-on-brand">{t('ui.sources.albumDone')}</Text>
               </Pressable>
             </View>
+
+            {photoPermission === 'limited' && (
+              <View className="px-4 pt-3">
+                <LimitedPhotoNotice compact onManage={onManageLimitedPhotos} />
+              </View>
+            )}
 
             <View className="px-4 pb-2 pt-3">
               <View className="flex-row items-center gap-2 rounded-2xl border border-border-subtle bg-surface-1 px-3 py-2">

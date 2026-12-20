@@ -13,7 +13,7 @@ export function isActivityIssue(job: FileJob): boolean {
 
 // Read-only projections over one verified queue snapshot: native order, IDs and ACK values are kept as-is.
 export function activityNowJobs(queue: FileQueue): FileJob[] {
-  return queue.jobs.filter((job) => job.state !== 'completed');
+  return queue.jobs.filter((job) => job.state !== 'completed' && job.state !== 'skipped');
 }
 
 export function activityPastJobs(queue: FileQueue, filter: ActivityFilter): FileJob[] {
@@ -21,6 +21,6 @@ export function activityPastJobs(queue: FileQueue, filter: ActivityFilter): File
     const done = job.state === 'completed';
     if (filter === 'done') return done;
     if (filter === 'issues') return isActivityIssue(job);
-    return done || isActivityIssue(job);
+    return done || isActivityIssue(job) || job.state === 'skipped';
   });
 }

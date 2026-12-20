@@ -107,7 +107,7 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
         count++
       }
       database.execSQL("""UPDATE files_job SET state='blocked',error_code='source_changed'
-        WHERE source_id=? AND state!='completed' AND NOT EXISTS(SELECT 1 FROM queued_source_file q
+        WHERE source_id=? AND state NOT IN ('completed','skipped') AND NOT EXISTS(SELECT 1 FROM queued_source_file q
         WHERE q.source_id=files_job.source_id AND q.reference=files_job.reference AND q.available=1
         AND q.tree_reference=files_job.tree_reference)""", arrayOf(sourceId))
       database.setTransactionSuccessful()
@@ -120,7 +120,7 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
     database.beginTransaction()
     try {
       database.execSQL("UPDATE queued_source_file SET available=0 WHERE source_id=?", arrayOf(sourceId))
-      database.execSQL("UPDATE files_job SET state='blocked',error_code='source_permission_lost' WHERE source_id=? AND state!='completed'", arrayOf(sourceId))
+      database.execSQL("UPDATE files_job SET state='blocked',error_code='source_permission_lost' WHERE source_id=? AND state NOT IN ('completed','skipped')", arrayOf(sourceId))
       database.setTransactionSuccessful()
     } finally { database.endTransaction() }
   }
@@ -206,7 +206,7 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
   ).use { it.moveToFirst() }
 
   fun snapshotCompleted(id: String): Boolean = readableDatabase.rawQuery(
-    "SELECT 1 FROM files_job WHERE id=? AND state='completed'", arrayOf(id)
+    "SELECT 1 FROM files_job WHERE id=? AND state IN ('completed','skipped')", arrayOf(id)
   ).use { it.moveToFirst() }
 
   fun insert(job: FilesJob) {
@@ -218,9 +218,28 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
   }
 
   fun jobs(record: String, source: String, after: String?): List<FilesJob> = readableDatabase.rawQuery(
-    "SELECT * FROM files_job WHERE record_id=? AND source_id=? AND state!='completed' AND NOT EXISTS(SELECT 1 FROM owner_deleted d WHERE d.job=files_job.id) AND id>? ORDER BY id LIMIT 32",
+    "SELECT * FROM files_job WHERE record_id=? AND source_id=? AND state NOT IN ('completed','skipped') AND NOT EXISTS(SELECT 1 FROM owner_deleted d WHERE d.job=files_job.id) AND id>? ORDER BY id LIMIT 32",
     arrayOf(record, source, after.orEmpty())
   ).use { cursor -> buildList { while (cursor.moveToNext()) add(decode(cursor)) } }
+
+  fun skipBlocked(id: String): FilesJob = synchronized(sourceLock) {
+    val existing = find(id) ?: throw FilesFailure("invalid_request")
+    if (existing.state != "blocked") throw FilesFailure("invalid_request")
+    writableDatabase.update("files_job", ContentValues().apply {
+      put("state", "skipped")
+    }, "id=? AND state='blocked'", arrayOf(id))
+    find(id) ?: throw FilesFailure("storage_failure")
+  }
+
+  fun requeueBlocked(id: String): FilesJob = synchronized(sourceLock) {
+    val existing = find(id) ?: throw FilesFailure("invalid_request")
+    if (existing.state != "blocked") throw FilesFailure("invalid_request")
+    writableDatabase.update("files_job", ContentValues().apply {
+      put("state", "queued")
+      putNull("error_code")
+    }, "id=? AND state='blocked'", arrayOf(id))
+    find(id) ?: throw FilesFailure("storage_failure")
+  }
 
   fun update(id: String, state: String, code: String? = null, operation: String? = null, offset: Long? = null) {
     writableDatabase.update("files_job", ContentValues().apply {
@@ -235,7 +254,7 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
   }
 
   fun blockSource(source: String, code: String) {
-    writableDatabase.execSQL("UPDATE files_job SET state='blocked',error_code=? WHERE source_id=? AND state!='completed'", arrayOf(code, source))
+    writableDatabase.execSQL("UPDATE files_job SET state='blocked',error_code=? WHERE source_id=? AND state NOT IN ('completed','skipped')", arrayOf(code, source))
   }
   fun status(running: Boolean, errorCode: String?, recordId: String? = null, filterByRecord: Boolean = false): Map<String, Any> {
     if (filterByRecord && recordId.isNullOrEmpty()) {
@@ -260,9 +279,9 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
       COALESCE(SUM(size_bytes), 0)
       FROM files_job$whereSql"""
     val jobsSql = if (filterByRecord) {
-      "SELECT * FROM files_job WHERE record_id=? ORDER BY (state='completed'), CASE WHEN state='completed' THEN -rowid ELSE rowid END LIMIT 100"
+      "SELECT * FROM files_job WHERE record_id=? ORDER BY (state IN ('completed','skipped')), CASE WHEN state IN ('completed','skipped') THEN -rowid ELSE rowid END LIMIT 100"
     } else {
-      "SELECT * FROM files_job ORDER BY (state='completed'), CASE WHEN state='completed' THEN -rowid ELSE rowid END LIMIT 100"
+      "SELECT * FROM files_job ORDER BY (state IN ('completed','skipped')), CASE WHEN state IN ('completed','skipped') THEN -rowid ELSE rowid END LIMIT 100"
     }
     var count = 0L
     var completedCount = 0L

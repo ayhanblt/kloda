@@ -154,6 +154,8 @@ internal class AndroidFilesSnapshots(private val context: Context, val webdav: B
     checkPaused(); return path(snapshot.id)
   }
 
+  fun exists(id: String): Boolean = runCatching { path(id).isFile }.getOrDefault(false)
+
   fun discard(snapshot: FilesSnapshot) { path(snapshot.id).delete() }
 
   fun recover(journal: AndroidSyncJournal) = synchronized(AndroidSyncJournal.sourceLock) {

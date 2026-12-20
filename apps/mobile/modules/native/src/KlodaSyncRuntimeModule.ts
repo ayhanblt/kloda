@@ -103,6 +103,8 @@ declare class KlodaSyncRuntimeModule extends NativeModule<{}> {
   validateDirectorySources(): Promise<NativeSourceAccess[]>;
   selectPhotoAlbum(id: string): Promise<NativePhotoSource | null>;
   selectPhotoLibrary(): Promise<NativePhotoSource | null>;
+  getPhotoPermissionStatus?(): Promise<'granted' | 'limited' | 'denied' | 'undetermined'>;
+  presentLimitedPhotoPicker?(): Promise<boolean>;
   saveSchedule(intervalHours: 12 | 24, localTime: string): Promise<void>;
   saveLiveSchedule?(): Promise<void>;
   saveStorageConfig(endpoint: string, targetPath: string, username: string): Promise<void>;
