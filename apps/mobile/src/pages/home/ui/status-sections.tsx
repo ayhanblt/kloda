@@ -4,16 +4,19 @@ import { Pressable, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
 import { DesktopDownloadCard } from '../../../shared/ui/desktop-download-card';
 import { IconTile, PrivacyNote, SectionLabel } from '../../../shared/ui/rich';
+import { ProviderIcon } from '../../../shared/ui/provider-icon';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
 import type { NavigateMobile } from '../../../shared/model/mobile-navigation';
 import type { DestinationKind, HomeState } from '../model/home-status';
 import { HomeIcloudBanner } from './home-icloud-banner';
+import { HomeRevokedBanner } from './home-revoked-banner';
 
 export interface StatusTarget {
   id: string;
   label: string;
   kind: DestinationKind;
-  state: HomeState | 'disabled' | 'folderPending';
+  provider?: string;
+  state: HomeState | 'disabled' | 'folderPending' | 'revoked';
   page: 'computer' | 'storage' | 'connections';
   progressText?: string;
 }
@@ -164,25 +167,22 @@ export function SetupHomeSection({
   );
 }
 
-export function ConfiguredHomeSection({
-  state,
-  targets,
-  navigate,
-  pcFolderPending = null,
-  icloudPending = null,
-}: {
+export function ConfiguredHomeSection({ state, targets, navigate, pcFolderPending = null, pcRevoked = null, icloudPending = null }: {
   state: HomeState;
   targets: StatusTarget[];
   navigate: NavigateMobile;
   pcFolderPending?: { name?: string } | null;
+  pcRevoked?: { name?: string } | null;
   icloudPending?: { local: number; pending: number } | null;
 }) {
   const { t } = useTranslation();
   const c = useThemeColors();
   const protoLabel = (kind: DestinationKind) => kind === 'pc' || kind === 'lan' ? t('statusUi.protoPc') : kind === 'cloud' ? t('statusUi.protoCloud') : t('statusUi.protoNas');
+  const hasOtherIssue = targets.some((item) => item.kind !== 'pc' && (item.state === 'error' || item.state === 'attention'));
 
   return (
     <View className="gap-2.5">
+      {pcRevoked && <HomeRevokedBanner name={pcRevoked.name || t('computer.unnamedPc')} onPress={() => navigate('computer')} />}
       {pcFolderPending && (
         <Pressable accessibilityRole="button" accessibilityLabel={t('statusUi.folderApprovalTitle')} onPress={() => navigate('computer')}
           className="min-h-[68px] flex-row items-center gap-3 rounded-2xl border border-brand/40 bg-surface-1 px-4 py-3 active:opacity-80">
@@ -194,7 +194,7 @@ export function ConfiguredHomeSection({
           <ChevronRight size={18} color={c['text-tertiary']} />
         </Pressable>
       )}
-      {(state === 'attention' || state === 'error') && (
+      {(state === 'attention' || (state === 'error' && (!pcRevoked || hasOtherIssue))) && (
         <Pressable accessibilityRole="button" accessibilityLabel={t(`statusUi.states.${state}`)} onPress={() => navigate('activity')}
           className="min-h-[56px] flex-row items-center gap-3 rounded-2xl border border-border-subtle bg-surface-1 px-4 py-3 active:opacity-80">
           {state === 'error' ? <XCircle size={20} color={c['danger-text']} /> : <AlertTriangle size={20} color={c['attention-text']} />}
@@ -218,7 +218,9 @@ export function ConfiguredHomeSection({
       <View className="gap-2.5">
         {targets.length ? targets.map((target) => {
           const TargetIcon = target.kind === 'pc' ? Monitor : target.kind === 'cloud' ? Cloud : Server;
-          const dotClass = target.state === 'error' ? 'bg-danger' : target.state === 'attention' || target.state === 'connecting' || target.state === 'retry_wait' ? 'bg-attention' : target.state === 'safe' || target.state === 'syncing' || target.state === 'folderPending' ? 'bg-brand' : 'bg-tertiary-text';
+          const iconColor = target.state === 'syncing' ? c['brand-text'] : c['text-primary'];
+          const stateKey = target.state === 'safe' ? (target.kind === 'pc' ? 'statusUi.states.safePc' : 'statusUi.states.safeRemote') : `statusUi.states.${target.state}`;
+          const dotClass = target.state === 'error' || target.state === 'revoked' ? 'bg-danger' : target.state === 'attention' || target.state === 'connecting' || target.state === 'retry_wait' ? 'bg-attention' : target.state === 'safe' || target.state === 'syncing' || target.state === 'folderPending' ? 'bg-brand' : 'bg-tertiary-text';
           return (
             <Pressable
               key={target.id}
@@ -227,7 +229,7 @@ export function ConfiguredHomeSection({
               onPress={() => navigate(target.page)}
             >
               <IconTile tone={target.state === 'syncing' ? 'brand' : 'neutral'}>
-                <TargetIcon size={20} color={target.state === 'syncing' ? c['brand-text'] : c['text-primary']} />
+                {target.provider ? <ProviderIcon provider={target.provider} size={20} color={iconColor} kind={target.kind === 'cloud' ? 'cloud' : 'protocol'} /> : <TargetIcon size={20} color={iconColor} />}
               </IconTile>
               <View className="min-w-0 flex-1 gap-1">
                 <View className="flex-row items-center gap-2">
@@ -238,7 +240,7 @@ export function ConfiguredHomeSection({
                 </View>
                 <View className="flex-row items-center gap-1.5">
                   <View className={`h-[7px] w-[7px] rounded-full ${dotClass}`} />
-                  <Text className="font-sans text-xs text-secondary-text">{t(`statusUi.states.${target.state}`)}{target.state === 'syncing' && target.progressText ? ` · ${target.progressText}` : ''}</Text>
+                  <Text className="font-sans text-xs text-secondary-text">{t(stateKey)}{target.state === 'syncing' && target.progressText ? ` · ${target.progressText}` : ''}</Text>
                 </View>
               </View>
               <ChevronRight size={18} color={c['text-tertiary']} />

@@ -14,7 +14,7 @@ internal data class FilesJob(
   val offset: Long, val state: String, val errorCode: String?, val rebackupOf: String? = null
 )
 
-internal class AndroidSyncJournal(context: Context, databaseName: String = "kloda-sync.sqlite", private val deviceLocal: Boolean = false) : SQLiteOpenHelper(context, databaseName, null, 6) {
+internal class AndroidSyncJournal(context: Context, databaseName: String = "kloda-sync.sqlite", private val deviceLocal: Boolean = false) : SQLiteOpenHelper(context, databaseName, null, 7) {
   companion object {
     val sourceLock = Any()
     fun webdav(context: Context) = AndroidSyncJournal(context, File(context.noBackupFilesDir, "kloda-webdav.sqlite").absolutePath, deviceLocal = true)
@@ -35,6 +35,7 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
     createDisposition(database)
     AndroidFilesRunJournal.create(database)
     AndroidScheduleJournal.create(database)
+    createCompletedRevisionCache(database)
   }
 
   override fun onUpgrade(database: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -55,6 +56,14 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
     if (oldVersion < 4) AndroidFilesRunJournal.create(database)
     else if (oldVersion < 5) AndroidFilesRunJournal.upgradeContext(database)
     if (oldVersion < 6) AndroidScheduleJournal.create(database)
+    if (oldVersion < 7) createCompletedRevisionCache(database)
+  }
+
+  private fun createCompletedRevisionCache(database: SQLiteDatabase) {
+    database.execSQL("""CREATE TABLE IF NOT EXISTS completed_revision_cache (
+      record_id TEXT NOT NULL, source_id TEXT NOT NULL, reference TEXT NOT NULL, tree_reference TEXT NOT NULL,
+      revision TEXT NOT NULL, size_bytes INTEGER NOT NULL, job_id TEXT NOT NULL,
+      PRIMARY KEY (record_id, source_id, reference, tree_reference))""")
   }
 
   private fun createTransfers(database: SQLiteDatabase) {
@@ -137,6 +146,28 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
     "SELECT 1 FROM files_job WHERE record_id=? AND reference=? AND tree_reference=? AND name=? AND size_bytes=? LIMIT 1",
     arrayOf(record, file.reference, tree, file.relativePath.substringAfterLast('/'), file.size.toString())
   ).use { it.moveToFirst() }
+
+  fun recordCompletedRevision(job: FilesJob, revision: String) {
+    if (job.state != "completed" || revision.isEmpty()) return
+    val values = ContentValues().apply {
+      put("record_id", job.recordId); put("source_id", job.sourceId); put("reference", job.reference)
+      put("tree_reference", job.treeReference); put("revision", revision); put("size_bytes", job.size)
+      put("job_id", job.id)
+    }
+    writableDatabase.insertWithOnConflict("completed_revision_cache", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+  }
+
+  fun completedForUnchangedRevision(record: String, source: String, file: QueuedSourceFile, tree: String): FilesJob? {
+    if (file.revision.isEmpty()) return null
+    return readableDatabase.rawQuery(
+      """SELECT f.* FROM completed_revision_cache c
+        JOIN files_job f ON f.id = c.job_id
+        WHERE c.record_id=? AND c.source_id=? AND c.reference=? AND c.tree_reference=?
+        AND c.revision=? AND c.size_bytes=? AND f.state='completed' AND f.name=?
+        LIMIT 1""",
+      arrayOf(record, source, file.reference, tree, file.revision, file.size.toString(), file.relativePath.substringAfterLast('/'))
+    ).use { if (it.moveToFirst()) decode(it) else null }
+  }
 
   fun find(id: String): FilesJob? = readableDatabase.rawQuery("SELECT * FROM files_job WHERE id=?", arrayOf(id)).use {
     if (it.moveToFirst()) decode(it) else null

@@ -195,7 +195,20 @@ export function ComputerPage({ onBack, onActivity, embedded = false }: {
                       <Text className="min-w-0 flex-1 font-sans text-xs font-inter-medium text-primary-text">{t('computer.scopeApproved')}</Text>
                     </View>
                   ) : pcScope?.state === 'revoked' ? (
-                    <Text accessibilityRole="alert" className="font-sans text-sm leading-5 text-danger-text">{t('computer.scopeRevoked')}</Text>
+                    <View className="gap-2.5 rounded-2xl border-2 border-danger-text/50 bg-surface-2 p-4">
+                      <Text className="text-sm font-inter-semibold text-primary-text">
+                        {t('computer.scopeRevokedTitle', { name: pcName })}
+                      </Text>
+                      <Text accessibilityRole="alert" className="font-sans text-xs leading-5 text-secondary-text">
+                        {t('computer.scopeRevoked')}
+                      </Text>
+                      <PairingButton
+                        variant="primary"
+                        label={t('computer.clearRevokedAction')}
+                        disabled={protectedDecision || !status?.recordId}
+                        onPress={() => { if (status?.recordId) void unpair(status.recordId); }}
+                      />
+                    </View>
                   ) : (
                     <View className="gap-1.5">
                       <Text className="font-sans text-sm leading-5 text-secondary-text">{t('computer.availability')}</Text>
@@ -217,7 +230,7 @@ export function ComputerPage({ onBack, onActivity, embedded = false }: {
                   )}
 
                   <PairingButton
-                    variant={pcScope?.state === 'not_approved' ? 'secondary' : 'primary'}
+                    variant={pcScope?.state === 'not_approved' || pcScope?.state === 'revoked' ? 'secondary' : 'primary'}
                     label={t('transfer.title')}
                     icon={<FolderSync size={19} />}
                     onPress={onActivity}

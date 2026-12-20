@@ -15,17 +15,17 @@ async function read(label: (key: string) => string): Promise<OtherTarget[]> {
     ftps.status(), ...(['amazon-s3', 's3-compatible'] as S3Provider[]).map(provider => s3.status(provider))]);
   const targets: OtherTarget[] = [];
   // The original WebDAV profile is listed too; the home status already reads it through KlodaBackup.
-  if (cloud.status === 'fulfilled') for (const item of cloud.value.filter(value => value.provider !== 'webdav')) targets.push({ id: item.targetId, label: label(providerLabel(item.provider)), kind: 'cloud', driver: 'cloud', enabled: item.enabled, running: item.run?.state === 'running', run: item.run });
+  if (cloud.status === 'fulfilled') for (const item of cloud.value.filter(value => value.provider !== 'webdav')) targets.push({ id: item.targetId, label: label(providerLabel(item.provider)), kind: 'cloud', provider: item.provider, driver: 'cloud', enabled: item.enabled, running: item.run?.state === 'running', run: item.run });
   for (const [result, id, driver] of [[smbStatus, 'smb', 'smb'], [sftpStatus, 'sftp', 'sftp'], [ftpsStatus, 'ftp', 'ftps']] as const) {
     if (result.status !== 'fulfilled' || !result.value.configured) continue;
     const value = result.value;
-    targets.push({ id: value.targetId ?? id, label: label(`ui.providers.${id}`), kind: 'lan', driver, enabled: value.enabled, running: value.running, run: value.run,
+    targets.push({ id: value.targetId ?? id, label: label(`ui.providers.${id}`), kind: 'lan', provider: id, driver, enabled: value.enabled, running: value.running, run: value.run,
       errorCode: value.errorCode, automaticError: value.automaticError });
   }
   for (const result of s3Status) {
     if (result.status !== 'fulfilled' || !result.value.configured) continue;
     const value = result.value;
-    targets.push({ id: value.provider, label: label(`ui.providers.${value.provider}`), kind: 'cloud', driver: 's3', enabled: value.enabled, running: value.running,
+    targets.push({ id: value.provider, label: label(`ui.providers.${value.provider}`), kind: 'cloud', provider: value.provider, driver: 's3', enabled: value.enabled, running: value.running,
       run: value.run ? { state: value.run.state, errorCode: value.run.errorCode } : undefined });
   }
   return targets;

@@ -37,6 +37,7 @@ interface StatusViewProps {
   heroPermission?: GalleryPage['permission'] | null;
   heroLoading?: boolean;
   pcFolderPending?: { name?: string } | null;
+  pcRevoked?: { name?: string } | null;
   icloudPending?: { local: number; pending: number } | null;
 }
 
@@ -102,30 +103,37 @@ export function HomePage({ sourceCount, navigate }: { sourceCount: number; navig
   const pauseAll = () => { if (hasBaseTarget) void transfer.pause(); void model.otherControls?.pause(); };
   const resumeAll = () => { if (hasBaseTarget) void (manualPaused ? transfer.run() : transfer.resumeAutomatic()); if (otherPaused) void model.otherControls?.run(); };
   const pcFolderPending = pcSelected && model.pcScope?.state === 'not_approved' ? { name: model.pcName ?? undefined } : null;
+  const pcRevoked = pcSelected && model.pcScope?.state === 'revoked' ? { name: model.pcName ?? undefined } : null;
+  const revokedPausedRef = useRef(false);
+  useEffect(() => {
+    if (!pcRevoked) { revokedPausedRef.current = false; return; }
+    const needsPause = transfer.queue?.automaticPaused !== true && (transfer.queue?.running || transfer.queue?.automaticRun?.state === 'waiting');
+    if (needsPause && !revokedPausedRef.current) { revokedPausedRef.current = true; void transfer.pause(); }
+  }, [pcRevoked, transfer]);
+  const isRevokedPaused = transfer.queue?.automaticPaused === true;
   const icloudPending = !transfer.queue?.running && (transfer.queue?.icloudPendingCount ?? 0) > 0
-    ? { local: transfer.queue?.localCompletedCount ?? 0, pending: transfer.queue?.icloudPendingCount ?? 0 }
-    : null;
+    ? { local: transfer.queue?.localCompletedCount ?? 0, pending: transfer.queue?.icloudPendingCount ?? 0 } : null;
   const targets: StatusTarget[] = [];
   if (pcSelected) targets.push({ id: 'pc', label: model.pcName || t('computer.title'), kind: 'pc', page: 'computer',
-    state: pcFolderPending ? 'folderPending' : homeStatus({ sourceCount, pcSelected, pcScopeState: model.pcScope?.state ?? null, queue: transfer.queue, webdav: { configured: false, enabled: false, running: false }, pcError: transfer.error }).state,
+    state: pcRevoked ? 'revoked' : pcFolderPending ? 'folderPending' : homeStatus({ sourceCount, pcSelected, pcScopeState: model.pcScope?.state ?? null, queue: transfer.queue, webdav: { configured: false, enabled: false, running: false }, pcError: transfer.error }).state,
     progressText: transfer.queue?.running && (transfer.queue.photoTotalCount ?? 0) > 0
       ? `${transfer.queue.photoCompletedCount ?? 0} / ${transfer.queue.photoTotalCount}`
       : transfer.queue?.running && transfer.queue.totalBytes !== undefined && BigInt(transfer.queue.totalBytes) > 0n
         ? `${formatBytes(transfer.queue.acknowledgedBytes ?? '0', i18n.language)} / ${formatBytes(transfer.queue.totalBytes, i18n.language)}` : undefined });
-  if (webdav.status?.configured) targets.push({ id: webdav.status.targetId ?? 'webdav', label: webdav.status.config ? new URL(webdav.status.config.endpoint).hostname : t('onboarding.webdavTitle'), kind: 'nas', page: 'storage',
+  if (webdav.status?.configured) targets.push({ id: webdav.status.targetId ?? 'webdav', label: webdav.status.config ? new URL(webdav.status.config.endpoint).hostname : t('onboarding.webdavTitle'), kind: 'nas', provider: 'webdav', page: 'storage',
     state: webdav.status.enabled ? homeStatus({ sourceCount, pcSelected: false, queue: null, webdav: webdav.status, webdavError: webdav.error ?? transfer.webdavActionError }).state : 'disabled',
     progressText: targetProgressText(webdav.status.running, webdav.status.run, i18n.language) });
-  for (const target of others) targets.push({ id: target.id, label: target.label, kind: target.kind, page: 'connections', state: target.enabled ? otherTargetState(target) : 'disabled',
+  for (const target of others) targets.push({ id: target.id, label: target.label, kind: target.kind, provider: target.provider, page: 'connections', state: target.enabled ? otherTargetState(target) : 'disabled',
     progressText: targetProgressText(target.running || target.run?.state === 'running', target.run, i18n.language) });
   return <StatusView state={model.state} progress={model.progress} targets={targets} sourceCount={sourceCount}
-    paused={transfer.queue?.automaticPaused === true || webdav.status?.run?.state === 'paused' || otherPaused} working={transfer.working || webdav.working || model.otherControls?.working === true}
+    paused={isRevokedPaused || webdav.status?.run?.state === 'paused' || otherPaused} working={transfer.working || webdav.working || model.otherControls?.working === true}
     navigate={navigate} run={runAll} pause={pauseAll} resume={resumeAll}
-    heroPhotos={heroPhotos} heroPermission={heroPermission} heroLoading={heroLoading} pcFolderPending={pcFolderPending} icloudPending={icloudPending} />;
+    heroPhotos={heroPhotos} heroPermission={heroPermission} heroLoading={heroLoading} pcFolderPending={pcFolderPending} pcRevoked={pcRevoked} icloudPending={icloudPending} />;
 }
 
 export function StatusView({
   state, progress, targets, sourceCount, paused, working, navigate, run, pause, resume,
-  action = true, heroPhotos = [], heroPermission = null, heroLoading = false, pcFolderPending = null, icloudPending = null,
+  action = true, heroPhotos = [], heroPermission = null, heroLoading = false, pcFolderPending = null, pcRevoked = null, icloudPending = null,
 }: StatusViewProps) {
   const { t, i18n } = useTranslation();
   const c = useThemeColors();
@@ -142,11 +150,7 @@ export function StatusView({
   const filledSegments = progress ? Math.max(1, Math.min(12, Math.round((progress.percent / 100) * 12))) : 0;
 
   return (
-    <ScrollView
-      className="flex-1 bg-background"
-      contentContainerClassName="gap-4 px-4 pt-4"
-      contentContainerStyle={{ paddingBottom: Math.max((insets?.bottom ?? 0) + 104, 128) }}
-    >
+    <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-4 px-4 pt-4" contentContainerStyle={{ paddingBottom: Math.max((insets?.bottom ?? 0) + 104, 128) }}>
       <View className="min-h-11 flex-row items-center justify-between gap-3 px-1">
         <Text className="text-xl font-inter-semibold text-primary-text">{t('statusUi.title')}</Text>
         {!primary && (
@@ -273,22 +277,17 @@ export function StatusView({
           )}
 
           {!primary && action && (
-            <View className="mt-2 flex-row items-center justify-between gap-3">
-              <Text className="min-w-0 flex-1 font-sans text-xs text-secondary-text">
-                {t(`statusUi.states.${state}`)}
-              </Text>
-              <Pressable
-                className={`min-h-10 shrink-0 flex-row items-center justify-center gap-2 rounded-full border px-4 py-2 ${buttonBrand ? 'border-button-brand bg-button-brand' : 'border-border-strong bg-surface-2'} ${working ? 'opacity-50' : ''}`}
-                accessibilityRole="button"
-                accessibilityLabel={label}
-                accessibilityState={{ disabled: working }}
-                disabled={working}
-                onPress={button}
-              >
-                <Icon size={16} color={buttonBrand ? c['on-brand'] : c['text-primary']} />
-                <Text className={`text-sm font-inter-semibold ${buttonBrand ? 'text-on-brand' : 'text-primary-text'}`}>{label}</Text>
-              </Pressable>
-            </View>
+            <Pressable
+              className={`mt-2 min-h-12 w-full flex-row items-center justify-center gap-2 rounded-full border px-4 py-2.5 ${buttonBrand ? 'border-button-brand bg-button-brand' : 'border-border-strong bg-surface-2'} ${working ? 'opacity-50' : ''}`}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              accessibilityState={{ disabled: working }}
+              disabled={working}
+              onPress={button}
+            >
+              <Icon size={16} color={buttonBrand ? c['on-brand'] : c['text-primary']} />
+              <Text className={`text-sm font-inter-semibold ${buttonBrand ? 'text-on-brand' : 'text-primary-text'}`}>{label}</Text>
+            </Pressable>
           )}
         </View>
       </RichCard>
@@ -303,7 +302,7 @@ export function StatusView({
           navigate={navigate}
         />
       ) : (
-        <ConfiguredHomeSection state={state} targets={targets} navigate={navigate} pcFolderPending={pcFolderPending} icloudPending={icloudPending} />
+        <ConfiguredHomeSection state={state} targets={targets} navigate={navigate} pcFolderPending={pcFolderPending} pcRevoked={pcRevoked} icloudPending={icloudPending} />
       )}
     </ScrollView>
   );

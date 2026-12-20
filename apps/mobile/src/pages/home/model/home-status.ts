@@ -26,6 +26,7 @@ export interface OtherRun {
 }
 export interface OtherTarget {
   id: string; label: string; kind: DestinationKind; enabled: boolean;
+  provider?: string;
   driver?: 'cloud' | 'smb' | 'sftp' | 'ftps' | 's3';
   running?: boolean; run?: OtherRun;
   errorCode?: string; automaticError?: string;

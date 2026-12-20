@@ -153,3 +153,18 @@ it('transitions from active pairing approval to Step 2 FolderScopeModal and fall
     jest.useRealTimers();
   }
 });
+
+it('shows one-tap clear-and-reconnect card when PC revoked pairing and returns to scan button screen', async () => {
+  jest.mocked(pairing.status).mockResolvedValue(complete);
+  jest.mocked(pairing.pcScopeStatus!).mockResolvedValue({ state: 'revoked', peerName: 'Ayhan Mac mini' });
+  jest.mocked(pairing.removePairing).mockResolvedValue({ phase: 'idle' });
+
+  const surface = await render(<ComputerPage {...callbacks} />);
+  await waitFor(() => expect(surface.getByText(i18n.t('computer.scopeRevokedTitle', { name: 'Ayhan Mac mini' }))).toBeTruthy());
+  expect(surface.getByText(i18n.t('computer.scopeRevoked'))).toBeTruthy();
+
+  await fireEvent.press(surface.getByText(i18n.t('computer.clearRevokedAction')));
+  await waitFor(() => expect(pairing.removePairing).toHaveBeenCalledWith(complete.recordId, true));
+  await waitFor(() => expect(surface.getByText(i18n.t('pairing.startScan'))).toBeTruthy());
+  await surface.unmount();
+});
