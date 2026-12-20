@@ -894,6 +894,15 @@
       "copied": "Neue separate Kopie verifiziert: {{name}}. Der ursprüngliche unklare Eintrag bleibt erhalten."
     }
   },
+  "desktopDownload": {
+    "title": "Kloda Desktop für deinen Computer",
+    "body": "Für macOS und Windows auf kloda.app laden und per QR-Code koppeln.",
+    "share": "Link teilen",
+    "open": "kloda.app öffnen",
+    "shareMessage": "Kloda Desktop (macOS & Windows): {{url}}",
+    "settingsTitle": "Kloda Desktop herunterladen",
+    "settingsSubtitle": "kloda.app · macOS & Windows"
+  },
   "statusUi": {
     "title": "Status",
     "history": "Aktivitätsverlauf",
@@ -915,7 +924,9 @@
     "activityLine": "Aktuelle Vorgänge und frühere Ergebnisse prüfen.",
     "states": {
       "setup": "Sicherung einrichten",
+      "connecting": "Verbindet",
       "syncing": "Sicherung läuft",
+      "retry_wait": "Wartet auf Wiederholung",
       "safe": "Letzter Lauf abgeschlossen",
       "waiting": "Wartet",
       "folderPending": "Wartet auf Ordnerfreigabe",
@@ -925,7 +936,9 @@
     },
     "lines": {
       "setup": "Quellen auswählen und ein Sicherungsziel hinzufügen.",
+      "connecting": "Verbindung zum Computer wird hergestellt…",
       "syncing": "Sicherung läuft.",
+      "retry_wait": "Computer ist nicht erreichbar. Kloda versucht es in Kürze erneut.",
       "safe": "Die letzte Sicherung der ausgewählten Quellen ist bestätigt.",
       "waiting": "Die Sicherung läuft bei der nächsten Gelegenheit weiter.",
       "folderPending": "Letzter Schritt: Wähle auf {{name}} einen Sicherungsordner.",

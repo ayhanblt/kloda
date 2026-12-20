@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronRight, FolderPlus, Monitor, Plus } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
+import { DesktopDownloadCard } from '../../../shared/ui/desktop-download-card';
 import type { NavigateMobile } from '../../../shared/model/mobile-navigation';
 import type { MobileStorageForm } from '../../../shared/api/webdav';
 import { IconTile, ListRow, RichCard, SectionLabel } from '../../../shared/ui/rich';
@@ -39,6 +40,7 @@ export function ConnectionsPage({ adding, navigate, onBack, openProvider, openBa
       <Text className="font-sans text-sm leading-5 text-secondary-text">{t('ui.pcInspect')}</Text>
       <PairingButton label={t('computer.title')} onPress={() => navigate('computer')} />
     </RichCard>
+    {!adding && <DesktopDownloadCard />}
     {!adding && <>
       <CloudDestinationList cloud={cloud} navigate={navigate} openBackups={openBackups} saved={saved} />
       {smb?.configured && <RichCard className="gap-3 p-4">

@@ -165,3 +165,40 @@ test('uses live photo item count progress instead of lockstep bytes when photoTo
     progress: { kind: 'operations', completed: '14', total: '28', percent: 50 },
   });
 });
+
+test('separates connecting and retry_wait from active syncing when connecting to an offline PC', () => {
+  const queuedOnly = { ...job, state: 'queued' as const, acknowledgedBytes: '0', totalBytes: '1000' };
+  expect(homeStatus({
+    ...input,
+    queue: { ...queue, running: true, jobs: [queuedOnly], acknowledgedBytes: '0', totalBytes: '1000' },
+  }).state).toBe('connecting');
+
+  expect(homeStatus({
+    ...input,
+    queue: { ...queue, running: true, jobs: [job], acknowledgedBytes: '1600000', totalBytes: '1600000' },
+  }).state).toBe('connecting');
+
+  const uploading = { ...job, state: 'uploading' as const, acknowledgedBytes: '0', totalBytes: '1000' };
+  expect(homeStatus({
+    ...input,
+    queue: { ...queue, running: true, jobs: [uploading], acknowledgedBytes: '0', totalBytes: '1000' },
+  }).state).toBe('syncing');
+
+  expect(homeStatus({
+    ...input,
+    pcError: 'lan_unavailable',
+    queue: { ...queue, running: true, jobs: [job], run: { id: 'run', recordId: 'record', attempts: 1, state: 'retry_wait' } },
+  }).state).toBe('retry_wait');
+
+  expect(homeStatus({
+    ...input,
+    pcError: 'lan_unavailable',
+    queue: { ...queue, running: false, jobs: [queuedOnly], run: { id: 'run', recordId: 'record', attempts: 1, state: 'retry_wait' } },
+  }).state).toBe('retry_wait');
+
+  expect(homeStatus({
+    ...input,
+    webdav: { ...dav, enabled: true, errorCode: 'access_denied' },
+    queue: { ...queue, running: false, jobs: [queuedOnly], run: { id: 'run', recordId: 'record', attempts: 1, state: 'retry_wait' } },
+  }).state).toBe('error');
+});

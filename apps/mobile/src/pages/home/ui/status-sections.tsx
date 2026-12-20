@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertTriangle, ArrowRight, Check, ChevronRight, Clock3, Cloud, HardDrive, Images, Laptop, Lock, Monitor, QrCode, Server, XCircle, Zap } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
+import { DesktopDownloadCard } from '../../../shared/ui/desktop-download-card';
 import { IconTile, PrivacyNote, SectionLabel } from '../../../shared/ui/rich';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
 import type { NavigateMobile } from '../../../shared/model/mobile-navigation';
@@ -117,6 +118,7 @@ export function SetupHomeSection({
         })}
       </View>
 
+      <DesktopDownloadCard />
       <SectionLabel title={t('statusUi.otherTargets')} />
       <Pressable
         accessibilityRole="button"
@@ -216,7 +218,7 @@ export function ConfiguredHomeSection({
       <View className="gap-2.5">
         {targets.length ? targets.map((target) => {
           const TargetIcon = target.kind === 'pc' ? Monitor : target.kind === 'cloud' ? Cloud : Server;
-          const dotClass = target.state === 'error' ? 'bg-danger' : target.state === 'attention' ? 'bg-attention' : target.state === 'safe' || target.state === 'syncing' || target.state === 'folderPending' ? 'bg-brand' : 'bg-tertiary-text';
+          const dotClass = target.state === 'error' ? 'bg-danger' : target.state === 'attention' || target.state === 'connecting' || target.state === 'retry_wait' ? 'bg-attention' : target.state === 'safe' || target.state === 'syncing' || target.state === 'folderPending' ? 'bg-brand' : 'bg-tertiary-text';
           return (
             <Pressable
               key={target.id}

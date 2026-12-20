@@ -1,4 +1,5 @@
 export const LEGAL_URLS = {
+  download: 'https://kloda.app',
   support: 'https://kloda.app/support',
   privacy: 'https://kloda.app/privacy',
   terms: 'https://kloda.app/terms',

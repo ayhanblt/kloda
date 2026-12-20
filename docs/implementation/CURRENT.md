@@ -14,7 +14,7 @@ Tamamlanan eski faz/hotfix ayrıntıları Git geçmişinde ve `.local-evidence/e
 - **Android (Google Play):** 14 günlük kapalı test (Closed Testing) sürecinde; **`1.0.1`** (Mesh/çapraz alt ağ özel LAN + Wi-Fi `httpProxy`/`generation`/`.1` gevşetmesi) yüklendi ve Melih Bey Mesh (`192.168.1.149` ↔ `192.168.68.103`) uçtan uca testi doğrulandı. *(AdMob mağaza çıkışı sonrası eklenecek.)*
 - **iOS (App Store):** Build `1.0.0 (7)` (iOS 27 `UIScene` yaşam döngüsü düzeltmesi + `tools/verify-ios-release.mjs` kapısı) incelemede.
 - **macOS App Store (`MAS`):** `1.0.0` incelemede.
-- **SignPath Foundation (Windows `.exe`):** Başvuru onayı bekleniyor (onaylanınca `SIGNPATH_*` GitHub Secrets/Variables girilip `release-windows.yml` çalıştırılacak).
+- **SignPath Foundation (Windows `.exe`):** Başvuru henüz uygulama yeterince yaygın olmadığı için reddedildi. Doğrudan `.exe`/`.dmg` indirme ve `SHA256SUMS.txt` şimdilik ertelendi; mağaza onayları tamamlandığında `kloda.app` indirme butonları doğrudan Microsoft Store ve Mac App Store'a yönlendirilecek.
 - **Tamamlanan `main` Commit'leri:** `49d5a5f` (V1.0.4 Desktop + çok platformlu LAN/Mesh rota gevşetmesi + macOS `NSLocalNetworkUsageDescription`) ve `d8943d9` (Windows MSVC `NET_LUID_LH`, Electron `window.on('session-end')`, `typecheck` & `AGENTS.md` CI kapıları).
 - **Yerel İmzalama Skill'leri (depo dışında hazır):** `kloda-macos-signing`, `kloda-windows-signing`, `kloda-android-signing`, `kloda-ios-signing` (Doppler `kloda` / `dev_personal`).
 
@@ -36,7 +36,9 @@ Tamamlanan eski faz/hotfix ayrıntıları Git geçmişinde ve `.local-evidence/e
    - **Fotoğraflar sekmesi:** Düz metin liste yerine **2 sütunlu kapak görselli albüm grid'i** (albüm adı + öğe sayısı + seçim tiki; dokununca albüm önizleme).
 4. [x] **4 Adımlı SVG Onboarding Intro Akışı (Mobil + Desktop):** İlk açılış `intro` görseli yenilendi (`58a3fb5c`, `bc679dd0`, `TR`/`EN`/`DE`); aynı 4 adımlı önizleme Desktop `v1.0.5` (macOS + Windows) uygulamasına da uygulandı (`bc7ba05`).
 5. [x] **2 Aşamalı PC Eşleştirme & Klasör İzni Akışı (Android + iOS):** `PairingModal` sadeleştirildi (SVG dönen halka + nabız, açılır/kapanır parmak izi çipi, normal beklemede yalnızca `İptal et`); bilgisayar onayı sonrası kesintisiz `Adım 2 / 2` `FolderScopeModal` ve kapatıldığında `ComputerPage` üzerinde vurgulu `SON ADIM GEREKLİ` kartı eklendi.
-6. [ ] **Mağaza Onayı Sonrası Bekleyen Yayınlar:**
+6. [x] **Desktop İndirme Rehberliği (`kloda.app`):** `computer`, `pairing`, `connections`, `setup` (3 adımlı PC akışı) ve `settings` ekranlarına Kloda Desktop (`macOS`/`Windows`, `kloda.app`) indirme + tek dokunuşla Paylaş/Aç yönlendirmesi eklendi (`TR`/`EN`/`DE`).
+7. [x] **Offline PC Fast-Fail & `connecting` / `retry_wait` UI Ayrımı:** `packages/pairing-native/src/remote_phone.rs` içinde çevrimdışı PC'de STUN/sinyalleşme yanıtı yoksa 20 sn TURN fallback adımını atlama; `home-status.ts` / `home-page.tsx` içinde `connecting` ve `retry_wait` durumlarını aktif `"Yedekleniyor"` (`syncing`) durumundan ayırma.
+8. [ ] **Mağaza Onayı Sonrası Bekleyen Yayınlar:**
    - iOS `1.0.0` onaylandıktan sonra doğrudan ortak **`1.0.2`** (`CURRENT_PROJECT_VERSION 8`, `kloda-ios-signing`) güncellemesini yayınlamak.
    - Android kapalı test / mağaza güncellemesi olarak ortak **`1.0.2`** (`versionCode 3`, `kloda-android-signing`) yayınlamak.
    - macOS `1.0.0` onaylandıktan sonra **`1.0.5`** güncellemesini yayınlamak (`kloda-macos-signing`).
@@ -46,20 +48,18 @@ Tamamlanan eski faz/hotfix ayrıntıları Git geçmişinde ve `.local-evidence/e
 *(Gerektiğinde aşağıdaki maddeler öncelik sırasına göre `v1.0.X` ara sürümlerine çekilebilir.)*
 
 ### Öncelik 1 — Yüksek Kullanıcı Etkisi
-1. **Desktop İndirme Rehberliği:** `pairing`/`computer`/`PairingModal`, `connections` (boş PC durumu), `intro`/`setup` (3 adımlı PC akışı) ve `settings` ekranlarına Kloda Desktop (`macOS`/`Windows`, `kloda.app`) indirme + tek dokunuşla Paylaş/Kopyala linki ekleme (`TR`/`EN`/`DE`).
-2. **Offline PC Fast-Fail & `connecting` / `retry_wait` UI Ayrımı:** `packages/pairing-native/src/remote_phone.rs` içinde çevrimdışı PC'de STUN yanıtı yoksa 20 sn TURN fallback adımını atlama; `home-status.ts` / `home-page.tsx` içinde `connecting` / `retry_wait` (60 sn backoff) durumunu aktif `"Yedekleniyor"` (`syncing`) durumundan ayırma.
-3. **Fast Resume (SHA-256 Tekrar Okumayı Atlama):** `queued_source_file.revision` (`date_modified` + `size_bytes`) değişmemiş tamamlanmış fotoğraflarda `currentDigest` yeniden okuma/hash işlemini atlama.
-4. **Küçük UI & Metin Cilaları:** Ana Sayfa bulut hedef ikonlarında `ProviderIcon` kullanımı; `transfer.errors.review_required` metninin yedekleme çakışmasını da kapsayacak şekilde netleştirilmesi; NAS/bulut (`"Aktarıldı"`) ile PC (`"Bütünlüğü doğrulandı"`) durum etiketi ayrımı.
+1. **Fast Resume (SHA-256 Tekrar Okumayı Atlama):** `queued_source_file.revision` (`date_modified` + `size_bytes`) değişmemiş tamamlanmış fotoğraflarda `currentDigest` yeniden okuma/hash işlemini atlama.
+2. **Küçük UI & Metin Cilaları:** Ana Sayfa bulut hedef ikonlarında `ProviderIcon` kullanımı; `transfer.errors.review_required` metninin yedekleme çakışmasını da kapsayacak şekilde netleştirilmesi; NAS/bulut (`"Aktarıldı"`) ile PC (`"Bütünlüğü doğrulandı"`) durum etiketi ayrımı.
 
 ### Öncelik 2 — Kenar Durumlar & Cihaz Doğrulamaları
-5. **iOS Sınırlı Erişim (`Limited Access`) Desteği:** Seçilen öğelerle sınırlı erişim akışı ve sayacın yanında bilgilendirme metni (`Kloda yalnızca izin verdiğiniz fotoğrafları görebiliyor`).
-6. **Android PC `blocked` Öğelerde "Atla / Yeniden dene" Ekranı.**
-7. **iOS İleri PhotoKit & Fiziksel Cihaz Testleri:** `PHCloudIdentifier` (telefon değişikliğinde aday eşleştirme + çapraz cihaz hash doğrulama), iOS 26+ `BGContinuedProcessingTask` ile arka planda iCloud indirme + arka plan Keychain doğrulaması, fiziksel iPhone kabul kriterleri (Wi-Fi kaybı/staging temizliği, düşük alan yeniden ölçüm, ciddi ısınma).
+3. **iOS Sınırlı Erişim (`Limited Access`) Desteği:** Seçilen öğelerle sınırlı erişim akışı ve sayacın yanında bilgilendirme metni (`Kloda yalnızca izin verdiğiniz fotoğrafları görebiliyor`).
+4. **Android PC `blocked` Öğelerde "Atla / Yeniden dene" Ekranı.**
+5. **iOS İleri PhotoKit & Fiziksel Cihaz Testleri:** `PHCloudIdentifier` (telefon değişikliğinde aday eşleştirme + çapraz cihaz hash doğrulama), iOS 26+ `BGContinuedProcessingTask` ile arka planda iCloud indirme + arka plan Keychain doğrulaması, fiziksel iPhone kabul kriterleri (Wi-Fi kaybı/staging temizliği, düşük alan yeniden ölçüm, ciddi ısınma).
 
 ### Öncelik 3 — Yeni Sağlayıcılar & Platform Genişlemesi
-8. **Google Drive** (OAuth marka doğrulamasıyla).
-9. **Amazon S3 / S3-Compatible.**
-10. **Linux Desktop.**
+6. **Google Drive** (OAuth marka doğrulamasıyla).
+7. **Amazon S3 / S3-Compatible.**
+8. **Linux Desktop.**
 
 ## 5. V2 Mimarisi (V1.1 Stabilizasyonu Sonrası)
 

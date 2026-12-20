@@ -60,7 +60,7 @@ export function otherTargetState(target: OtherTarget): HomeState {
   // "safe" needs a finished run of this destination; no run yet, waiting or paused stays "waiting".
   return state === 'finished' && !target.run?.errorCode ? 'safe' : 'waiting';
 }
-const rank: HomeState[] = ['attention', 'error', 'syncing', 'waiting', 'safe'];
+const rank: HomeState[] = ['attention', 'error', 'syncing', 'connecting', 'retry_wait', 'waiting', 'safe'];
 
 export function homeStatus(value: HomeObservation): { state: HomeState; progress?: StatusProgress } {
   const base = baseStatus(value);
@@ -99,8 +99,24 @@ function baseStatus(value: HomeObservation): { state: HomeState; progress?: Stat
   const runAttention = queue?.run?.state === 'needs_attention' && !(folderPending && folderOnly(queue.run.errorCode));
   const runFailed = queue?.run?.state === 'failed' && !(folderPending && folderOnly(queue.run.errorCode));
   if (runAttention || webdav?.run?.state === 'needs_attention' || blockedJob) return { state: 'attention' };
+  const hasWebDavError = Boolean((dav && value.webdavError) || webdav?.errorCode || isBlockingError(webdav?.automaticError) || webdav?.run?.state === 'exhausted');
+  if (!webdav?.running && !hasWebDavError && queue?.run?.state === 'retry_wait') return { state: 'retry_wait' };
   if (queue?.running || webdav?.running) {
     if (webdav?.running && webdav.run) return { state: 'syncing', progress: runProgress(webdav.run) };
+    if (queue?.running) {
+      const hasUploadingJob = queue.jobs.some(j => j.state === 'uploading' || j.state === 'finalizing');
+      const hasPartialAggregateProgress = queue.hasMore
+        && queue.acknowledgedBytes !== undefined
+        && queue.totalBytes !== undefined
+        && BigInt(queue.acknowledgedBytes) < BigInt(queue.totalBytes);
+      const hasActivePhotoSync = queue.photoTotalCount !== undefined
+        && queue.photoTotalCount > 0
+        && (queue.photoCompletedCount ?? 0) > 0
+        && (queue.photoCompletedCount ?? 0) < queue.photoTotalCount;
+      if (!hasUploadingJob && !hasPartialAggregateProgress && !hasActivePhotoSync) {
+        return { state: 'connecting' };
+      }
+    }
     if (queue?.running && queue.photoTotalCount !== undefined && queue.photoTotalCount > 0) {
       return {
         state: 'syncing',

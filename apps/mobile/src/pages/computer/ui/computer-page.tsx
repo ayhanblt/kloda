@@ -6,6 +6,7 @@ import { ActivityIndicator, Alert, BackHandler, Pressable, ScrollView, View } fr
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { toast } from 'sonner-native';
 import { Text } from '../../../shared/ui/text';
+import { DesktopDownloadCard } from '../../../shared/ui/desktop-download-card';
 import { NativeSafeArea } from '../../../shared/ui/native-safe-area';
 import { BackLink, IconTile, RichCard } from '../../../shared/ui/rich';
 import { usePairing } from '../../../features/pairing/model/use-pairing';
@@ -256,6 +257,7 @@ export function ComputerPage({ onBack, onActivity, embedded = false }: {
           )}
 
           <PcSecurityDetails peerFingerprint={status?.peerFingerprint} />
+          {!paired && !cameraVisible && <DesktopDownloadCard />}
         </ScrollView>
       </View>
 

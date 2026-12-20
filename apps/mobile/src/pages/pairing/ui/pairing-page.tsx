@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, BackHandler, ScrollView, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
+import { DesktopDownloadCard } from '../../../shared/ui/desktop-download-card';
 import { NativeSafeArea } from '../../../shared/ui/native-safe-area';
 import { toast } from 'sonner-native';
 
@@ -104,6 +105,7 @@ export function PairingPage({ onBack, onContinue }: { onBack: () => void; onCont
             </RichCard>
           )}
           <Text className="font-sans text-sm leading-5 text-secondary-text">{t('pairing.noFileGrant')}</Text>
+          {status?.phase !== 'complete' && !cameraVisible && <DesktopDownloadCard />}
           {onContinue && foreground && !protectedDecision && !cameraVisible && !error && !uncertain
             && status?.phase === 'complete' && status.recordId && status.peerFingerprint && !status.repairRequired
             && <PairingButton label={t('computer.continue')} onPress={onContinue} />}

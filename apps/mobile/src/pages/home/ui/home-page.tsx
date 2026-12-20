@@ -85,7 +85,7 @@ export function HomePage({ sourceCount, navigate }: { sourceCount: number; navig
   const manualBackupRef = useRef(false);
   const prevHomeStateRef = useRef<HomeState>(model.state);
   useEffect(() => {
-    updateAdBackupActive(model.state === 'syncing');
+    updateAdBackupActive(model.state === 'syncing' || model.state === 'connecting');
     if (prevHomeStateRef.current === 'syncing' && model.state === 'safe') {
       void markFirstBackupOrPairingCompleted();
       if (manualBackupRef.current) { manualBackupRef.current = false; void maybeShowInterstitial('manual_backup_complete'); }
@@ -132,11 +132,12 @@ export function StatusView({
   const insets = useContext(SafeAreaInsetsContext);
   const primary = state === 'setup';
   const showResume = paused && state !== 'safe';
+  const showPause = state === 'syncing' || state === 'connecting' || state === 'retry_wait';
   const buttonBrand = primary || state === 'safe' || state === 'error' || state === 'attention';
-  const button = primary ? () => navigate(sourceCount ? 'computer' : 'sources') : state === 'syncing' ? pause : state === 'attention' ? () => navigate('activity') : showResume ? resume : run;
-  const label = primary ? t(sourceCount ? 'statusUi.chooseTarget' : 'statusUi.chooseSources') : state === 'syncing' ? t('statusUi.pause') : state === 'attention' ? t('statusUi.review') : showResume ? t('statusUi.resume') : t('statusUi.backupNow');
-  const Icon = state === 'syncing' ? Pause : showResume ? Play : RefreshCw;
-  const heroDotClass = state === 'error' ? 'bg-danger' : state === 'attention' ? 'bg-attention' : state === 'safe' || state === 'syncing' ? 'bg-brand' : 'bg-tertiary-text';
+  const button = primary ? () => navigate(sourceCount ? 'computer' : 'sources') : showPause ? pause : state === 'attention' ? () => navigate('activity') : showResume ? resume : run;
+  const label = primary ? t(sourceCount ? 'statusUi.chooseTarget' : 'statusUi.chooseSources') : showPause ? t('statusUi.pause') : state === 'attention' ? t('statusUi.review') : showResume ? t('statusUi.resume') : t('statusUi.backupNow');
+  const Icon = showPause ? Pause : showResume ? Play : RefreshCw;
+  const heroDotClass = state === 'error' ? 'bg-danger' : state === 'attention' || state === 'connecting' || state === 'retry_wait' ? 'bg-attention' : state === 'safe' || state === 'syncing' ? 'bg-brand' : 'bg-tertiary-text';
   const activeDestinations = targets.filter((target) => target.state !== 'disabled').map((target) => target.kind);
   const filledSegments = progress ? Math.max(1, Math.min(12, Math.round((progress.percent / 100) * 12))) : 0;
 
@@ -171,7 +172,7 @@ export function StatusView({
               visual={
                 primary || heroPermission === 'denied'
                   ? { kind: 'reason', reason: 'lock' }
-                  : state === 'syncing'
+                  : state === 'syncing' || state === 'connecting'
                     ? { kind: 'path' }
                     : { kind: 'reason', reason: 'folder' }
               }

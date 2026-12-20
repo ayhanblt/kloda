@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const STUN_STAGE_TIMEOUT: Duration = Duration::from_secs(18);
+const ANSWER_WAIT_TIMEOUT: Duration = Duration::from_secs(10);
 const TURN_STAGE_TIMEOUT: Duration = Duration::from_secs(20);
 const ANSWER_POLL_INTERVAL: Duration = Duration::from_millis(350);
 const TURN_CACHE_TTL: Duration = Duration::from_secs(15 * 60);
@@ -78,7 +79,7 @@ impl RemotePhone {
         let cached_turn = self.cached_turn(&ptag);
         let result = runtime.block_on(async {
             if let Some(servers) = cached_turn {
-                if let (Ok(channel), _) = attempt_stage_with_id(
+                if let (Ok(channel), _, _) = attempt_stage_with_id(
                     &handle,
                     &base,
                     &ptag,
@@ -105,7 +106,7 @@ impl RemotePhone {
                     credential: None,
                 }]
             };
-            let (first_res, session_id) = attempt_stage_with_id(
+            let (first_res, session_id, answer_received) = attempt_stage_with_id(
                 &handle,
                 &base,
                 &ptag,
@@ -121,9 +122,7 @@ impl RemotePhone {
             .await;
             match first_res {
                 Ok(channel) => Ok((channel, None)),
-                Err(PairingError::Cancelled | PairingError::CellularDisabled) => {
-                    Err(first_res.err().unwrap())
-                }
+                Err(err) if !should_fallback_to_turn(&err, answer_received) => Err(err),
                 Err(_) => {
                     check_policy()?;
                     let ticket: TurnTicketReply = request_turn_ticket(
@@ -141,7 +140,7 @@ impl RemotePhone {
                     if !ticket.ice_servers.iter().any(|s| s.username.is_some()) {
                         return Err(PairingError::RemoteUnavailable);
                     }
-                    let (res, _) = attempt_stage_with_id(
+                    let (res, _, _) = attempt_stage_with_id(
                         &handle,
                         &base,
                         &ptag,
@@ -212,11 +211,12 @@ async fn attempt_stage_with_id(
     send_ice_in_envelope: bool,
     timeout: Duration,
     check_policy: &impl Fn() -> Result<()>,
-) -> (Result<Channel>, String) {
+) -> (Result<Channel>, String, bool) {
     let session_id = match random_session_id() {
         Ok(id) => id,
-        Err(e) => return (Err(e), String::new()),
+        Err(e) => return (Err(e), String::new(), false),
     };
+    let mut answer_received = false;
     let phone_fp = local_spki.fingerprint();
     let res = async {
         check_policy()?;
@@ -240,14 +240,16 @@ async fn attempt_stage_with_id(
         )?;
         let _ = post_offer(base, ptag, &session_id, &sealed, local_spki, signing_key).await?;
         let deadline = Instant::now() + timeout;
+        let answer_deadline = Instant::now() + timeout.min(ANSWER_WAIT_TIMEOUT);
         let answer_blob = loop {
             check_policy()?;
-            if Instant::now() >= deadline {
+            if Instant::now() >= answer_deadline {
                 let _ = pc.close().await;
                 return Err(PairingError::RemoteUnavailable);
             }
             if let Some(ans) = poll_answer(base, ptag, &session_id, local_spki, signing_key).await?
             {
+                answer_received = true;
                 break ans.payload_b64;
             }
             tokio::time::sleep(ANSWER_POLL_INTERVAL).await;
@@ -282,8 +284,19 @@ async fn attempt_stage_with_id(
         .await
     }
     .await;
-    (res, session_id)
+    (res, session_id, answer_received)
 }
+
+pub(crate) fn should_fallback_to_turn(err: &PairingError, answer_received: bool) -> bool {
+    !matches!(
+        err,
+        PairingError::Cancelled | PairingError::CellularDisabled
+    ) && answer_received
+}
+
+#[cfg(test)]
+#[path = "remote_phone_tests.rs"]
+mod tests;
 
 pub(crate) fn check_remote_policy(class: NetworkClass) -> Result<()> {
     match class {

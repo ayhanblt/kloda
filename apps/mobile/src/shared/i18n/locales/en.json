@@ -894,6 +894,15 @@
       "copied": "New separate copy verified: {{name}}. The original uncertain record is retained."
     }
   },
+  "desktopDownload": {
+    "title": "Get Kloda Desktop for your computer",
+    "body": "Download for macOS and Windows at kloda.app, then pair with QR.",
+    "share": "Share link",
+    "open": "Open kloda.app",
+    "shareMessage": "Kloda Desktop (macOS & Windows): {{url}}",
+    "settingsTitle": "Download Kloda Desktop",
+    "settingsSubtitle": "kloda.app · macOS & Windows"
+  },
   "statusUi": {
     "title": "Status",
     "history": "Activity history",
@@ -915,7 +924,9 @@
     "activityLine": "Review current work and previous results.",
     "states": {
       "setup": "Set up backup",
+      "connecting": "Connecting",
       "syncing": "Backing up",
+      "retry_wait": "Waiting to retry",
       "safe": "Last run completed",
       "waiting": "Waiting",
       "folderPending": "Waiting for folder approval",
@@ -925,7 +936,9 @@
     },
     "lines": {
       "setup": "Choose your sources and add a backup destination.",
+      "connecting": "Trying to connect to your computer…",
       "syncing": "Backup is in progress.",
+      "retry_wait": "Computer is unreachable. Kloda will retry automatically shortly.",
       "safe": "Your latest backup of selected sources is verified.",
       "waiting": "Backup will continue at the next opportunity.",
       "folderPending": "Final step: Choose a backup folder on {{name}}.",

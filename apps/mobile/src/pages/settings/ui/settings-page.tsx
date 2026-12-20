@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bell, BookOpen, Bug, Clock3, ExternalLink, FileText, Folder, Globe, HardDrive, Image as ImageIcon, Info, KeyRound, Languages, LifeBuoy, RotateCcw, Scale, Shield, ShieldCheck, Signal } from 'lucide-react-native';
+import { Bell, BookOpen, Bug, Clock3, ExternalLink, FileText, Folder, Globe, HardDrive, Image as ImageIcon, Info, KeyRound, Languages, Laptop, LifeBuoy, RotateCcw, Scale, Shield, ShieldCheck, Signal } from 'lucide-react-native';
 import { Alert, Linking, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
 import type { NavigateMobile } from '../../../shared/model/mobile-navigation';
@@ -173,6 +173,14 @@ export function SettingsPage({ navigate }: { navigate: NavigateMobile }) {
       <SectionLabel title={t('ui.settings.about')} />
       <RichCard className="p-1">
         <ListRow
+          icon={<Laptop size={19} color={colors['text-primary']} />}
+          title={t('desktopDownload.settingsTitle')}
+          subtitle={t('desktopDownload.settingsSubtitle')}
+          trailing={<ExternalLink size={16} color={colors['text-tertiary']} />}
+          onPress={() => openLegalUrl(LEGAL_URLS.download)}
+        />
+        <ListRow
+          divider
           icon={<LifeBuoy size={19} color={colors['text-primary']} />}
           title={t('ui.settings.support')}
           trailing={<ExternalLink size={16} color={colors['text-tertiary']} />}

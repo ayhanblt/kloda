@@ -210,13 +210,13 @@ export function StatusHero({
 }) {
   const c = useThemeColors();
   const reduced = useReducedMotion();
-  const animating = state === 'syncing' && !reduced;
+  const animating = (state === 'syncing' || state === 'connecting') && !reduced;
   const stageW = useSharedValue(358);
   const stageH = useSharedValue(200);
 
   const brand = c['brand-base'], line = c['illus-line'];
   const shade = state === 'safe' ? c['brand-line'] : line;
-  const badge = state === 'error' ? c['danger-base'] : state === 'attention' ? c['attention-base'] : state === 'safe' ? brand : line;
+  const badge = state === 'error' ? c['danger-base'] : state === 'attention' || state === 'connecting' || state === 'retry_wait' ? c['attention-base'] : state === 'safe' ? brand : line;
   const kind = destinations[0] ?? 'pc';
 
   return (

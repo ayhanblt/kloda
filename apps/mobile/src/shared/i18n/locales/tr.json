@@ -894,6 +894,15 @@
       "copied": "Yeni ayrı kopya doğrulandı: {{name}}. Eski belirsiz kayıt korunuyor."
     }
   },
+  "desktopDownload": {
+    "title": "Kloda Desktop’ı bilgisayarına indir",
+    "body": "macOS ve Windows için kloda.app adresinden indirip QR kodla eşleştir.",
+    "share": "Linki paylaş",
+    "open": "kloda.app’i aç",
+    "shareMessage": "Kloda Desktop (macOS & Windows): {{url}}",
+    "settingsTitle": "Kloda Desktop’ı indir",
+    "settingsSubtitle": "kloda.app · macOS ve Windows"
+  },
   "statusUi": {
     "title": "Durum",
     "history": "Etkinlik geçmişi",
@@ -915,7 +924,9 @@
     "activityLine": "Şu anki işleri ve geçmiş sonuçları incele.",
     "states": {
       "setup": "Yedeklemeyi ayarla",
+      "connecting": "Bağlanıyor",
       "syncing": "Yedekleniyor",
+      "retry_wait": "Tekrar denenecek",
       "safe": "Son çalışma tamamlandı",
       "waiting": "Bekleniyor",
       "folderPending": "Klasör onayı bekleniyor",
@@ -925,7 +936,9 @@
     },
     "lines": {
       "setup": "Kaynaklarını seç ve bir yedekleme hedefi ekle.",
+      "connecting": "Bilgisayarına bağlanılmaya çalışılıyor…",
       "syncing": "Yedekleme devam ediyor.",
+      "retry_wait": "Bilgisayara ulaşılamadı. Kısa süre sonra otomatik tekrar denenecek.",
       "safe": "Seçili kaynakların en son yedeği doğrulandı.",
       "waiting": "Yedekleme bir sonraki uygun anda devam eder.",
       "folderPending": "Son adım: {{name}} üzerinde yedekleme klasörünü seçin.",
