@@ -297,11 +297,13 @@
     "progressLabel": "Dauerhafter Bytefortschritt für {{name}}",
     "pending": "Nicht abgeschlossen. Die gespeicherte Phase belegt weder aktive Arbeit, Erfolg noch automatische Wiederherstellung; Fortsetzen oder Wiederholen kann nötig sein.",
     "stalePending": "Nicht abgeschlossen. Letzter gespeicherter Offset und Phase; aktuelle Übertragung oder Abschluss nicht bestätigt.",
+    "interrupted": "Diese Übertragung wurde nicht abgeschlossen, weil die Kopplung oder der Ordnerzugriff entfernt wurde, und wird nicht fortgesetzt.",
     "states": {
       "receiving": "Wird empfangen",
       "validating": "Wird geprüft",
       "publishing": "Wird gespeichert",
-      "completed": "Abgeschlossen"
+      "completed": "Abgeschlossen",
+      "interrupted": "Unterbrochen"
     }
   },
   "devices": {

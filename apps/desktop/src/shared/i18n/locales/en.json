@@ -297,11 +297,13 @@
     "progressLabel": "Durable byte progress for {{name}}",
     "pending": "Incomplete. The recorded phase proves neither live work, success nor automatic recovery; continuation or retry may be needed.",
     "stalePending": "Incomplete. Showing the last recorded offset and phase; current transfer or completion is not verified.",
+    "interrupted": "This transfer did not finish because the pairing or folder access was removed and will not resume.",
     "states": {
       "receiving": "Receiving",
       "validating": "Verifying",
       "publishing": "Saving",
-      "completed": "Completed"
+      "completed": "Completed",
+      "interrupted": "Interrupted"
     }
   },
   "devices": {

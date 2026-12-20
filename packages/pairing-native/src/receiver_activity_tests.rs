@@ -55,11 +55,27 @@ fn paging_is_bounded_stable_and_keeps_exact_large_byte_counts() {
 #[test]
 fn revoked_history_is_read_only_and_never_new_authority() {
     let (_directory, mut store, mut receiver, _) = setup();
-    let id = receive(&mut receiver, &mut store, 3, b"done");
+    let done = receive(&mut receiver, &mut store, 3, b"done");
     run(
         &mut receiver,
         &mut store,
-        Request::Finalize { id: id.clone() },
+        Request::Finalize { id: done.clone() },
+    )
+    .unwrap();
+    let partial = operation(run(
+        &mut receiver,
+        &mut store,
+        Request::Create(upload(4, b"abcdef")),
+    ))
+    .id;
+    run(
+        &mut receiver,
+        &mut store,
+        Request::Chunk {
+            id: partial.clone(),
+            offset: 0,
+            bytes: b"abc".to_vec(),
+        },
     )
     .unwrap();
     store
@@ -67,13 +83,20 @@ fn revoked_history_is_read_only_and_never_new_authority() {
         .unwrap();
     let before = store.conn.total_changes();
     let activity = read(&store, None).unwrap();
-    assert_eq!(activity.items[0].state, "completed");
+    let done_item = activity.items.iter().find(|item| item.id == done).unwrap();
+    let partial_item = activity
+        .items
+        .iter()
+        .find(|item| item.id == partial)
+        .unwrap();
+    assert_eq!(done_item.state, "completed");
+    assert_eq!(partial_item.state, "interrupted");
     assert_eq!(
-        activity.items[0].device_fingerprint,
+        done_item.device_fingerprint,
         crate::qr_base64::encode(&key("phone").fingerprint())
     );
     assert_eq!(store.conn.total_changes(), before);
-    assert!(run(&mut receiver, &mut store, Request::Status { id }).is_err());
+    assert!(run(&mut receiver, &mut store, Request::Status { id: done }).is_err());
     store.poisoned = true;
     assert!(matches!(
         read(&store, None),

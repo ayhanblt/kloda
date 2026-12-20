@@ -54,7 +54,7 @@ export function IncomingActivity() {
 
   const items = page?.items ?? [];
   const completedCount = items.filter((item) => item.state === 'completed').length;
-  const activeCount = items.length - completedCount;
+  const activeCount = items.filter((item) => item.state !== 'completed' && item.state !== 'interrupted').length;
 
   return (
     <main className="space-y-4">
@@ -158,7 +158,7 @@ function IncomingRow({ item, stale }: { item: IncomingTransfer; stale: boolean }
   const total = BigInt(item.totalBytes);
   const percentage = total === 0n ? (item.state === 'completed' ? 100 : 0) : Number((received * 10000n) / total) / 100;
   const byteLabel = t('incoming.bytes', { received: item.receivedBytes, total: item.totalBytes });
-  const tone: StatusTone = item.state === 'completed' ? 'synced' : stale ? 'pending' : 'syncing';
+  const tone: StatusTone = item.state === 'completed' ? 'synced' : item.state === 'interrupted' ? 'neutral' : stale ? 'pending' : 'syncing';
 
   return (
     <li className="space-y-1.5 px-4 py-3">
@@ -172,7 +172,10 @@ function IncomingRow({ item, stale }: { item: IncomingTransfer; stale: boolean }
         <StatusPill tone={tone}>{t(`incoming.states.${item.state}`)}</StatusPill>
       </div>
 
-      {item.state !== 'completed' && (
+      {item.state === 'interrupted' && (
+        <p className="text-[11px] text-secondary-text">{t('incoming.interrupted')}</p>
+      )}
+      {item.state !== 'completed' && item.state !== 'interrupted' && (
         <>
           <progress
             aria-label={t('incoming.progressLabel', { name: item.name })}

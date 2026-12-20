@@ -107,3 +107,19 @@ it('does not display an unreadable journal as an empty successful history', asyn
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: i18n.t('incoming.refresh') })).toBeEnabled());
 });
+
+it('shows interrupted transfers from revoked pairings without active progress or completion', async () => {
+  fixture(snapshot([
+    { ...partial, id: 'interrupted-1', name: 'old.jpg', state: 'interrupted' },
+    { ...partial, id: 'done-1', name: 'done.jpg', receivedBytes: '6', state: 'completed' },
+  ]));
+  render(<IncomingActivity />);
+  expect(await screen.findByText('old.jpg')).toBeInTheDocument();
+  expect(screen.getByText(i18n.t('incoming.states.interrupted'))).toBeInTheDocument();
+  expect(screen.getByText(i18n.t('incoming.interrupted'))).toBeInTheDocument();
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  const activeStat = screen.getByText(i18n.t('ui.filterActive')).closest('span');
+  const completedStat = screen.getByText(i18n.t('ui.filterCompleted')).closest('span');
+  expect(activeStat?.textContent).toContain('0');
+  expect(completedStat?.textContent).toContain('1');
+});

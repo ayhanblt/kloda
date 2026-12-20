@@ -47,7 +47,8 @@ export function ReceiverHome({
     };
   }, [onSummaryChange]);
 
-  const activeTransfers = transfers.filter((item) => item.state !== 'completed');
+  const activeTransfers = transfers.filter((item) => item.state !== 'completed' && item.state !== 'interrupted');
+  const completedCount = transfers.filter((item) => item.state === 'completed').length;
   const lead = activeTransfers[0];
   const leadPct = lead
     ? BigInt(lead.totalBytes) === 0n
@@ -57,7 +58,7 @@ export function ReceiverHome({
 
   return (
     <main className="receiver-home space-y-6" aria-label={t('receiver.stepsTitle')}>
-      {transfers.length > 0 && (
+      {(activeTransfers.length > 0 || completedCount > 0) && (
         <section aria-label={t('ui.homeTransfersTitle')} className="pairing-card flex flex-wrap items-center justify-between gap-4 !p-4">
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -67,7 +68,7 @@ export function ReceiverHome({
               <p className="truncate text-sm font-medium text-primary-text">
                 {lead
                   ? t('ui.homeTransfersActive', { count: activeTransfers.length, name: lead.name })
-                  : t('ui.homeTransfersDone', { count: transfers.length })}
+                  : t('ui.homeTransfersDone', { count: completedCount })}
               </p>
               {lead && <span className="text-xs tabular-nums text-secondary-text">{leadPct.toFixed(0)}%</span>}
             </div>

@@ -186,7 +186,7 @@ fn desktop_acl_revoke_during_partial_transfer_preserves_trust_history_and_finals
             .find(|row| row.id == partial)
             .unwrap()
             .state,
-        "receiving"
+        "interrupted"
     );
     assert_eq!(
         history

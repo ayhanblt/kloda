@@ -20,7 +20,7 @@ export interface IncomingTransfer {
   name: string;
   receivedBytes: string;
   totalBytes: string;
-  state: 'receiving' | 'validating' | 'publishing' | 'completed';
+  state: 'receiving' | 'validating' | 'publishing' | 'completed' | 'interrupted';
 }
 
 export interface IncomingActivityPage {

@@ -297,11 +297,13 @@
     "progressLabel": "{{name}} için kalıcı byte ilerlemesi",
     "pending": "Tamamlanmadı. Kayıtlı aşama canlı çalışma, başarı veya otomatik toparlanma kanıtı değildir; devam/yeniden deneme gerekebilir.",
     "stalePending": "Tamamlanmadı. Son kayıtlı ofset ve aşama gösteriliyor; güncel aktarım veya tamamlanma doğrulanmadı.",
+    "interrupted": "Eşleşme veya klasör izni kaldırıldığı için bu aktarım tamamlanmadı ve devam etmeyecek.",
     "states": {
       "receiving": "Alınıyor",
       "validating": "Doğrulanıyor",
       "publishing": "Kaydediliyor",
-      "completed": "Tamamlandı"
+      "completed": "Tamamlandı",
+      "interrupted": "Yarım kaldı"
     }
   },
   "devices": {
