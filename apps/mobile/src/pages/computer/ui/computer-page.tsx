@@ -1,5 +1,5 @@
 import { usePcDestination } from '../../../features/backup-setup/model/use-pc-destination';
-import { CheckCircle2, FolderSync, Laptop, Monitor, ScanQrCode, ShieldCheck } from 'lucide-react-native';
+import { CheckCircle2, FolderSync, Monitor, ScanQrCode, ShieldCheck } from 'lucide-react-native';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Alert, BackHandler, Pressable, ScrollView, View } from 'react-native';
@@ -9,8 +9,10 @@ import { Text } from '../../../shared/ui/text';
 import { NativeSafeArea } from '../../../shared/ui/native-safe-area';
 import { BackLink, IconTile, RichCard } from '../../../shared/ui/rich';
 import { usePairing } from '../../../features/pairing/model/use-pairing';
+import { FolderScopeModal } from '../../../features/pairing/ui/folder-scope-modal';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
 import { PairingModal } from '../../../features/pairing/ui/pairing-modal';
+import { MiniSpinnerRing, PulsingDot } from '../../../features/pairing/ui/pairing-spinner';
 import { QrScanner } from '../../../features/pairing/ui/qr-scanner';
 import { pairing, type PcScopeStatus } from '../../../shared/api/pairing';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
@@ -26,7 +28,9 @@ export function ComputerPage({ onBack, onActivity, embedded = false }: {
   const { snapshot, foreground, armScan, scan, stopScanning, cancel, resume, refresh, decide, unpair, resetLocalPairing } = usePairing();
   const [scanning, setScanning] = useState(false);
   const [pcScope, setPcScope] = useState<PcScopeStatus | null>(null);
+  const [folderModalDismissed, setFolderModalDismissed] = useState(false);
   const completed = useRef<string | null>(null);
+  const freshPairingRef = useRef(false);
   const scopeEpoch = useRef(0);
   const { status, error, action, uncertain, scanLocked } = snapshot;
 
@@ -82,7 +86,31 @@ export function ComputerPage({ onBack, onActivity, embedded = false }: {
     }
   }, [paired, status?.recordId, t]);
 
-  const beginScan = () => { if (armScan()) setScanning(true); };
+  useEffect(() => {
+    if (protectedDecision) {
+      freshPairingRef.current = true;
+      setFolderModalDismissed(false);
+    }
+  }, [protectedDecision]);
+
+  useEffect(() => {
+    if (paired && pcScope?.state === 'approved') {
+      if (freshPairingRef.current) {
+        freshPairingRef.current = false;
+        toast.success(t('computer.scopeApproved'));
+      }
+    }
+  }, [paired, pcScope?.state, t]);
+
+  const showFolderScopeModal = !protectedDecision && paired && pcScope?.state === 'not_approved' && freshPairingRef.current && !folderModalDismissed;
+
+  const beginScan = () => {
+    if (armScan()) {
+      freshPairingRef.current = true;
+      setFolderModalDismissed(false);
+      setScanning(true);
+    }
+  };
   const stop = useCallback(() => { stopScanning(); setScanning(false); }, [stopScanning]);
 
   useEffect(() => {
@@ -146,13 +174,17 @@ export function ComputerPage({ onBack, onActivity, embedded = false }: {
                   </View>
 
                   {pcScope?.state === 'not_approved' ? (
-                    <View className="gap-2 rounded-2xl border border-brand/30 bg-surface-2 p-4">
-                      <View className="flex-row items-center gap-2.5">
-                        <Laptop size={18} color={colors['brand-text']} />
-                        <Text className="min-w-0 flex-1 text-sm font-inter-semibold text-primary-text">{t('computer.scopePendingTitle')}</Text>
+                    <View className="gap-2.5 rounded-2xl border-2 border-attention-text/60 bg-surface-2 p-4">
+                      <View className="flex-row items-center justify-between gap-2">
+                        <View className="flex-row items-center gap-2">
+                          <PulsingDot color={colors['attention-base']} />
+                          <Text className="text-xs font-inter-semibold text-attention-text">{t('computer.scopePendingBadge')}</Text>
+                        </View>
+                        <MiniSpinnerRing color={colors['attention-base']} trackColor={colors['border-subtle']} />
                       </View>
+                      <Text className="text-sm font-inter-semibold text-primary-text">{t('computer.scopePendingTitle')}</Text>
                       <Text className="font-sans text-xs leading-5 text-secondary-text">{t('computer.scopePendingBody', { name: pcName })}</Text>
-                      <Pressable onPress={handleRefresh} accessibilityRole="button" className="self-start pt-1 active:opacity-75">
+                      <Pressable onPress={handleRefresh} accessibilityRole="button" className="self-start pt-0.5 active:opacity-75">
                         <Text className="text-xs font-inter-semibold text-brand-text">{t('pairing.refresh')}</Text>
                       </Pressable>
                     </View>
@@ -183,7 +215,12 @@ export function ComputerPage({ onBack, onActivity, embedded = false }: {
                     </Text>
                   )}
 
-                  <PairingButton variant="primary" label={t('transfer.title')} icon={<FolderSync size={19} />} onPress={onActivity} />
+                  <PairingButton
+                    variant={pcScope?.state === 'not_approved' ? 'secondary' : 'primary'}
+                    label={t('transfer.title')}
+                    icon={<FolderSync size={19} />}
+                    onPress={onActivity}
+                  />
                   <PairingButton
                     variant="secondary"
                     label={t(destination.enabled ? 'destinations.disablePc' : 'destinations.enablePc')}
@@ -231,6 +268,12 @@ export function ComputerPage({ onBack, onActivity, embedded = false }: {
           onLeave={onBack}
           onResetLocal={confirmLocalReset}
           onDecide={(decision, operationId, generation) => { void decide(decision, operationId, generation); }}
+        />
+      )}
+      {showFolderScopeModal && (
+        <FolderScopeModal
+          pcName={pcName}
+          onDismiss={() => setFolderModalDismissed(true)}
         />
       )}
     </Surface>

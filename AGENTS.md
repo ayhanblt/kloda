@@ -7,6 +7,7 @@ Read order: (1) `AGENTS.md`, (2) `docs/implementation/CURRENT.md`, (3) only the 
 - **Default Workflow (Single Context):** Antigravity **Orchestrator (`Neon Medium` planning + `Helium Medium` execution)** in a single context. Claude quota is limited and is not the default/required route.
 - **`/swarm` Rule:** Do **not** use `/swarm` for tightly coupled single features (especially when Android Kotlin, iOS Swift, and React Native UI share a new bridge contract). Reserve `/swarm` strictly for independent, multi-file parallel work.
 - **Pre-Commit Live Verification:** Never rely on Jest mocks alone for native bridges or UI screens. Before committing, provide the Android and iOS test commands/steps to the user and commit/push only after real device/simulator verification.
+- **Visual Verification Before Reporting Done (UI/Layout/Animation):** Before writing new React Native or Electron animations/layouts, inspect existing proven repo primitives (`logo.tsx`, `status-hero.tsx`, etc.) first. Never declare UI/layout/animation changes complete from Jest/Vitest alone: verify via real screenshot on the open environment (macOS Electron, open iOS Simulator — booting it if closed for substantial mobile UI changes — and connected Android device via `adb`; if Android is not attached, ask the user to connect `adb` rather than guessing). Only perform full native rebuilds when native code or dependencies changed.
 
 ## 2. Locked V1 Product & Architecture Decisions (2026-11-25)
 

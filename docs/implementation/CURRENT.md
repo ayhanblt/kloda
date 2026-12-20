@@ -34,7 +34,9 @@ Tamamlanan eski faz/hotfix ayrıntıları Git geçmişinde ve `.local-evidence/e
    - Klasör bazında **öğe sayısı ve toplam boyut** (`42 dosya • 184 MB`).
    - Klasör içine girip alt klasör/tekil dosya **checkbox ile dahil etme / hariç tutma**.
    - **Fotoğraflar sekmesi:** Düz metin liste yerine **2 sütunlu kapak görselli albüm grid'i** (albüm adı + öğe sayısı + seçim tiki; dokununca albüm önizleme).
-4. [ ] **Mağaza Onayı Sonrası Bekleyen Yayınlar:**
+4. [x] **4 Adımlı SVG Onboarding Intro Akışı (Mobil + Desktop):** İlk açılış `intro` görseli yenilendi (`58a3fb5c`, `bc679dd0`, `TR`/`EN`/`DE`); aynı 4 adımlı önizleme Desktop `v1.0.5` (macOS + Windows) uygulamasına da uygulandı (`bc7ba05`).
+5. [x] **2 Aşamalı PC Eşleştirme & Klasör İzni Akışı (Android + iOS):** `PairingModal` sadeleştirildi (SVG dönen halka + nabız, açılır/kapanır parmak izi çipi, normal beklemede yalnızca `İptal et`); bilgisayar onayı sonrası kesintisiz `Adım 2 / 2` `FolderScopeModal` ve kapatıldığında `ComputerPage` üzerinde vurgulu `SON ADIM GEREKLİ` kartı eklendi.
+6. [ ] **Mağaza Onayı Sonrası Bekleyen Yayınlar:**
    - iOS `1.0.0` onaylandıktan sonra doğrudan ortak **`1.0.2`** (`CURRENT_PROJECT_VERSION 8`, `kloda-ios-signing`) güncellemesini yayınlamak.
    - Android kapalı test / mağaza güncellemesi olarak ortak **`1.0.2`** (`versionCode 3`, `kloda-android-signing`) yayınlamak.
    - macOS `1.0.0` onaylandıktan sonra **`1.0.5`** güncellemesini yayınlamak (`kloda-macos-signing`).
@@ -44,7 +46,7 @@ Tamamlanan eski faz/hotfix ayrıntıları Git geçmişinde ve `.local-evidence/e
 *(Gerektiğinde aşağıdaki maddeler öncelik sırasına göre `v1.0.X` ara sürümlerine çekilebilir.)*
 
 ### Öncelik 1 — Yüksek Kullanıcı Etkisi
-1. **Mobil Onboarding & Desktop İndirme Rehberliği:** İlk açılış `intro` görselinin yenilenmesi; `pairing`/`computer`/`PairingModal`, `connections` (boş PC durumu), `intro`/`setup` (3 adımlı PC akışı) ve `settings` ekranlarına Kloda Desktop (`macOS`/`Windows`, `kloda.app`) indirme + tek dokunuşla Paylaş/Kopyala linki ekleme (`TR`/`EN`/`DE`).
+1. **Desktop İndirme Rehberliği:** `pairing`/`computer`/`PairingModal`, `connections` (boş PC durumu), `intro`/`setup` (3 adımlı PC akışı) ve `settings` ekranlarına Kloda Desktop (`macOS`/`Windows`, `kloda.app`) indirme + tek dokunuşla Paylaş/Kopyala linki ekleme (`TR`/`EN`/`DE`).
 2. **Offline PC Fast-Fail & `connecting` / `retry_wait` UI Ayrımı:** `packages/pairing-native/src/remote_phone.rs` içinde çevrimdışı PC'de STUN yanıtı yoksa 20 sn TURN fallback adımını atlama; `home-status.ts` / `home-page.tsx` içinde `connecting` / `retry_wait` (60 sn backoff) durumunu aktif `"Yedekleniyor"` (`syncing`) durumundan ayırma.
 3. **Fast Resume (SHA-256 Tekrar Okumayı Atlama):** `queued_source_file.revision` (`date_modified` + `size_bytes`) değişmemiş tamamlanmış fotoğraflarda `currentDigest` yeniden okuma/hash işlemini atlama.
 4. **Küçük UI & Metin Cilaları:** Ana Sayfa bulut hedef ikonlarında `ProviderIcon` kullanımı; `transfer.errors.review_required` metninin yedekleme çakışmasını da kapsayacak şekilde netleştirilmesi; NAS/bulut (`"Aktarıldı"`) ile PC (`"Bütünlüğü doğrulandı"`) durum etiketi ayrımı.

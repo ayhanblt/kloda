@@ -119,3 +119,37 @@ it('allows removing access and resetting local pairing when status fails with co
   expect(alert).toHaveBeenCalledTimes(1);
   await view.unmount();
 });
+
+it('transitions from active pairing approval to Step 2 FolderScopeModal and falls back to the prominent banner on dismiss', async () => {
+  const reserved = {
+    phase: 'reserved' as const,
+    operationId: 'op-1',
+    peerFingerprint: 'fixture-pc-fingerprint',
+    peerName: 'Ayhan Mac mini',
+  };
+  jest.mocked(pairing.status).mockResolvedValueOnce(reserved).mockResolvedValue(complete);
+  jest.mocked(pairing.pcScopeStatus!).mockResolvedValue({ state: 'not_approved', peerName: 'Ayhan Mac mini' });
+
+  jest.useFakeTimers();
+  try {
+    const surface = await render(<ComputerPage {...callbacks} />);
+    await waitFor(() => expect(surface.getByText(i18n.t('pairing.stepProgress', { current: 1, total: 2 }))).toBeTruthy());
+
+    await act(async () => {
+      jest.advanceTimersByTime(1600);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => expect(surface.getByText(i18n.t('pairing.stepProgress', { current: 2, total: 2 }))).toBeTruthy());
+    expect(surface.getByText(i18n.t('computer.pairedBadge', { name: 'Ayhan Mac mini' }))).toBeTruthy();
+    expect(surface.getByText(i18n.t('computer.scopeListening'))).toBeTruthy();
+
+    await fireEvent.press(surface.getByText(i18n.t('computer.scopeDismissForNow')));
+    expect(surface.queryByText(i18n.t('pairing.stepProgress', { current: 2, total: 2 }))).toBeNull();
+    expect(surface.getByText(i18n.t('computer.scopePendingBadge'))).toBeTruthy();
+    expect(surface.getByText(i18n.t('computer.scopePendingTitle'))).toBeTruthy();
+    await surface.unmount();
+  } finally {
+    jest.useRealTimers();
+  }
+});
