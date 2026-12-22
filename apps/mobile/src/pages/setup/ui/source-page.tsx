@@ -11,6 +11,7 @@ import { PhotoAlbumsModal } from '../../../features/backup-setup/ui/photo-albums
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
 import { formatBytes } from '../../../shared/lib/format-bytes';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
+import { DeniedPhotoNotice } from '../../../shared/ui/denied-photo-notice';
 import { HeroEmptyVisual } from '../../../shared/ui/hero-empty-visual';
 import { LimitedPhotoNotice } from '../../../shared/ui/limited-photo-notice';
 import { IconTile, NoticeBox, PillSegmented, RichCard, SectionLabel, StepsBar } from '../../../shared/ui/rich';
@@ -61,6 +62,7 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
 
       {tab === 'photos' ? (
         <View className="gap-3">
+          {m.photoPermission === 'denied' && <DeniedPhotoNotice />}
           {photoSources.length === 0 ? (
             <RichCard className="gap-4 p-4">
               <HeroEmptyVisual visual={{ kind: 'reason', reason: 'lock' }} className="aspect-[2] w-full rounded-2xl" />

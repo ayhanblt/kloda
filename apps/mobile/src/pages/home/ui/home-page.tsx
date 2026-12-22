@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { History, Lock, Pause, Play, RefreshCw } from 'lucide-react-native';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Text } from '../../../shared/ui/text';
@@ -194,11 +194,13 @@ export function StatusView({
           {(() => {
             const notice = heroLoading
               ? null
-              : heroPermission === 'denied' || (primary && heroPhotos.length === 0)
-                ? { title: 'statusUi.heroNoPermTitle', body: 'statusUi.heroNoPermBody', cta: 'statusUi.heroAllow' }
-                : !primary && sourceCount > 0 && heroPhotos.length === 0
-                  ? { title: 'statusUi.heroNoPhotosTitle', body: 'statusUi.heroNoPhotosBody', cta: 'statusUi.heroAddFolder' }
-                  : null;
+              : heroPermission === 'denied'
+                ? { title: 'statusUi.heroNoPermTitle', body: 'statusUi.heroNoPermBody', cta: 'statusUi.heroOpenSettings', action: () => { void Linking.openSettings(); } }
+                : primary && heroPhotos.length === 0
+                  ? { title: 'statusUi.heroNoPermTitle', body: 'statusUi.heroNoPermBody', cta: 'statusUi.heroAllow', action: () => navigate('sources') }
+                  : !primary && sourceCount > 0 && heroPhotos.length === 0
+                    ? { title: 'statusUi.heroNoPhotosTitle', body: 'statusUi.heroNoPhotosBody', cta: 'statusUi.heroAddFolder', action: () => navigate('sources') }
+                    : null;
             if (!notice) return null;
             return (
               <View className="mt-2 flex-row items-center gap-3 rounded-2xl bg-surface-2 p-3.5">
@@ -209,7 +211,7 @@ export function StatusView({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t(notice.cta)}
-                  onPress={() => navigate('sources')}
+                  onPress={notice.action}
                   className="min-h-9 shrink-0 justify-center rounded-full border border-border-strong bg-surface-1 px-3.5 py-1.5 active:opacity-80"
                 >
                   <Text className="text-xs font-inter-semibold text-primary-text">{t(notice.cta)}</Text>
