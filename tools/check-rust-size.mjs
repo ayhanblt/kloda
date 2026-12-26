@@ -18,6 +18,7 @@ for (const dir of [
   'packages/sftp-native/src',
   'packages/ftps-native/src',
   'packages/s3-native/src',
+  'packages/sync-engine/src',
   'packages/kloda-core/src',
 ]) {
   await checkDirectory(dir);

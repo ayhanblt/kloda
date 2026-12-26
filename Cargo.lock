@@ -1557,6 +1557,7 @@ dependencies = [
  "kloda_s3_native",
  "kloda_sftp_native",
  "kloda_storage_native",
+ "kloda_sync_engine",
 ]
 
 [[package]]
@@ -1640,6 +1641,15 @@ dependencies = [
  "sha2",
  "smb2",
  "tokio",
+]
+
+[[package]]
+name = "kloda_sync_engine"
+version = "0.1.0"
+dependencies = [
+ "jni",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

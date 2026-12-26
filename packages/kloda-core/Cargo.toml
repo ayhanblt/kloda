@@ -13,6 +13,7 @@ crate-type = ["cdylib", "staticlib"]
 default = []
 android-jni = [
     "kloda_pairing_native/android-jni",
+    "kloda_sync_engine/android-jni",
     "kloda_storage_native?/android-jni",
     "kloda_sftp_native?/android-jni",
     "kloda_ftps_native?/android-jni",
@@ -26,6 +27,7 @@ s3 = ["dep:kloda_s3_native"]
 
 [dependencies]
 kloda_pairing_native = { path = "../pairing-native", default-features = false }
+kloda_sync_engine = { path = "../sync-engine", default-features = false }
 kloda_storage_native = { path = "../storage-native", default-features = false, optional = true }
 kloda_sftp_native = { path = "../sftp-native", default-features = false, optional = true }
 kloda_ftps_native = { path = "../ftps-native", default-features = false, optional = true }
