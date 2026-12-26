@@ -1,5 +1,95 @@
 import Foundation
 
+// Bounded weighted concurrency for WebDAV/cloud uploads. Placed here to avoid adding new Swift files to CocoaPods.
+final class IosWebDavParallelExecutor {
+  static let heavyThresholdBytes: Int64 = 16 * 1024 * 1024
+  private static let fatalCodes: Set<String> = [
+    "cancelled", "settings_changed", "connection_unavailable", "storage_failure", "local_storage_full"
+  ]
+
+  private let maxConcurrency: Int
+  private let condition = NSCondition()
+  private let queue = DispatchQueue(label: "com.kloda.webdav.pool", qos: .utility, attributes: .concurrent)
+  private let group = DispatchGroup()
+  private var availablePermits: Int
+  private var inFlightKeys = Set<String>()
+  private var fatalError: Error?
+  private var nonFatalCode: String?
+
+  init(maxConcurrency: Int) {
+    let clamped = max(1, maxConcurrency)
+    self.maxConcurrency = clamped
+    self.availablePermits = clamped
+  }
+
+  var errorCode: String? {
+    condition.lock()
+    defer { condition.unlock() }
+    return nonFatalCode
+  }
+
+  func submit(conflictKeys: [String] = [], heavy: Bool = false, task: @escaping () throws -> Void) throws {
+    if maxConcurrency <= 1 {
+      do {
+        try task()
+      } catch {
+        let code = IosWebDavFilesRunner.code(error)
+        if Self.fatalCodes.contains(code) { throw error }
+        condition.lock()
+        nonFatalCode = code
+        condition.unlock()
+      }
+      return
+    }
+    let cost = heavy ? maxConcurrency : 1
+    let keys = Set(conflictKeys.filter { !$0.isEmpty })
+    condition.lock()
+    while fatalError == nil && (availablePermits < cost || !keys.isDisjoint(with: inFlightKeys)) {
+      condition.wait()
+    }
+    if let fatal = fatalError {
+      condition.unlock()
+      throw fatal
+    }
+    availablePermits -= cost
+    inFlightKeys.formUnion(keys)
+    group.enter()
+    condition.unlock()
+
+    queue.async {
+      defer {
+        self.condition.lock()
+        self.availablePermits += cost
+        self.inFlightKeys.subtract(keys)
+        self.condition.broadcast()
+        self.condition.unlock()
+        self.group.leave()
+      }
+      do {
+        try task()
+      } catch {
+        let code = IosWebDavFilesRunner.code(error)
+        self.condition.lock()
+        if Self.fatalCodes.contains(code) {
+          if self.fatalError == nil { self.fatalError = error }
+          self.condition.broadcast()
+        } else {
+          self.nonFatalCode = code
+        }
+        self.condition.unlock()
+      }
+    }
+  }
+
+  func awaitAll() throws {
+    group.wait()
+    condition.lock()
+    let fatal = fatalError
+    condition.unlock()
+    if let fatal { throw fatal }
+  }
+}
+
 // Shared Files/Photos publication; source-specific preparation and validation remain native. The destination's
 // transport comes from outside (ADR0028 §5), so DAV and REST providers share one state machine.
 final class IosWebDavPublisher {

@@ -10,6 +10,8 @@ protocol IosBackupTransport: AnyObject {
   func download(_ path: String, _ job: IosWebDavUpload, receive: @escaping (Data) throws -> Void) throws -> IosWebDavReply
   // 29/3: direct children of a folder under the destination root; a missing folder has none.
   func list(_ folder: String) throws -> [IosRemoteChild]
+  func cancel()
+  func close()
 }
 struct IosRemoteChild: Equatable { let name: String; let folder: Bool }
 
@@ -19,6 +21,13 @@ enum IosCloudTarget: Equatable {
   case dav(IosWebDavProfile)
   case oauth(IosOAuthProfile)
   static let oauthKinds: Set<String> = ["dropbox", "onedrive", "yandex"]
+
+  var maxConcurrency: Int {
+    switch self {
+    case .dav: return 3
+    case .oauth: return 2
+    }
+  }
 
   var kind: String {
     switch self {

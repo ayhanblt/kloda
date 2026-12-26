@@ -7,6 +7,8 @@ final class IosYandexTransport: IosBackupTransport {
   private static let api = "https://cloud-api.yandex.net/v1/disk"
   private static let redirects: Set<Int> = [301, 302, 303, 307, 308]
 
+  private let client = IosWebDavClient()
+  private let folderLock = NSLock()
   let profile: IosOAuthProfile
   let snapshots: IosFilesSnapshot
   let check: () throws -> Void
@@ -15,6 +17,8 @@ final class IosYandexTransport: IosBackupTransport {
   init(profile: IosOAuthProfile, snapshots: IosFilesSnapshot, check: @escaping () throws -> Void) {
     self.profile = profile; self.snapshots = snapshots; self.check = check
   }
+  func cancel() { client.cancel() }
+  func close() { client.close() }
 
   func inspect(_ path: String, _ job: IosWebDavUpload) throws -> String {
     let target = Self.appPath(try parts(path))
@@ -43,7 +47,7 @@ final class IosYandexTransport: IosBackupTransport {
     var request = URLRequest(url: URL(string: href)!)
     request.httpMethod = "PUT"
     request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-    let reply = try IosWebDavClient.exchange(request, mutation: true, upload: file, collect: true, check: check)
+    let reply = try client.exchange(request, mutation: true, upload: file, collect: true, check: check)
     try Self.require(reply, [200, 201, 202])
   }
 
@@ -115,13 +119,19 @@ final class IosYandexTransport: IosBackupTransport {
     var request = URLRequest(url: URL(string: "https://login.yandex.ru/info?format=json")!)
     request.httpMethod = "GET"
     request.setValue("OAuth " + token, forHTTPHeaderField: "Authorization")
-    guard let reply = try? IosWebDavClient.exchange(request, mutation: false, collect: true, check: check),
+    guard let reply = try? client.exchange(request, mutation: false, collect: true, check: check),
       reply.status == 200, let label = IosOAuthProfile.label(reply.body, provider: "yandex") else { return }
     try? IosWebDavContext.synchronized { try IosOAuthVault.fill(label: label, slot: slot) }
   }
 
   private func ensureFolder(_ parentParts: [String]) throws {
     guard !parentParts.isEmpty else { throw IosWebDavFailure.code("backup_path_rejected") }
+    let fullRemote = Self.appPath(parentParts)
+    folderLock.lock()
+    let known = ensuredFolders.contains(fullRemote)
+    folderLock.unlock()
+    if known { return }
+    folderLock.lock(); defer { folderLock.unlock() }
     var prefix: [String] = []
     for seg in parentParts {
       prefix.append(seg)
@@ -142,7 +152,7 @@ final class IosYandexTransport: IosBackupTransport {
       try check()
       var request = URLRequest(url: URL(string: current)!)
       request.httpMethod = "GET"
-      let reply = try IosWebDavClient.exchange(request, mutation: false, size: maximum, collect: false, receive: receive, check: check)
+      let reply = try client.exchange(request, mutation: false, size: maximum, collect: false, receive: receive, check: check)
       if Self.redirects.contains(reply.status), let location = reply.location {
         if hop == 3 { throw IosWebDavFailure.code("connection_unavailable") }
         current = try Self.requireHttpsUrl(Self.resolveRedirect(current, location))
@@ -159,7 +169,7 @@ final class IosYandexTransport: IosBackupTransport {
     var request = URLRequest(url: url)
     request.httpMethod = method
     request.setValue("OAuth " + token, forHTTPHeaderField: "Authorization")
-    let reply = try IosWebDavClient.exchange(request, mutation: mutation, collect: true, check: check)
+    let reply = try client.exchange(request, mutation: mutation, collect: true, check: check)
     if reply.status == 401 { throw IosWebDavFailure.code("oauth_expired") }
     return reply
   }

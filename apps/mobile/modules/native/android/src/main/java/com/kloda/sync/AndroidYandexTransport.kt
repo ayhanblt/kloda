@@ -12,7 +12,8 @@ import org.json.JSONObject
 internal class AndroidYandexTransport(private val context: Context, private val profile: AndroidOAuthProfile,
   private val snapshots: AndroidFilesSnapshots, private val check: () -> Unit) : AndroidBackupTransport {
   private val client = AndroidWebDavClient(context, null, check)
-  private val ensuredFolders = mutableSetOf<String>()
+  private val folderLock = Any()
+  private val ensuredFolders = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
   override fun cancel() { client.cancel() }
 
   override fun inspect(path: String, job: WebDavUpload): String {
@@ -122,17 +123,21 @@ internal class AndroidYandexTransport(private val context: Context, private val 
 
   private fun ensureFolder(parentParts: List<String>) {
     if (parentParts.isEmpty()) throw FilesFailure("backup_path_rejected")
-    val prefix = mutableListOf<String>()
-    for (seg in parentParts) {
-      prefix.add(seg)
-      val remote = appPath(prefix)
-      if (remote in ensuredFolders) continue
-      val created = send(apiUrl("resources", mapOf("path" to remote)), true, method = "PUT")
-      if (created.status == 201 || (created.status == 409 && errorKey(created) == "DiskPathPointsToExistentDirectoryError")) {
-        ensuredFolders.add(remote)
-        continue
+    val fullRemote = appPath(parentParts)
+    if (fullRemote in ensuredFolders) return
+    synchronized(folderLock) {
+      val prefix = mutableListOf<String>()
+      for (seg in parentParts) {
+        prefix.add(seg)
+        val remote = appPath(prefix)
+        if (remote in ensuredFolders) continue
+        val created = send(apiUrl("resources", mapOf("path" to remote)), true, method = "PUT")
+        if (created.status == 201 || (created.status == 409 && errorKey(created) == "DiskPathPointsToExistentDirectoryError")) {
+          ensuredFolders.add(remote)
+          continue
+        }
+        require(created, setOf(201))
       }
-      require(created, setOf(201))
     }
   }
 

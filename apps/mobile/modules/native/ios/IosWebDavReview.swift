@@ -67,6 +67,7 @@ final class IosWebDavReview {
         }
         try check()
         let snapshots = try IosFilesSnapshot.webdav(), transport = IosWebDavTransport(profile: profile, snapshots: snapshots, check: check)
+        defer { transport.close() }
         let validation = IosWebDavSourceValidation(journal: journal, snapshots: snapshots, transport: transport, check: check)
         if explicit {
           try check(); try validation.validate(value); try check()

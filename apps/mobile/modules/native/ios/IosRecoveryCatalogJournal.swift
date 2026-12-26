@@ -112,8 +112,7 @@ extension IosWebDavJournal {
       let payload = String(data: value.payload, encoding: .utf8), IosRecoveryCatalog.digest(value.payload) == value.sha256 else {
       throw IosWebDavFailure.code("invalid_request")
     }
-    try database.execute("BEGIN IMMEDIATE")
-    do {
+    try database.transaction {
       let head = try database.statement("SELECT COALESCE(MAX(sequence),0) FROM catalog_delta WHERE target=? AND chain=?",
         values: [value.target, value.chain]) { row -> Int64 in
         guard sqlite3_step(row) == SQLITE_ROW else { throw IosWebDavFailure.code("storage_failure") }
@@ -125,10 +124,6 @@ extension IosWebDavJournal {
       for job in jobs {
         try database.execute("INSERT INTO catalog_entry(target,chain,job,delta) VALUES(?,?,?,?)", values: [value.target, value.chain, job, value.id])
       }
-      try database.execute("COMMIT")
-    } catch {
-      try? database.execute("ROLLBACK")
-      throw error
     }
   }
   func advanceCatalog(_ value: IosCatalogDelta, phase: String) throws -> IosCatalogDelta {

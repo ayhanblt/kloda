@@ -18,7 +18,6 @@ import java.io.InputStream
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicReference
 
 internal class FilesFailure(val code: String) : Exception(code)
 internal data class FilesDigest(val sha256: String, val size: Long)
@@ -49,8 +48,9 @@ internal class DirectSource(
 internal class AndroidFilesSnapshots(private val context: Context, val webdav: Boolean = false, val smb: Boolean = false, val sftp: Boolean = false, val ftps: Boolean = false, val s3: String? = null, private val checkPaused: () -> Unit) {
   private val scanner = AndroidSafSourceScanner(context.contentResolver)
   private val photos = AndroidPhotosSources(context)
-  private val signal = AtomicReference<CancellationSignal?>()
-  private val input = AtomicReference<InputStream?>()
+  private val signals = ConcurrentHashMap.newKeySet<CancellationSignal>()
+  private val inputs = ConcurrentHashMap.newKeySet<InputStream>()
+  @Volatile private var cancelled = false
   private val activeDirect = ConcurrentHashMap<String, ParcelFileDescriptor>()
   private val freshlyStaged = ConcurrentHashMap.newKeySet<String>()
   private val directory = File(context.noBackupFilesDir, if (s3 != null) "kloda-$s3-snapshots" else if (ftps) "kloda-ftps-snapshots" else if (sftp) "kloda-sftp-snapshots" else if (smb) "kloda-smb-snapshots" else if (webdav) "kloda-webdav-snapshots" else "kloda-files")
@@ -85,7 +85,31 @@ internal class AndroidFilesSnapshots(private val context: Context, val webdav: B
     }
   }
 
-  fun cancelRead() { signal.get()?.cancel(); runCatching { input.get()?.close() } }
+  private fun trackSignal(cancellation: CancellationSignal) {
+    if (cancelled) { cancellation.cancel(); throw FilesFailure("cancelled") }
+    signals.add(cancellation)
+    if (cancelled) {
+      signals.remove(cancellation)
+      cancellation.cancel()
+      throw FilesFailure("cancelled")
+    }
+  }
+
+  private fun trackInput(stream: InputStream) {
+    if (cancelled) { runCatching { stream.close() }; throw FilesFailure("cancelled") }
+    inputs.add(stream)
+    if (cancelled) {
+      inputs.remove(stream)
+      runCatching { stream.close() }
+      throw FilesFailure("cancelled")
+    }
+  }
+
+  fun cancelRead() {
+    cancelled = true
+    signals.forEach { runCatching { it.cancel() } }
+    inputs.forEach { runCatching { it.close() } }
+  }
 
   private fun checkedSource(tree: String, reference: String, cancellation: CancellationSignal? = null) =
     if (AndroidPhotosSources.isPhotos(tree)) photos.checkedMedia(tree, reference) else scanner.checkedDocument(tree, reference, cancellation, checkPaused)
@@ -95,7 +119,7 @@ internal class AndroidFilesSnapshots(private val context: Context, val webdav: B
   private fun <T> readSource(tree: String, reference: String, action: (InputStream) -> T): T {
     checkPaused()
     val cancellation = CancellationSignal()
-    signal.set(cancellation)
+    trackSignal(cancellation)
     try {
       val document = checkedSource(tree, reference, cancellation)
       checkPaused()
@@ -106,9 +130,9 @@ internal class AndroidFilesSnapshots(private val context: Context, val webdav: B
       if (descriptor == null) throw FilesFailure("source_changed")
       descriptor.use {
         val stream = it.createInputStream()
-        input.set(stream)
+        trackInput(stream)
         try { return stream.use { source -> checkPaused(); action(source) } }
-        finally { input.compareAndSet(stream, null) }
+        finally { inputs.remove(stream) }
       }
     } catch (_: SecurityException) { throw FilesFailure("source_permission_lost") }
     catch (_: FileNotFoundException) { throw FilesFailure("source_changed") }
@@ -116,7 +140,7 @@ internal class AndroidFilesSnapshots(private val context: Context, val webdav: B
       if (AndroidPhotosSources.isPhotos(tree)) throw FilesFailure("source_permission_lost")
       throw error
     }
-    finally { signal.compareAndSet(cancellation, null) }
+    finally { signals.remove(cancellation) }
   }
 
   private fun statOf(fd: FileDescriptor): SourceFileStat? = runCatching {
@@ -153,7 +177,7 @@ internal class AndroidFilesSnapshots(private val context: Context, val webdav: B
     checkPaused()
     if (allowDirect) {
       val cancellation = CancellationSignal()
-      signal.set(cancellation)
+      trackSignal(cancellation)
       try {
         val afd = openAfd(tree, reference, cancellation)
         afd.use {
@@ -167,12 +191,12 @@ internal class AndroidFilesSnapshots(private val context: Context, val webdav: B
           if (readOnly) {
             val expectedStat = requireNotNull(beforeStat)
             val stream = it.createInputStream()
-            input.set(stream)
+            trackInput(stream)
             val result = try {
               checkPaused()
               digest(stream, checkPaused)
             } finally {
-              input.compareAndSet(stream, null)
+              inputs.remove(stream)
             }
             val afterStat = statOf(fd)
             if (afterStat != expectedStat || result.size != expectedStat.size) throw FilesFailure("source_changed")
@@ -192,7 +216,7 @@ internal class AndroidFilesSnapshots(private val context: Context, val webdav: B
       catch (error: UnsupportedOperationException) {
         if (AndroidPhotosSources.isPhotos(tree)) throw FilesFailure("source_permission_lost")
         throw error
-      } finally { signal.compareAndSet(cancellation, null) }
+      } finally { signals.remove(cancellation) }
     }
     val staged = stage(tree, reference)
     val descriptor = try { open(staged.id, staged.digest.size) } catch (error: Throwable) {
@@ -206,7 +230,7 @@ internal class AndroidFilesSnapshots(private val context: Context, val webdav: B
     checkPaused()
     if (expectedStat != null && expectedStat.isReliableTimestamp()) {
       val cancellation = CancellationSignal()
-      signal.set(cancellation)
+      trackSignal(cancellation)
       val currentStat = try {
         openAfd(tree, reference, cancellation).use { afd ->
           if (afd.startOffset != 0L) null else statOf(afd.fileDescriptor)
@@ -216,7 +240,7 @@ internal class AndroidFilesSnapshots(private val context: Context, val webdav: B
       catch (error: UnsupportedOperationException) {
         if (AndroidPhotosSources.isPhotos(tree)) throw FilesFailure("source_permission_lost")
         throw error
-      } finally { signal.compareAndSet(cancellation, null) }
+      } finally { signals.remove(cancellation) }
       if (currentStat == expectedStat) {
         checkPaused()
         return

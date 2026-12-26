@@ -12,9 +12,10 @@ import java.io.ByteArrayInputStream
 internal class AndroidDropboxTransport(private val context: Context, private val profile: AndroidOAuthProfile,
   private val snapshots: AndroidFilesSnapshots, private val check: () -> Unit) : AndroidBackupTransport {
   private val client = AndroidWebDavClient(context, null, check)
-  @Volatile private var login: AndroidOAuthLogin? = null
+  private val tokenLock = Any()
+  private val logins = java.util.concurrent.ConcurrentHashMap.newKeySet<AndroidOAuthLogin>()
   private var access: String? = null
-  override fun cancel() { client.cancel(); login?.cancel() }
+  override fun cancel() { client.cancel(); logins.forEach { it.cancel() } }
 
   override fun inspect(path: String, job: WebDavUpload): String {
     val reply = send("${CONTENT}download", false, mapOf("Dropbox-API-Arg" to arg(JSONObject().put("path", full(path)))), maximum = job.size)
@@ -117,18 +118,26 @@ internal class AndroidDropboxTransport(private val context: Context, private val
   }
   // A 401 on any call means the request was not applied, so one refresh and resend (with a fresh body stream) is
   // safe for writes too. A non-200 reply never reaches `receive`, so a resent download starts from an empty sink.
+  private fun ensureAccess(replacing: String?): Pair<String, Boolean> = synchronized(tokenLock) {
+    val current = access
+    if (current != null && (replacing == null || current != replacing)) return@synchronized current to false
+    val next = tokenLocked()
+    access = next
+    next to true
+  }
   private fun send(url: String, mutation: Boolean, headers: Map<String, String>, body: (() -> java.io.InputStream)? = null,
     size: Long = 0, maximum: Long = 65536, collect: Boolean = false, contentType: String = "application/octet-stream",
     receive: ((ByteArray, Int) -> Unit)? = null): WebDavReply {
-    var fresh = false
-    if (access == null) { access = token(); fresh = true }
+    var (currentToken, fresh) = ensureAccess(null)
     while (true) {
       val stream = body?.invoke()
-      val reply = try { client.call(url.toHttpUrl(), "Bearer $access", mutation, headers, stream, size, maximum, collect, contentType, receive) }
+      val reply = try { client.call(url.toHttpUrl(), "Bearer $currentToken", mutation, headers, stream, size, maximum, collect, contentType, receive) }
         finally { stream?.close() }
       if (reply.status != 401) return reply
       if (fresh) throw FilesFailure("oauth_expired")
-      access = token(); fresh = true
+      val next = ensureAccess(currentToken)
+      currentToken = next.first
+      fresh = next.second
     }
   }
   // ADR0028: a profile saved before the display label existed gets it once, after a successful run. Best effort.
@@ -141,12 +150,12 @@ internal class AndroidDropboxTransport(private val context: Context, private val
     }
   }
   // Access tokens stay in memory (ADR0028 §2). A refused refresh means the grant is gone: sign in again.
-  private fun token(): String {
+  private fun tokenLocked(): String {
     check()
-    val current = AndroidOAuthLogin(context, OAuthProvider.DROPBOX).also { login = it }
+    val current = AndroidOAuthLogin(context, OAuthProvider.DROPBOX).also { logins.add(it) }
     try { return current.refresh(profile.refreshToken) }
     catch (error: FilesFailure) { throw if (error.code == "oauth_login") FilesFailure("oauth_expired") else error }
-    finally { login = null }
+    finally { logins.remove(current) }
   }
 
   companion object {

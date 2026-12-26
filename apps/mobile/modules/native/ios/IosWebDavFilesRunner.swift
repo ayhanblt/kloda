@@ -3,8 +3,12 @@ import Foundation
 // Files shares selected-bookmark reads and private snapshots with PC, not PC authority/receipts.
 final class IosWebDavFilesRunner {
   let publisher: IosWebDavPublisher
+  let maxConcurrency: Int
   private(set) var errorCode: String?
-  init(publisher: IosWebDavPublisher) { self.publisher = publisher }
+  init(publisher: IosWebDavPublisher, maxConcurrency: Int = 1) {
+    self.publisher = publisher
+    self.maxConcurrency = max(1, maxConcurrency)
+  }
   func run() throws {
     for source in try IosFilesSelection.current() {
       try publisher.check()
@@ -18,27 +22,49 @@ final class IosWebDavFilesRunner {
         )
       }
       catch { errorCode = Self.code(error); continue }
-      for file in files {
-        try publisher.check()
-        do { try publish(file, source: source, directoryIdentity: directoryIdentity) }
-        catch {
-          let code = Self.code(error)
-          if ["cancelled", "settings_changed", "connection_unavailable", "storage_failure", "local_storage_full"].contains(code) { throw error }
-          errorCode = code
+      let executor = IosWebDavParallelExecutor(maxConcurrency: maxConcurrency)
+      var drained = false
+      defer {
+        if !drained {
+          try? executor.awaitAll()
+          if let code = executor.errorCode { errorCode = code }
         }
       }
+      for file in files {
+        try publisher.check()
+        let path = "Files/" + file.relativePath
+        let expectedIdentity = "files:" + IosFilesSource.wireSource(directory: directoryIdentity, reference: file.reference)
+        let reliable = IosPhotosSource.isReliableRevision(file.revision)
+        if reliable {
+          do {
+            if let cached = try publisher.journal.completedForUnchangedRevision(
+              target: publisher.target, source: source.id, reference: file.reference,
+              revision: file.revision, size: file.size, relativePath: path, sourceIdentity: expectedIdentity) {
+              try publisher.trackCompleted(cached)
+              continue
+            }
+          } catch {
+            let code = Self.code(error)
+            if ["cancelled", "settings_changed", "connection_unavailable", "storage_failure", "local_storage_full"].contains(code) { throw error }
+            errorCode = code
+            continue
+          }
+        }
+        try executor.submit(
+          conflictKeys: [file.relativePath.lowercased()],
+          heavy: file.size > IosWebDavParallelExecutor.heavyThresholdBytes
+        ) {
+          try self.publishUncached(file, source: source, path: path, reliable: reliable)
+        }
+      }
+      drained = true
+      defer {
+        if let code = executor.errorCode { errorCode = code }
+      }
+      try executor.awaitAll()
     }
   }
-  private func publish(_ file: IosQueuedSourceFile, source: IosFilesSelection, directoryIdentity: String) throws {
-    let path = "Files/" + file.relativePath
-    let expectedIdentity = "files:" + IosFilesSource.wireSource(directory: directoryIdentity, reference: file.reference)
-    let reliable = IosPhotosSource.isReliableRevision(file.revision)
-    if reliable, let cached = try publisher.journal.completedForUnchangedRevision(
-      target: publisher.target, source: source.id, reference: file.reference,
-      revision: file.revision, size: file.size, relativePath: path, sourceIdentity: expectedIdentity) {
-      try publisher.trackCompleted(cached)
-      return
-    }
+  private func publishUncached(_ file: IosQueuedSourceFile, source: IosFilesSelection, path: String, reliable: Bool) throws {
     let direct = try IosFilesSource.openDirect(bookmark: source.bookmark, file: file, cancelled: cancelled)
     defer { direct.close() }
     let completed = try publisher.publish(

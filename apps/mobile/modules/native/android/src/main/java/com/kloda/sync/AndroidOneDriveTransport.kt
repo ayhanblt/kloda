@@ -14,11 +14,13 @@ import java.security.MessageDigest
 internal class AndroidOneDriveTransport(private val context: Context, private val profile: AndroidOAuthProfile,
   private val snapshots: AndroidFilesSnapshots, private val check: () -> Unit) : AndroidBackupTransport {
   private val client = AndroidWebDavClient(context, null, check)
-  @Volatile private var login: AndroidOAuthLogin? = null
+  private val tokenLock = Any()
+  private val folderLock = Any()
+  private val logins = java.util.concurrent.ConcurrentHashMap.newKeySet<AndroidOAuthLogin>()
   private var access: String? = null
   private var currentRefresh: String = profile.refreshToken
-  private val folderIds = mutableMapOf<String, String>()
-  override fun cancel() { client.cancel(); login?.cancel() }
+  private val folderIds = java.util.concurrent.ConcurrentHashMap<String, String>()
+  override fun cancel() { client.cancel(); logins.forEach { it.cancel() } }
 
   override fun inspect(path: String, job: WebDavUpload): String {
     val segs = parts(path)
@@ -168,35 +170,39 @@ internal class AndroidOneDriveTransport(private val context: Context, private va
 
   private fun ensureFolder(parentParts: List<String>): String {
     if (parentParts.isEmpty()) throw FilesFailure("backup_path_rejected")
-    var parentId: String? = null
-    val prefix = mutableListOf<String>()
-    for (seg in parentParts) {
-      prefix.add(seg)
-      val key = prefix.joinToString("/")
-      val cached = folderIds[key]
-      if (cached != null) { parentId = cached; continue }
-      val createUrl = if (parentId == null) "$GRAPH/v1.0/me/drive/special/approot/children"
-        else "$GRAPH/v1.0/me/drive/items/$parentId/children"
-      val body = JSONObject().put("name", seg).put("folder", JSONObject())
-        .put("@microsoft.graph.conflictBehavior", "fail").toString().toByteArray(Charsets.UTF_8)
-      val created = send(createUrl, true, emptyMap(), { ByteArrayInputStream(body) }, body.size.toLong(),
-        collect = true, contentType = "application/json", method = "POST")
-      val id = when {
-        created.status in setOf(200, 201) -> jsonObject(created.body).optString("id").takeIf { validId(it) }
-          ?: throw FilesFailure("webdav_response")
-        created.status == 409 -> {
-          val fetched = send(itemUrl(prefix, "?\$select=id,folder"), false, collect = true, method = "GET")
-          require(fetched, setOf(200))
-          val json = jsonObject(fetched.body)
-          if (json.isNull("folder") || json.opt("folder") == null) throw FilesFailure("conflict")
-          json.optString("id").takeIf { validId(it) } ?: throw FilesFailure("webdav_response")
+    val fullKey = parentParts.joinToString("/")
+    folderIds[fullKey]?.let { return it }
+    return synchronized(folderLock) {
+      var parentId: String? = null
+      val prefix = mutableListOf<String>()
+      for (seg in parentParts) {
+        prefix.add(seg)
+        val key = prefix.joinToString("/")
+        val cached = folderIds[key]
+        if (cached != null) { parentId = cached; continue }
+        val createUrl = if (parentId == null) "$GRAPH/v1.0/me/drive/special/approot/children"
+          else "$GRAPH/v1.0/me/drive/items/$parentId/children"
+        val body = JSONObject().put("name", seg).put("folder", JSONObject())
+          .put("@microsoft.graph.conflictBehavior", "fail").toString().toByteArray(Charsets.UTF_8)
+        val created = send(createUrl, true, emptyMap(), { ByteArrayInputStream(body) }, body.size.toLong(),
+          collect = true, contentType = "application/json", method = "POST")
+        val id = when {
+          created.status in setOf(200, 201) -> jsonObject(created.body).optString("id").takeIf { validId(it) }
+            ?: throw FilesFailure("webdav_response")
+          created.status == 409 -> {
+            val fetched = send(itemUrl(prefix, "?\$select=id,folder"), false, collect = true, method = "GET")
+            require(fetched, setOf(200))
+            val json = jsonObject(fetched.body)
+            if (json.isNull("folder") || json.opt("folder") == null) throw FilesFailure("conflict")
+            json.optString("id").takeIf { validId(it) } ?: throw FilesFailure("webdav_response")
+          }
+          else -> { require(created, setOf(200, 201)); throw FilesFailure("webdav_response") }
         }
-        else -> { require(created, setOf(200, 201)); throw FilesFailure("webdav_response") }
+        folderIds[key] = id
+        parentId = id
       }
-      folderIds[key] = id
-      parentId = id
+      parentId ?: throw FilesFailure("backup_path_rejected")
     }
-    return parentId ?: throw FilesFailure("backup_path_rejected")
   }
 
   private fun downloadUrl(initialUrl: String, maximum: Long, receive: ((ByteArray, Int) -> Unit)?): WebDavReply {
@@ -214,25 +220,34 @@ internal class AndroidOneDriveTransport(private val context: Context, private va
     throw FilesFailure("connection_unavailable")
   }
 
+  private fun ensureAccess(replacing: String?): Pair<String, Boolean> = synchronized(tokenLock) {
+    val current = access
+    if (current != null && (replacing == null || current != replacing)) return@synchronized current to false
+    val next = tokenLocked()
+    access = next
+    next to true
+  }
+
   private fun send(url: String, mutation: Boolean, headers: Map<String, String> = emptyMap(),
     body: (() -> java.io.InputStream)? = null, size: Long = 0, maximum: Long = 65536,
     collect: Boolean = false, contentType: String = "application/octet-stream",
     receive: ((ByteArray, Int) -> Unit)? = null, method: String = "POST"): WebDavReply {
-    var fresh = false
-    if (access == null) { access = token(); fresh = true }
+    var (currentToken, fresh) = ensureAccess(null)
     while (true) {
       val stream = body?.invoke()
-      val reply = try { client.call(url.toHttpUrl(), "Bearer $access", mutation, headers, stream, size, maximum, collect, contentType, receive, method) }
+      val reply = try { client.call(url.toHttpUrl(), "Bearer $currentToken", mutation, headers, stream, size, maximum, collect, contentType, receive, method) }
         finally { stream?.close() }
       if (reply.status != 401) return reply
       if (fresh) throw FilesFailure("oauth_expired")
-      access = token(); fresh = true
+      val next = ensureAccess(currentToken)
+      currentToken = next.first
+      fresh = next.second
     }
   }
 
-  private fun token(): String {
+  private fun tokenLocked(): String {
     check()
-    val current = AndroidOAuthLogin(context, OAuthProvider.ONEDRIVE).also { login = it }
+    val current = AndroidOAuthLogin(context, OAuthProvider.ONEDRIVE).also { logins.add(it) }
     try {
       val refreshed = current.refreshFull(currentRefresh)
       val rotated = refreshed.refreshToken
@@ -243,7 +258,7 @@ internal class AndroidOneDriveTransport(private val context: Context, private va
       return refreshed.accessToken
     } catch (error: FilesFailure) {
       throw if (error.code == "oauth_login") FilesFailure("oauth_expired") else error
-    } finally { login = null }
+    } finally { logins.remove(current) }
   }
 
   private fun parts(relative: String): List<String> {

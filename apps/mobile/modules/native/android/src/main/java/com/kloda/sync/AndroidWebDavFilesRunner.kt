@@ -1,9 +1,10 @@
 package com.kloda.sync
 
 import android.content.Context
+import java.util.Locale
 
 internal class AndroidWebDavFilesRunner(private val context: Context, private val publisher: AndroidWebDavPublisher,
-  private val onItemDone: (Long) -> Unit = {}) {
+  private val onItemDone: (Long) -> Unit = {}, private val maxConcurrency: Int = 1) {
   private val scanner = AndroidSafSourceScanner(context.contentResolver)
   private val snapshots = publisher.snapshots
   private val check = publisher.check
@@ -13,34 +14,53 @@ internal class AndroidWebDavFilesRunner(private val context: Context, private va
   fun run(sources: Map<String, String>) {
     for ((source, tree) in sources.filterValues { !AndroidPhotosSources.isPhotos(it) }) {
       check()
+      val executor = AndroidWebDavParallelExecutor(maxConcurrency)
+      var drained = false
       try {
         val exclusions = AndroidDirectoryBrowser.exclusionsFor(context, source)
         for (file in scanner.scan(tree, excludedPaths = exclusions)) {
           check()
-          try { publish(file, source, tree) }
-          catch (error: FilesFailure) {
-            if (error.code in setOf("cancelled", "settings_changed", "connection_unavailable", "storage_failure", "local_storage_full")) throw error
-            errorCode = error.code
+          val path = "Files/${file.relativePath}"
+          val sourceIdentity = "files:" + AndroidWebDavProfile.encode(java.security.MessageDigest.getInstance("SHA-256").digest(org.json.JSONArray().put(tree).put(file.reference).toString().toByteArray(Charsets.UTF_8)))
+          val reliable = AndroidPhotosSources.isReliableRevision(file.revision)
+          if (reliable) {
+            val cached = try {
+              publisher.journal.completedForUnchangedRevision(publisher.target, source, file.reference, file.revision, file.size, path, sourceIdentity)
+            } catch (error: FilesFailure) {
+              if (error.code in setOf("cancelled", "settings_changed", "connection_unavailable", "storage_failure", "local_storage_full")) throw error
+              errorCode = error.code
+              continue
+            }
+            if (cached != null) {
+              try {
+                publisher.trackCompleted(cached)
+                onItemDone(file.size)
+              } catch (error: FilesFailure) {
+                if (error.code in setOf("cancelled", "settings_changed", "connection_unavailable", "storage_failure", "local_storage_full")) throw error
+                errorCode = error.code
+              }
+              continue
+            }
+          }
+          executor.submit(
+            conflictKey = file.relativePath.lowercase(Locale.ROOT),
+            heavy = file.size > AndroidWebDavParallelExecutor.HEAVY_THRESHOLD_BYTES,
+          ) {
+            publishUncached(file, source, tree, path, sourceIdentity, reliable)
           }
         }
+        drained = true
+        executor.awaitAll()
       } catch (error: FilesFailure) {
         if (error.code in setOf("cancelled", "settings_changed", "connection_unavailable", "storage_failure", "local_storage_full")) throw error
         errorCode = error.code
+      } finally {
+        if (!drained) runCatching { executor.awaitAll() }
+        executor.errorCode?.let { errorCode = it }
       }
     }
   }
-  private fun publish(file: QueuedSourceFile, source: String, tree: String) {
-    val path = "Files/${file.relativePath}"
-    val sourceIdentity = "files:" + AndroidWebDavProfile.encode(java.security.MessageDigest.getInstance("SHA-256").digest(org.json.JSONArray().put(tree).put(file.reference).toString().toByteArray(Charsets.UTF_8)))
-    val reliable = AndroidPhotosSources.isReliableRevision(file.revision)
-    if (reliable) {
-      val cached = publisher.journal.completedForUnchangedRevision(publisher.target, source, file.reference, file.revision, file.size, path, sourceIdentity)
-      if (cached != null) {
-        publisher.trackCompleted(cached)
-        onItemDone(file.size)
-        return
-      }
-    }
+  private fun publishUncached(file: QueuedSourceFile, source: String, tree: String, path: String, sourceIdentity: String, reliable: Boolean) {
     snapshots.openSourceForUpload(tree, file.reference).use { prepared ->
       if (prepared.digest.size != file.size) {
         if (prepared.isStaged) snapshots.discard(FilesSnapshot(prepared.id, prepared.digest))

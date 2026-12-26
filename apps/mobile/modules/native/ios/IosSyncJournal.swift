@@ -11,6 +11,7 @@ struct IosQueuedSourceFile {
 }
 
 final class IosSyncJournal {
+  private let accessLock = NSRecursiveLock()
   private var database: OpaquePointer?
 
   init(databaseURL: URL? = nil) throws {
@@ -74,9 +75,28 @@ final class IosSyncJournal {
 
   deinit { sqlite3_close(database) }
 
-  func replaceSourceFiles(sourceId: String, files: [IosQueuedSourceFile]) throws -> Int {
+  func synchronized<T>(_ body: () throws -> T) rethrows -> T {
+    accessLock.lock()
+    defer { accessLock.unlock() }
+    return try body()
+  }
+
+  func transaction<T>(_ body: () throws -> T) throws -> T {
+    accessLock.lock()
+    defer { accessLock.unlock() }
     try execute("BEGIN IMMEDIATE")
     do {
+      let result = try body()
+      try execute("COMMIT")
+      return result
+    } catch {
+      try? execute("ROLLBACK")
+      throw error
+    }
+  }
+
+  func replaceSourceFiles(sourceId: String, files: [IosQueuedSourceFile]) throws -> Int {
+    try transaction {
       try execute("DELETE FROM queued_source_file WHERE source_id = ?", values: [sourceId])
       for file in files {
         try execute(
@@ -84,11 +104,7 @@ final class IosSyncJournal {
           values: [sourceId, file.reference, file.relativePath, file.revision, file.size]
         )
       }
-      try execute("COMMIT")
       return files.count
-    } catch {
-      try? execute("ROLLBACK")
-      throw error
     }
   }
 
@@ -128,6 +144,8 @@ final class IosSyncJournal {
   }
 
   func statement<T>(_ sql: String, values: [Any] = [], body: (OpaquePointer) throws -> T) throws -> T {
+    accessLock.lock()
+    defer { accessLock.unlock() }
     guard let database else { throw journalError("The sync journal is closed.") }
     var statement: OpaquePointer?
     guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {

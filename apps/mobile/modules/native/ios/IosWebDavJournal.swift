@@ -115,8 +115,7 @@ final class IosWebDavJournal {
   }
   private func migrateDestinations() throws {
     if try destinationSql()?.contains(Self.destinationKinds) == true { return }
-    try database.execute("BEGIN IMMEDIATE")
-    do {
+    try database.transaction {
       // Re-read under the write lock: another opener may have created or rebuilt the table meanwhile.
       if let sql = try destinationSql() {
         if !sql.contains(Self.destinationKinds) {
@@ -128,10 +127,6 @@ final class IosWebDavJournal {
       } else {
         try database.execute(Self.destinationTable("backup_destination"))
       }
-      try database.execute("COMMIT")
-    } catch {
-      try? database.execute("ROLLBACK")
-      throw error
     }
   }
   func setEnabled(kind: String, id: String, enabled: Bool, revision: String) throws {

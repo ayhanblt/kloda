@@ -103,8 +103,10 @@ public final class KlodaCloudModule: Module {
           guard destination.sameBinding(try IosWebDavDestinations.added(targetId)) else { throw IosWebDavFailure.code("settings_changed") }
         }
         let journal = try IosWebDavJournal.open()
+        let transport = try destination.transport(snapshots: try IosFilesSnapshot.webdav(), check: check)
+        defer { transport.close() }
         let summary = try IosRecoveryImport(journal: journal, target: targetId, keys: keys,
-          transport: try destination.transport(snapshots: try IosFilesSnapshot.webdav(), check: check), check: check).run()
+          transport: transport, check: check).run()
         return ["chains": summary.chains, "deltas": summary.deltas, "entries": summary.entries, "unverified": summary.unverified,
           "imported": try journal.importedCount(target: targetId)]
       }

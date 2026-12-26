@@ -11,6 +11,9 @@ final class IosOneDriveTransport: IosBackupTransport {
   private static let emptySha256 = IosWebDavClient.encode(Data(SHA256.hash(data: Data())))
   private static let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
 
+  private let client = IosWebDavClient()
+  private let tokenLock = NSLock()
+  private let folderLock = NSLock()
   let profile: IosOAuthProfile
   let snapshots: IosFilesSnapshot
   let check: () throws -> Void
@@ -22,6 +25,8 @@ final class IosOneDriveTransport: IosBackupTransport {
     self.profile = profile; self.snapshots = snapshots; self.check = check
     self.currentRefresh = profile.refreshToken
   }
+  func cancel() { client.cancel() }
+  func close() { client.close() }
 
   func inspect(_ path: String, _ job: IosWebDavUpload) throws -> String {
     let segs = try parts(path)
@@ -92,7 +97,7 @@ final class IosOneDriveTransport: IosBackupTransport {
       request.httpMethod = "PUT"
       request.setValue("bytes \(offset)-\(offset + Int64(data.count) - 1)/\(job.size)", forHTTPHeaderField: "Content-Range")
       request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-      let reply = try IosWebDavClient.exchange(request, mutation: true, data: data, collect: true, check: check)
+      let reply = try client.exchange(request, mutation: true, data: data, collect: true, check: check)
       let isLast = offset + Int64(data.count) == job.size
       try Self.require(reply, isLast ? [200, 201] : [202, 200, 201])
       offset += Int64(data.count)
@@ -177,6 +182,12 @@ final class IosOneDriveTransport: IosBackupTransport {
 
   private func ensureFolder(_ parentParts: [String]) throws -> String {
     guard !parentParts.isEmpty else { throw IosWebDavFailure.code("backup_path_rejected") }
+    let fullKey = parentParts.joined(separator: "/")
+    folderLock.lock()
+    let cachedFull = folderIds[fullKey]
+    folderLock.unlock()
+    if let cachedFull { return cachedFull }
+    folderLock.lock(); defer { folderLock.unlock() }
     var parentId: String?
     var prefix: [String] = []
     for seg in parentParts {
@@ -217,7 +228,7 @@ final class IosOneDriveTransport: IosBackupTransport {
       try check()
       var request = URLRequest(url: URL(string: current)!)
       request.httpMethod = "GET"
-      let reply = try IosWebDavClient.exchange(request, mutation: false, size: maximum, collect: false, receive: receive, check: check)
+      let reply = try client.exchange(request, mutation: false, size: maximum, collect: false, receive: receive, check: check)
       if Self.redirects.contains(reply.status), let location = reply.location {
         if hop == 3 { throw IosWebDavFailure.code("connection_unavailable") }
         current = try Self.requireHttpsUrl(Self.resolveRedirect(current, location))
@@ -228,25 +239,34 @@ final class IosOneDriveTransport: IosBackupTransport {
     throw IosWebDavFailure.code("connection_unavailable")
   }
 
+  private func ensureAccess(replacing failed: String?) throws -> (token: String, fresh: Bool) {
+    tokenLock.lock(); defer { tokenLock.unlock() }
+    if let current = access, failed == nil || current != failed {
+      return (current, false)
+    }
+    let next = try tokenLocked()
+    access = next
+    return (next, true)
+  }
+
   private func send(_ url: String, method: String, mutation: Bool, headers: [String: String] = [:],
     upload: URL? = nil, data: Data? = nil, size: Int64 = 65536, collect: Bool = false,
     receive: ((Data) throws -> Void)? = nil) throws -> IosWebDavReply {
-    var fresh = false
-    if access == nil { access = try token(); fresh = true }
+    var (currentToken, fresh) = try ensureAccess(replacing: nil)
     while true {
       var request = URLRequest(url: URL(string: url)!)
       request.httpMethod = method
-      request.setValue("Bearer " + access!, forHTTPHeaderField: "Authorization")
+      request.setValue("Bearer " + currentToken, forHTTPHeaderField: "Authorization")
       for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
-      let reply = try IosWebDavClient.exchange(request, mutation: mutation, upload: upload, data: data, size: size,
+      let reply = try client.exchange(request, mutation: mutation, upload: upload, data: data, size: size,
         collect: collect, receive: receive, check: check)
       guard reply.status == 401 else { return reply }
       if fresh { throw IosWebDavFailure.code("oauth_expired") }
-      access = try token(); fresh = true
+      (currentToken, fresh) = try ensureAccess(replacing: currentToken)
     }
   }
 
-  private func token() throws -> String {
+  private func tokenLocked() throws -> String {
     try check()
     do {
       let refreshed = try IosOAuthLogin(.onedrive).refreshFull(currentRefresh)

@@ -52,6 +52,7 @@ internal class AndroidWebDavJournal(private val database: SQLiteDatabase) {
       target TEXT NOT NULL, source TEXT NOT NULL, reference TEXT NOT NULL,
       revision TEXT NOT NULL, size_bytes INTEGER NOT NULL, job_id TEXT NOT NULL,
       PRIMARY KEY (target, source, reference))""")
+    database.execSQL("CREATE TABLE IF NOT EXISTS webdav_photo_revision(asset TEXT PRIMARY KEY,signature TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision>0))")
     migrateDestinations()
     runs = AndroidWebDavRuns(database)
     schedule = AndroidWebDavSchedule(database)
@@ -61,7 +62,6 @@ internal class AndroidWebDavJournal(private val database: SQLiteDatabase) {
     imports = AndroidRecoveryImportJournal(database)
   }
   fun photoRevision(asset: String, signature: String): Long {
-    database.execSQL("CREATE TABLE IF NOT EXISTS webdav_photo_revision(asset TEXT PRIMARY KEY,signature TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision>0))")
     database.beginTransaction()
     try {
       val revision = database.rawQuery("SELECT signature,revision FROM webdav_photo_revision WHERE asset=?", arrayOf(asset)).use {

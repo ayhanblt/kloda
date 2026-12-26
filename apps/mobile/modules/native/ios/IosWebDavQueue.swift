@@ -18,6 +18,7 @@ final class IosWebDavQueue {
     let lease: IosBackgroundLease?
     let onFinish: ((IosWebDavRun) -> Void)?
     var run: IosWebDavRun
+    var transport: IosBackupTransport?
     var completedBytes: Int64 = 0
     var totalBytes: Int64 = 0
     var completedIds = Set<String>()
@@ -73,7 +74,7 @@ final class IosWebDavQueue {
     var ended: Execution?
     do { ended = try IosWebDavContext.synchronized { try stopLocked(code: code, expected: expected) } }
     catch { IosWebDavContext.synchronized { lastError = "storage_failure" }; throw error }
-    if let ended { ended.onFinish?(ended.run) }
+    if let ended { ended.transport?.cancel(); ended.onFinish?(ended.run) }
     if ended?.run.error == "storage_failure" { throw IosWebDavFailure.code("storage_failure") }
   }
   func configure(_ requested: IosWebDavProfile) throws {
@@ -93,8 +94,8 @@ final class IosWebDavQueue {
         try IosWebDavVault.write(profile)
         try journal.setEnabled(kind: "webdav", id: profile.targetId(), enabled: true, revision: profile.revision)
       }
-    } catch { if let ended { ended.onFinish?(ended.run) }; throw error }
-    if let ended { ended.onFinish?(ended.run) }
+    } catch { if let ended { ended.transport?.cancel(); ended.onFinish?(ended.run) }; throw error }
+    if let ended { ended.transport?.cancel(); ended.onFinish?(ended.run) }
   }
   func disable() throws {
     var ended: Execution?
@@ -105,8 +106,8 @@ final class IosWebDavQueue {
         try journal.database.execute("UPDATE backup_context SET revision=? WHERE id=1", values: [UUID().uuidString])
         ended = try stopLocked(code: "settings_changed", expected: nil)
       }
-    } catch { if let ended { ended.onFinish?(ended.run) }; throw error }
-    if let ended { ended.onFinish?(ended.run) }
+    } catch { if let ended { ended.transport?.cancel(); ended.onFinish?(ended.run) }; throw error }
+    if let ended { ended.transport?.cancel(); ended.onFinish?(ended.run) }
   }
   func remove() throws {
     var ended: Execution?
@@ -123,8 +124,8 @@ final class IosWebDavQueue {
         defaults.removeObject(forKey: "kloda.sync.storageUsername")
         lastError = nil
       }
-    } catch { if let ended { ended.onFinish?(ended.run) }; throw error }
-    if let ended { ended.onFinish?(ended.run) }
+    } catch { if let ended { ended.transport?.cancel(); ended.onFinish?(ended.run) }; throw error }
+    if let ended { ended.transport?.cancel(); ended.onFinish?(ended.run) }
   }
   // target == nil (and no prior run) is the original WebDAV destination's manual start.
   @discardableResult func start(automatic: Bool = false, lease: IosBackgroundLease? = nil,
@@ -175,6 +176,19 @@ final class IosWebDavQueue {
       let snapshots = try IosFilesSnapshot.webdav()
       let check = { try self.check(execution) }
       let transport = try execution.destination.transport(snapshots: snapshots, check: check)
+      try IosWebDavContext.synchronized {
+        guard active?.token == execution.token else {
+          transport.cancel()
+          throw IosWebDavFailure.code("cancelled")
+        }
+        execution.transport = transport
+      }
+      defer {
+        transport.close()
+        IosWebDavContext.synchronized {
+          if execution.transport === transport { execution.transport = nil }
+        }
+      }
       let publisher = IosWebDavPublisher(target: try execution.destination.targetId(), binding: execution.binding, journal: execution.journal,
         snapshots: snapshots, transport: transport,
         check: check, settle: { value in
@@ -188,9 +202,10 @@ final class IosWebDavQueue {
         }, track: { value in
           try IosWebDavContext.synchronized { try self.check(execution); try execution.journal.track(run: execution.run, job: value) }
         })
-      let files = IosWebDavFilesRunner(publisher: publisher)
+      let concurrency = execution.destination.maxConcurrency
+      let files = IosWebDavFilesRunner(publisher: publisher, maxConcurrency: concurrency)
       try files.run()
-      let photos = IosWebDavPhotosRunner(publisher: publisher)
+      let photos = IosWebDavPhotosRunner(publisher: publisher, maxConcurrency: concurrency)
       try photos.run()
       var outcome = photos.errorCode ?? files.errorCode
       if outcome == nil {

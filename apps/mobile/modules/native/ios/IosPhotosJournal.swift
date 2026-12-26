@@ -45,24 +45,24 @@ extension IosSyncJournal {
 
   // Private native locators never become cross-device PhotoKit identifiers.
   func photoIdentity(_ kind: String, _ locator: String) throws -> String {
-    try execute("INSERT OR IGNORE INTO photos_identity(kind,locator,id) VALUES (?,?,?)", values: [kind, locator, IosFilesTransfer.identifier()])
-    guard let id = try photoText("SELECT id FROM photos_identity WHERE kind=? AND locator=?", [kind, locator]) else { throw journalError("outcome_unknown") }
-    try IosFilesTransfer.fixed(id, bytes: 16); return id
+    try synchronized {
+      try execute("INSERT OR IGNORE INTO photos_identity(kind,locator,id) VALUES (?,?,?)", values: [kind, locator, IosFilesTransfer.identifier()])
+      guard let id = try photoText("SELECT id FROM photos_identity WHERE kind=? AND locator=?", [kind, locator]) else { throw journalError("outcome_unknown") }
+      try IosFilesTransfer.fixed(id, bytes: 16); return id
+    }
   }
 
   func photoRevision(asset: String, signature: String) throws -> Int64 {
-    try execute("BEGIN IMMEDIATE")
-    do {
+    try transaction {
       try execute("INSERT OR IGNORE INTO photos_revision(asset,signature,revision) VALUES (?,?,1)", values: [asset, signature])
       try execute("UPDATE photos_revision SET signature=?,revision=revision+1 WHERE asset=? AND signature!=? AND revision<9223372036854775807", values: [signature, asset, signature])
-      let value: Int64 = try statement("SELECT signature,revision FROM photos_revision WHERE asset=?", values: [asset]) { row in
+      return try statement("SELECT signature,revision FROM photos_revision WHERE asset=?", values: [asset]) { row in
         guard sqlite3_step(row) == SQLITE_ROW, sqlite3_column_type(row, 0) == SQLITE_TEXT,
           let text = sqlite3_column_text(row, 0), String(cString: text) == signature,
           sqlite3_column_type(row, 1) == SQLITE_INTEGER else { throw journalError("outcome_unknown") }
         return sqlite3_column_int64(row, 1)
       }
-      try execute("COMMIT"); return value
-    } catch { try? execute("ROLLBACK"); throw error }
+    }
   }
 
   static func photoKey(_ values: [String]) throws -> String {

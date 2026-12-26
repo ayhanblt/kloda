@@ -9,6 +9,8 @@ final class IosDropboxTransport: IosBackupTransport {
   static let chunk = 8 * 1024 * 1024
   private static let content = "https://content.dropboxapi.com/2/files/"
   private static let api = "https://api.dropboxapi.com/2/files/"
+  private let client = IosWebDavClient()
+  private let tokenLock = NSLock()
   let profile: IosOAuthProfile
   let snapshots: IosFilesSnapshot
   let check: () throws -> Void
@@ -17,6 +19,8 @@ final class IosDropboxTransport: IosBackupTransport {
   init(profile: IosOAuthProfile, snapshots: IosFilesSnapshot, check: @escaping () throws -> Void) {
     self.profile = profile; self.snapshots = snapshots; self.check = check
   }
+  func cancel() { client.cancel() }
+  func close() { client.close() }
 
   func inspect(_ path: String, _ job: IosWebDavUpload) throws -> String {
     let arg = try Self.arg(["path": try full(path)])
@@ -130,20 +134,28 @@ final class IosDropboxTransport: IosBackupTransport {
   }
   // A 401 on any call means the request was not applied, so one refresh and resend is safe for writes too. A non-200
   // reply never reaches `receive`, so a resent download starts from an empty sink.
+  private func ensureAccess(replacing failed: String?) throws -> (token: String, fresh: Bool) {
+    tokenLock.lock(); defer { tokenLock.unlock() }
+    if let current = access, failed == nil || current != failed {
+      return (current, false)
+    }
+    let next = try token()
+    access = next
+    return (next, true)
+  }
   private func send(_ url: String, mutation: Bool, headers: [String: String], upload: URL? = nil, data: Data? = nil,
     size: Int64 = 65536, collect: Bool = false, receive: ((Data) throws -> Void)? = nil) throws -> IosWebDavReply {
-    var fresh = false
-    if access == nil { access = try token(); fresh = true }
+    var (currentToken, fresh) = try ensureAccess(replacing: nil)
     while true {
       var request = URLRequest(url: URL(string: url)!)
       request.httpMethod = "POST"
-      request.setValue("Bearer " + access!, forHTTPHeaderField: "Authorization")
+      request.setValue("Bearer " + currentToken, forHTTPHeaderField: "Authorization")
       for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
-      let reply = try IosWebDavClient.exchange(request, mutation: mutation, upload: upload, data: data, size: size,
+      let reply = try client.exchange(request, mutation: mutation, upload: upload, data: data, size: size,
         collect: collect, receive: receive, check: check)
       guard reply.status == 401 else { return reply }
       if fresh { throw IosWebDavFailure.code("oauth_expired") }
-      access = try token(); fresh = true
+      (currentToken, fresh) = try ensureAccess(replacing: currentToken)
     }
   }
   // Access tokens stay in memory (ADR0028 §2). A refused refresh means the grant is gone: sign in again.

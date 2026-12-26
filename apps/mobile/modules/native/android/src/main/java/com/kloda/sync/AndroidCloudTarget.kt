@@ -39,5 +39,6 @@ internal sealed class AndroidCloudTarget {
       else -> throw FilesFailure("destination_unsupported")
     }
   }
+  val maxConcurrency: Int get() = when (this) { is Dav -> 3; is OAuth -> 2 }
   companion object { val OAUTH_KINDS = setOf("dropbox", "onedrive", "yandex") }
 }

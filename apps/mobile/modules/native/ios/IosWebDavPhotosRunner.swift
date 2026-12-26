@@ -5,8 +5,12 @@ import Darwin
 
 final class IosWebDavPhotosRunner {
   let publisher: IosWebDavPublisher
+  let maxConcurrency: Int
   private(set) var errorCode: String?
-  init(publisher: IosWebDavPublisher) { self.publisher = publisher }
+  init(publisher: IosWebDavPublisher, maxConcurrency: Int = 1) {
+    self.publisher = publisher
+    self.maxConcurrency = max(1, maxConcurrency)
+  }
   func run() throws {
     var seen = Set<String>()
     for selection in try IosPhotosSource.currentSelections() {
@@ -14,39 +18,76 @@ final class IosWebDavPhotosRunner {
       let assets: [PHAsset]
       do { assets = try IosPhotosSource.assets(selection: selection) }
       catch { errorCode = IosWebDavFilesRunner.code(error); continue }
+      let executor = IosWebDavParallelExecutor(maxConcurrency: maxConcurrency)
+      var drained = false
+      defer {
+        if !drained {
+          try? executor.awaitAll()
+          if let code = executor.errorCode { errorCode = code }
+        }
+      }
       for asset in assets where seen.insert(asset.localIdentifier).inserted {
         try publisher.check()
-        do { try publish(asset, selection: selection) }
-        catch {
+        let stamp: IosPhotosAssetStamp
+        let stampSignature: String
+        let cacheRef = "photo-asset:" + asset.localIdentifier
+        let device: String
+        let assetId: String
+        let manifestIdentity: String
+        let cached: IosWebDavUpload?
+        do {
+          let journal = publisher.journal
+          let database = journal.database
+          stamp = try IosPhotosSource.stamp(asset: asset)
+          stampSignature = try IosPhotosSource.stampSignature(stamp)
+          device = try database.photoIdentity("installation", "photos-v1")
+          assetId = try database.photoIdentity("asset", asset.localIdentifier)
+          manifestIdentity = "photos:" + device + ":" + assetId + ":manifest"
+          cached = try journal.completedForUnchangedRevision(
+            target: publisher.target, source: selection.id, reference: cacheRef,
+            revision: stampSignature, size: nil, sourceIdentity: manifestIdentity,
+            extraPendingReferences: stamp.resources.flatMap { resource -> [String] in
+              let role = "resource-\(resource.type)"
+              let current = IosPhotosSource.remotePhotoPath(role: role, name: resource.name)
+              let legacy = "Photos/\(role)/\(resource.name)"
+              return current == legacy ? [current] : [current, legacy]
+            })
+        } catch {
           let code = IosWebDavFilesRunner.code(error)
           if ["cancelled", "settings_changed", "connection_unavailable", "storage_failure", "local_storage_full"].contains(code) { throw error }
           errorCode = code
+          continue
+        }
+        if let cached {
+          do { try publisher.trackCompleted(cached) }
+          catch {
+            let code = IosWebDavFilesRunner.code(error)
+            if ["cancelled", "settings_changed", "connection_unavailable", "storage_failure", "local_storage_full"].contains(code) { throw error }
+            errorCode = code
+          }
+          continue
+        }
+        let conflictKeys = stamp.resources.map { $0.name.lowercased() }
+        let heavy = asset.mediaType == .video
+        try executor.submit(conflictKeys: conflictKeys, heavy: heavy) {
+          try self.publishUncached(
+            asset: asset, selection: selection, stamp: stamp, stampSignature: stampSignature,
+            cacheRef: cacheRef, device: device, assetId: assetId, manifestIdentity: manifestIdentity
+          )
         }
       }
+      drained = true
+      defer {
+        if let code = executor.errorCode { errorCode = code }
+      }
+      try executor.awaitAll()
     }
   }
-  private func publish(_ asset: PHAsset, selection: IosPhotosSelection) throws {
+  private func publishUncached(asset: PHAsset, selection: IosPhotosSelection, stamp: IosPhotosAssetStamp,
+    stampSignature: String, cacheRef: String, device: String, assetId: String, manifestIdentity: String) throws {
     let journal = publisher.journal
     let database = journal.database
-    let stamp = try IosPhotosSource.stamp(asset: asset)
-    let stampSignature = try IosPhotosSource.stampSignature(stamp)
-    let cacheRef = "photo-asset:" + asset.localIdentifier
-    let device = try database.photoIdentity("installation", "photos-v1")
-    let assetId = try database.photoIdentity("asset", asset.localIdentifier)
-    let manifestIdentity = "photos:" + device + ":" + assetId + ":manifest"
     let target = publisher.target
-    if let cached = try journal.completedForUnchangedRevision(
-      target: target, source: selection.id, reference: cacheRef,
-      revision: stampSignature, size: nil, sourceIdentity: manifestIdentity,
-      extraPendingReferences: stamp.resources.flatMap { resource -> [String] in
-        let role = "resource-\(resource.type)"
-        let current = IosPhotosSource.remotePhotoPath(role: role, name: resource.name)
-        let legacy = "Photos/\(role)/\(resource.name)"
-        return current == legacy ? [current] : [current, legacy]
-      }) {
-      try publisher.trackCompleted(cached)
-      return
-    }
     let albums = try IosPhotosSource.albums(asset: asset).map { album in
       try IosPhotoAlbum(id: database.photoIdentity("album", album.localIdentifier), name: album.title)
     }

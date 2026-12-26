@@ -18,6 +18,7 @@ final class IosWebDavDownload {
   init(journal: IosWebDavJournal, target: String, transport: IosBackupTransport, snapshots: IosFilesSnapshot, check: @escaping () throws -> Void) {
     self.journal = journal; self.target = target; self.transport = transport; self.snapshots = snapshots; self.check = check
   }
+  deinit { transport.close() }
   func receipt(_ id: String) throws -> IosWebDavUpload {
     try check()
     guard UUID(uuidString: id) != nil, let value = try journal.find(id) ?? journal.imported(id, target: target),

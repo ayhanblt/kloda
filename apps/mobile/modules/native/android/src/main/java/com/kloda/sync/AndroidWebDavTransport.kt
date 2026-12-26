@@ -7,9 +7,10 @@ import java.util.concurrent.ConcurrentHashMap
 internal class AndroidWebDavTransport(private val context: Context, private val profile: AndroidWebDavProfile,
   private val snapshots: AndroidFilesSnapshots, private val check: () -> Unit) : AndroidBackupTransport {
   private val client = AndroidWebDavClient(context, profile, check)
-  private val directories = mutableSetOf<String>()
+  private val directories = ConcurrentHashMap.newKeySet<String>()
+  private val dirLock = Any()
   private val targetKey = profile.targetId()
-  private var omitIfNoneMatch = omitIfNoneMatchTargets.contains(targetKey)
+  @Volatile private var omitIfNoneMatch = omitIfNoneMatchTargets.contains(targetKey)
   override fun cancel() = client.cancel()
   override fun inspect(path: String, job: WebDavUpload): String {
     val reply = client.request(path, "GET", maximum = job.size)
@@ -58,12 +59,17 @@ internal class AndroidWebDavTransport(private val context: Context, private val 
   }
   private fun prepareParents(path: String) {
     val parts = profile.targetPath.split('/').filter { it.isNotEmpty() } + path.split('/').dropLast(1)
-    for (index in 1..parts.size) {
-      check()
-      val prefix = parts.take(index).joinToString("/")
-      if (prefix in directories) continue
-      val reply = client.collection(prefix)
-      AndroidWebDavClient.require(reply, 201, 405); directories.add(prefix)
+    if (parts.isEmpty()) return
+    val full = parts.joinToString("/")
+    if (full in directories) return
+    synchronized(dirLock) {
+      for (index in 1..parts.size) {
+        check()
+        val prefix = parts.take(index).joinToString("/")
+        if (prefix in directories) continue
+        val reply = client.collection(prefix)
+        AndroidWebDavClient.require(reply, 201, 405); directories.add(prefix)
+      }
     }
   }
   companion object {

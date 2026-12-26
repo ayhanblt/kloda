@@ -2,9 +2,10 @@ package com.kloda.sync
 
 import android.content.Context
 import java.io.ByteArrayInputStream
+import java.util.Locale
 
 internal class AndroidWebDavPhotosRunner(private val context: Context, private val publisher: AndroidWebDavPublisher,
-  private val onItemDone: (Long) -> Unit = {}) {
+  private val onItemDone: (Long) -> Unit = {}, private val maxConcurrency: Int = 1) {
   private val photos = AndroidPhotosSources(context)
   var errorCode: String? = null
     private set
@@ -13,40 +14,64 @@ internal class AndroidWebDavPhotosRunner(private val context: Context, private v
       val seen = mutableSetOf<String>()
       for ((source, tree) in sources.filterValues { AndroidPhotosSources.isPhotos(it) }) {
         publisher.check()
+        val executor = AndroidWebDavParallelExecutor(maxConcurrency)
+        var drained = false
         try {
           for (file in photos.scan(tree)) {
             publisher.check()
             if (!seen.add(file.reference)) continue
-            try { publish(source, tree, file, identities) }
-            catch (error: FilesFailure) {
+            val metadata: PhotoSourceMetadata
+            val revisionKey: String
+            val manifestIdentity: String
+            val reliable = AndroidPhotosSources.isReliableRevision(file.revision)
+            val cached: WebDavUpload?
+            try {
+              metadata = photos.metadata(tree, file.reference, identities)
+              if (metadata.name != file.relativePath) throw FilesFailure("source_changed")
+              revisionKey = AndroidPhotosSources.revisionKey(file.revision, metadata)
+              manifestIdentity = "photos:${metadata.sourceDeviceId}:${metadata.assetId}:manifest"
+              cached = if (reliable) {
+                publisher.journal.completedForUnchangedRevision(
+                  publisher.target, source, file.reference, revisionKey, file.size,
+                  sourceIdentity = manifestIdentity, extraPendingReferences = listOf("Photos/${metadata.name}"))
+              } else null
+            } catch (error: FilesFailure) {
               if (error.code in setOf("cancelled", "settings_changed", "connection_unavailable", "storage_failure", "local_storage_full")) throw error
               errorCode = error.code
+              continue
+            }
+            if (cached != null) {
+              try {
+                publisher.trackCompleted(cached)
+                onItemDone(file.size)
+              } catch (error: FilesFailure) {
+                if (error.code in setOf("cancelled", "settings_changed", "connection_unavailable", "storage_failure", "local_storage_full")) throw error
+                errorCode = error.code
+              }
+              continue
+            }
+            executor.submit(
+              conflictKey = metadata.name.lowercase(Locale.ROOT),
+              heavy = file.size > AndroidWebDavParallelExecutor.HEAVY_THRESHOLD_BYTES,
+            ) {
+              publishUncached(source, tree, file, identities, metadata, revisionKey, manifestIdentity, reliable)
             }
           }
+          drained = true
+          executor.awaitAll()
         } catch (error: FilesFailure) {
           if (error.code in setOf("cancelled", "settings_changed", "connection_unavailable", "storage_failure", "local_storage_full")) throw error
           errorCode = error.code
+        } finally {
+          if (!drained) runCatching { executor.awaitAll() }
+          executor.errorCode?.let { errorCode = it }
         }
       }
     }
   }
-  private fun publish(source: String, tree: String, file: QueuedSourceFile, identities: AndroidPhotoManifestJournal) {
-    val metadata = photos.metadata(tree, file.reference, identities)
-    if (metadata.name != file.relativePath) throw FilesFailure("source_changed")
+  private fun publishUncached(source: String, tree: String, file: QueuedSourceFile, identities: AndroidPhotoManifestJournal,
+    metadata: PhotoSourceMetadata, revisionKey: String, manifestIdentity: String, reliable: Boolean) {
     val target = publisher.target
-    val revisionKey = AndroidPhotosSources.revisionKey(file.revision, metadata)
-    val manifestIdentity = "photos:${metadata.sourceDeviceId}:${metadata.assetId}:manifest"
-    val reliable = AndroidPhotosSources.isReliableRevision(file.revision)
-    if (reliable) {
-      val cached = publisher.journal.completedForUnchangedRevision(
-        target, source, file.reference, revisionKey, file.size,
-        sourceIdentity = manifestIdentity, extraPendingReferences = listOf("Photos/${metadata.name}"))
-      if (cached != null) {
-        publisher.trackCompleted(cached)
-        onItemDone(file.size)
-        return
-      }
-    }
     publisher.snapshots.openSourceForUpload(tree, file.reference).use { prepared ->
       val digest = prepared.digest
       if (metadata.name != file.relativePath || digest.size != file.size) {

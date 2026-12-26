@@ -15,8 +15,8 @@ import okhttp3.RequestBody
 import okio.BufferedSink
 import java.io.InputStream
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
 
 // `body`: bounded (64 KiB) body of a REST error reply, or of a REST reply the caller asked to collect (JSON APIs).
 internal data class WebDavReply(val status: Int, val size: Long, val sha256: String, val body: ByteArray = ByteArray(0), val location: String? = null)
@@ -27,13 +27,28 @@ internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavP
   private val connectivity = context.getSystemService(ConnectivityManager::class.java)
   private val network = connectivity.activeNetwork ?: throw FilesFailure(if (allowCellular) "connection_unavailable" else "wifi_required")
   private fun currentNetwork() {
+    if (cancelled) throw FilesFailure("cancelled")
+    if (networkLost) throw FilesFailure(if (allowCellular) "connection_unavailable" else "wifi_required")
     check()
     val capabilities = connectivity.getNetworkCapabilities(network)
     if (connectivity.activeNetwork != network || capabilities == null || NativeLanRoutes.internetTransport(capabilities, allowCellular) == null) {
       throw FilesFailure(if (allowCellular) "connection_unavailable" else "wifi_required")
     }
   }
-  private val active = AtomicReference<Call?>()
+  private val active = ConcurrentHashMap.newKeySet<Call>()
+  @Volatile private var cancelled = false
+  @Volatile private var networkLost = false
+  private val callbackLock = Any()
+  private var callbackRefs = 0
+  private var callbackRegistered = false
+  private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+    override fun onLost(lost: Network) {
+      if (lost == network) {
+        networkLost = true
+        active.forEach { it.cancel() }
+      }
+    }
+  }
   private val client = OkHttpClient.Builder()
     .connectTimeout(30, TimeUnit.SECONDS)
     .readTimeout(60, TimeUnit.SECONDS)
@@ -46,7 +61,34 @@ internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavP
     .cookieJar(CookieJar.NO_COOKIES).cache(null).authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
     .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
 
-  fun cancel() { active.get()?.cancel() }
+  private fun acquireNetworkCallback() {
+    synchronized(callbackLock) {
+      if (callbackRefs == 0 && !callbackRegistered) {
+        val requestBuilder = NetworkRequest.Builder()
+          .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+          .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+        if (allowCellular) requestBuilder.addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
+        connectivity.registerNetworkCallback(requestBuilder.build(), networkCallback)
+        callbackRegistered = true
+      }
+      callbackRefs += 1
+    }
+  }
+
+  private fun releaseNetworkCallback() {
+    synchronized(callbackLock) {
+      if (callbackRefs > 0) callbackRefs -= 1
+      if (callbackRefs == 0 && callbackRegistered) {
+        runCatching { connectivity.unregisterNetworkCallback(networkCallback) }
+        callbackRegistered = false
+      }
+    }
+  }
+
+  fun cancel() {
+    cancelled = true
+    active.forEach { it.cancel() }
+  }
   fun request(path: String, method: String, headers: Map<String, String> = emptyMap(),
     upload: InputStream? = null, uploadSize: Long = 0, maximum: Long = 65536,
     receive: ((ByteArray, Int) -> Unit)? = null): WebDavReply {
@@ -86,6 +128,8 @@ internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavP
         val bytes = ByteArray(262144); var count = 0L
         var lastCheckNs = System.nanoTime()
         while (true) {
+          if (cancelled) throw FilesFailure("cancelled")
+          if (networkLost) throw FilesFailure(if (allowCellular) "connection_unavailable" else "wifi_required")
           val now = System.nanoTime()
           if (now - lastCheckNs >= CHECK_INTERVAL_NS) {
             currentNetwork(); lastCheckNs = now
@@ -105,18 +149,18 @@ internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavP
     // WebDAV methods with no payload still use an explicit empty body where OkHttp requires one.
     request.method(method, body ?: if (method in setOf("PUT", "POST", "PATCH", "PROPPATCH", "REPORT")) EmptyBody else null)
     val call = client.newCall(request.build())
-    if (!active.compareAndSet(null, call)) throw FilesFailure("backup_busy")
-    val callback = object : ConnectivityManager.NetworkCallback() {
-      override fun onLost(lost: Network) { if (lost == network) call.cancel() }
+    if (cancelled) throw FilesFailure("cancelled")
+    if (networkLost) throw FilesFailure(if (allowCellular) "connection_unavailable" else "wifi_required")
+    active.add(call)
+    if (cancelled || networkLost) {
+      active.remove(call)
+      call.cancel()
+      throw FilesFailure(if (cancelled) "cancelled" else if (allowCellular) "connection_unavailable" else "wifi_required")
     }
     var registered = false
     try {
       currentNetwork()
-      val requestBuilder = NetworkRequest.Builder()
-        .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-        .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
-      if (allowCellular) requestBuilder.addTransportType(NetworkCapabilities.TRANSPORT_CELLULAR)
-      connectivity.registerNetworkCallback(requestBuilder.build(), callback)
+      acquireNetworkCallback()
       registered = true
       currentNetwork()
       call.execute().use { response ->
@@ -128,6 +172,8 @@ internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavP
           val bytes = ByteArray(262144)
           var lastCheckNs = System.nanoTime()
           while (true) {
+            if (cancelled) throw FilesFailure("cancelled")
+            if (networkLost) throw FilesFailure(if (allowCellular) "connection_unavailable" else "wifi_required")
             val now = System.nanoTime()
             if (now - lastCheckNs >= CHECK_INTERVAL_NS) {
               currentNetwork(); lastCheckNs = now
@@ -143,10 +189,17 @@ internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavP
         return WebDavReply(response.code, count, AndroidWebDavProfile.encode(digest.digest()))
       }
     } catch (error: FilesFailure) { throw error }
-    catch (_: java.io.IOException) { throw FilesFailure("connection_unavailable") }
+    catch (_: java.io.IOException) {
+      val code = when {
+        cancelled -> "cancelled"
+        networkLost -> if (allowCellular) "connection_unavailable" else "wifi_required"
+        else -> "connection_unavailable"
+      }
+      throw FilesFailure(code)
+    }
     finally {
-      if (registered) runCatching { connectivity.unregisterNetworkCallback(callback) }
-      active.compareAndSet(call, null)
+      if (registered) releaseNetworkCallback()
+      active.remove(call)
     }
   }
   // Only a 200 body reaches `receive` (a REST download); error bodies stay bounded diagnostics.
@@ -160,6 +213,10 @@ internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavP
         val bytes = ByteArray(262144)
         var lastCheckNs = System.nanoTime()
         while (true) {
+          if (cancelled || networkLost) {
+            if (rest.mutation) return WebDavReply(response.code, count, "", kept.toByteArray(), location)
+            throw FilesFailure(if (cancelled) "cancelled" else if (allowCellular) "connection_unavailable" else "wifi_required")
+          }
           val now = System.nanoTime()
           if (now - lastCheckNs >= CHECK_INTERVAL_NS) {
             currentNetwork(); lastCheckNs = now

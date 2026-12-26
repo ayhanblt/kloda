@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 // Only native foreground/OS callbacks supply mayRun; JS cannot create an OS lease.
 internal class AndroidWebDavQueue(private val context: Context, private val mayRun: (WebDavRun) -> Boolean) {
@@ -16,7 +17,7 @@ internal class AndroidWebDavQueue(private val context: Context, private val mayR
   private class Execution(val captured: AndroidWebDavContext, var run: WebDavRun, val finished: ((WebDavRun) -> Unit)?) {
     val token = UUID.randomUUID()
     @Volatile var publisher: AndroidWebDavPublisher? = null
-    @Volatile var completedBytes = 0L
+    val completedBytes = AtomicLong(0L)
     @Volatile var totalBytes = 0L
   }
   private fun <T> locked(block: () -> T): T = synchronized(AndroidSyncJournal.sourceLock, block)
@@ -127,14 +128,20 @@ internal class AndroidWebDavQueue(private val context: Context, private val mayR
           transport, check, { value -> locked { check(execution); execution.captured.complete(context, journal, value) } },
           { value -> locked { check(execution); journal.runs.track(execution.run, value) } })
         execution.publisher = publisher; check(execution)
-        execution.completedBytes = 0L
+        execution.completedBytes.set(0L)
         execution.totalBytes = execution.captured.sources.totalSourceBytes(context)
         val addBytes = { size: Long ->
-          val next = execution.completedBytes + maxOf(0L, size)
-          execution.completedBytes = if (execution.totalBytes > 0L) minOf(execution.totalBytes, next) else next
+          val total = execution.totalBytes
+          val delta = maxOf(0L, size)
+          execution.completedBytes.updateAndGet { current ->
+            val next = current + delta
+            if (total > 0L) minOf(total, next) else next
+          }
+          Unit
         }
-        val files = AndroidWebDavFilesRunner(context, publisher, addBytes); files.run(execution.captured.sources.sources)
-        val photos = AndroidWebDavPhotosRunner(context, publisher, addBytes); photos.run(execution.captured.sources.sources)
+        val concurrency = execution.captured.destination.maxConcurrency
+        val files = AndroidWebDavFilesRunner(context, publisher, addBytes, concurrency); files.run(execution.captured.sources.sources)
+        val photos = AndroidWebDavPhotosRunner(context, publisher, addBytes, concurrency); photos.run(execution.captured.sources.sources)
         error = photos.errorCode ?: files.errorCode
         if (error == null) when (transport) {
           is AndroidDropboxTransport -> transport.fillLabel()
@@ -227,7 +234,7 @@ internal class AndroidWebDavQueue(private val context: Context, private val mayR
       run.error?.let { put("errorCode", it) }
       if (state == "running") active?.takeIf { it.run.id == run.id && it.totalBytes > 0L }?.let { current ->
         val total = current.totalBytes
-        put("completedBytes", minOf(total, current.completedBytes).toString())
+        put("completedBytes", minOf(total, current.completedBytes.get()).toString())
         put("totalBytes", total.toString())
       }
       if (state == "waiting") run.retryAt?.let { put("retryAt", it.toString()) }
