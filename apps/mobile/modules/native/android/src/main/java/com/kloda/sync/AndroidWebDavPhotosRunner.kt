@@ -9,7 +9,7 @@ internal class AndroidWebDavPhotosRunner(private val context: Context, private v
   private val photos = AndroidPhotosSources(context)
   var errorCode: String? = null
     private set
-  fun run(sources: Map<String, String>) {
+  fun run(sources: Map<String, String>, sinceMs: Long? = null) {
     AndroidPhotoManifestJournal(context).use { identities ->
       val seen = mutableSetOf<String>()
       for ((source, tree) in sources.filterValues { AndroidPhotosSources.isPhotos(it) }) {
@@ -17,7 +17,7 @@ internal class AndroidWebDavPhotosRunner(private val context: Context, private v
         val executor = AndroidWebDavParallelExecutor(maxConcurrency)
         var drained = false
         try {
-          for (file in photos.scan(tree)) {
+          for (file in photos.scan(tree, sinceMs = sinceMs)) {
             publisher.check()
             if (!seen.add(file.reference)) continue
             val metadata: PhotoSourceMetadata

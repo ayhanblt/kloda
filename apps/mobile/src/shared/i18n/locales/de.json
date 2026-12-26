@@ -542,6 +542,17 @@
       ],
       "title": "Wann soll gesichert werden?"
     },
+    "backupSince": {
+      "title": "Welche Elemente sollen einbezogen werden?",
+      "allItems": "Alle Elemente",
+      "fromNowOn": "Nur ab jetzt",
+      "fromNowOnHint": "Nur ab jetzt hinzugefügte oder geänderte Elemente werden gesichert.",
+      "allItemsHint": "Alle vorhandenen und neuen Elemente in ausgewählten Ordnern und Alben werden gesichert.",
+      "activeNotice": "Elemente ab {{date}} werden auf alle aktivierten Ziele gesichert.",
+      "reversibleNote": "Du kannst jederzeit ohne Datenverlust zu „Alle Elemente“ zurückkehren.",
+      "resetNow": "Auf jetzt aktualisieren",
+      "saveError": "Der Datumsfilter konnte nicht gespeichert werden."
+    },
     "gallery": {
       "title": "Galerie",
       "noSource": "Keine Quelle gewählt",

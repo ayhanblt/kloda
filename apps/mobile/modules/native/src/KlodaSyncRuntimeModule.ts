@@ -110,6 +110,8 @@ declare class KlodaSyncRuntimeModule extends NativeModule<{}> {
   saveStorageConfig(endpoint: string, targetPath: string, username: string): Promise<void>;
   loadCellularBackup?(): Promise<boolean>;
   saveCellularBackup?(enabled: boolean): Promise<void>;
+  loadBackupSince?(): Promise<number | null>;
+  saveBackupSince?(epochMs: number | null): Promise<void>;
 }
 
 export default requireNativeModule<KlodaSyncRuntimeModule>('KlodaSyncRuntime');

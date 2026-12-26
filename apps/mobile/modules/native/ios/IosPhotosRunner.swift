@@ -75,9 +75,10 @@ final class IosPhotosRunner {
       }
     }
     var candidates: [(PHAsset, IosPhotosSelection)] = []
+    let backupSince = IosBackupSince.current()
     for selection in selections {
       let assets: [PHAsset]
-      do { assets = try IosPhotosSource.assets(selection: selection) }
+      do { assets = try IosPhotosSource.assets(selection: selection, sinceMs: rebackup == nil ? backupSince : nil) }
       catch {
         let code = IosFilesQueue.failure(error).code; errorCode = code
         if ["photo_permission_lost", "photo_limited_access"].contains(code) { throw error }
@@ -128,6 +129,7 @@ final class IosPhotosRunner {
         && !["completed", "owner_deleted"].contains(job.state) && !visited.contains(job.id) {
         let activeSelection = selections.contains { $0.id == job.sourceId }
         let currentAsset = seen.contains { job.reference.hasPrefix(IosFilesJob.photosReferencePrefix + $0 + ":") }
+        if backupSince != nil && activeSelection && !currentAsset { continue }
         let code = !activeSelection ? "settings_changed" : currentAsset ? "source_changed" : "source_unavailable"
         job.state = "paused"; job.errorCode = code; try journal.saveFileJob(job)
         errorCode = errorCode ?? code

@@ -13,6 +13,7 @@ import type {
   NativeStorageConfig,
 } from '../../../../modules/native/src/KlodaSyncRuntimeModule';
 import { loadWebDavSettings, testAndSaveWebDavSettings } from '../../../shared/api/webdav-settings';
+import { loadBackupSince, saveBackupSince } from '../../../shared/api/backup-since';
 import type { MobileStorageForm } from '../../../shared/api/webdav';
 import { webDavDiagnostic, type WebDavDiagnostic } from '../../../shared/api/webdav-diagnostics';
 
@@ -46,6 +47,7 @@ export function useBackupSetup() {
   const [backupMode, setBackupMode] = useState<'live' | 'scheduled'>('scheduled');
   const [intervalHours, setIntervalHours] = useState<12 | 24>(12);
   const [localTime, setLocalTime] = useState('12:00');
+  const [backupSince, setBackupSince] = useState<number | null>(null);
   const [sources, setSources] = useState<(NativeDirectorySource | NativePhotoSource)[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [storage, setStorage] = useState<MobileStorageForm>({ endpoint: '', password: '', targetPath: 'Kloda', username: '' });
@@ -86,6 +88,8 @@ export function useBackupSetup() {
   }, []);
 
   useEffect(() => {
+    let alive = true;
+    void loadBackupSince().then((value) => { if (alive) setBackupSince(value); });
     void runtime?.loadSchedule().then((schedule) => {
       setBackupMode(schedule.backupMode === 'live' && runtime?.saveLiveSchedule ? 'live' : 'scheduled');
       setIntervalHours(schedule.intervalHours);
@@ -108,6 +112,7 @@ export function useBackupSetup() {
     }).catch(() => setMessage(t('onboarding.webdavErrors.webdav_storage')));
     void runtime?.validateDirectorySources().then((access) => setSourceAccess(Object.fromEntries(access.map(({ accessible, id }) => [id, accessible])))).catch(() => setMessage(t('onboarding.sourceUnavailable')));
     refreshPhotoPermission();
+    return () => { alive = false; };
   }, [refreshPhotoPermission]);
 
   useEffect(() => {
@@ -272,7 +277,18 @@ export function useBackupSetup() {
     setStorageDiagnostic(null);
     setMessage(null);
   };
-  return { backupMode, setBackupMode, intervalHours, setIntervalHours, localTime, setLocalTime,
+  const updateBackupSince = useCallback((next: number | null) => {
+    const previous = backupSince;
+    setBackupSince(next);
+    setMessage(null);
+    void saveBackupSince(next).catch((err) => {
+      if (__DEV__) console.warn('[backup-setup] saveBackupSince failed:', err);
+      setBackupSince(previous);
+      setMessage(t('ui.backupSince.saveError'));
+    });
+  }, [backupSince, t]);
+
+  return { backupMode, setBackupMode, intervalHours, setIntervalHours, localTime, setLocalTime, backupSince, updateBackupSince,
     sources, message, photoAlbums, albumsLoading, photoPermission, sourceAccess, folderSummaries, exclusions, storage, storageTested, storageWarning, storageDiagnostic, storageTesting, savedStorage,
     sourceAction, selectDirectory, toggleExclusion, selectPhotoLibrary, removeSource, loadPhotoAlbums, selectPhotoAlbum, manageLimitedPhotos,
     saveSchedule, editStorage, testStorage, leaveStorage, clearStorage,

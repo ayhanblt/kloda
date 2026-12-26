@@ -11,14 +11,14 @@ internal class AndroidWebDavFilesRunner(private val context: Context, private va
   var errorCode: String? = null
     private set
   fun cancel() = publisher.cancel()
-  fun run(sources: Map<String, String>) {
+  fun run(sources: Map<String, String>, sinceMs: Long? = null) {
     for ((source, tree) in sources.filterValues { !AndroidPhotosSources.isPhotos(it) }) {
       check()
       val executor = AndroidWebDavParallelExecutor(maxConcurrency)
       var drained = false
       try {
         val exclusions = AndroidDirectoryBrowser.exclusionsFor(context, source)
-        for (file in scanner.scan(tree, excludedPaths = exclusions)) {
+        for (file in scanner.scan(tree, excludedPaths = exclusions, sinceMs = sinceMs)) {
           check()
           val path = "Files/${file.relativePath}"
           val sourceIdentity = "files:" + AndroidWebDavProfile.encode(java.security.MessageDigest.getInstance("SHA-256").digest(org.json.JSONArray().put(tree).put(file.reference).toString().toByteArray(Charsets.UTF_8)))

@@ -7,14 +7,20 @@ import android.os.CancellationSignal
 import android.provider.DocumentsContract
 
 internal class AndroidSafSourceScanner(private val contentResolver: ContentResolver) {
+  companion object {
+    fun matchesBackupSince(lastModifiedMs: Long, sinceMs: Long?): Boolean =
+      sinceMs == null || lastModifiedMs <= 0L || lastModifiedMs >= sinceMs
+  }
+
   fun scan(
     treeReference: String,
     cancellation: CancellationSignal? = null,
-    excludedPaths: Set<String> = emptySet()
+    excludedPaths: Set<String> = emptySet(),
+    sinceMs: Long? = null
   ): Sequence<QueuedSourceFile> = sequence {
     val treeUri = permittedTree(treeReference)
     val rootDocumentId = DocumentsContract.getTreeDocumentId(treeUri)
-    yieldAll(scanDirectory(treeUri, rootDocumentId, "", emptySet(), cancellation, excludedPaths))
+    yieldAll(scanDirectory(treeUri, rootDocumentId, "", emptySet(), cancellation, excludedPaths, sinceMs))
   }
 
   fun permittedTree(reference: String): Uri {
@@ -70,7 +76,8 @@ internal class AndroidSafSourceScanner(private val contentResolver: ContentResol
     prefix: String,
     ancestors: Set<String>,
     cancellation: CancellationSignal?,
-    excludedPaths: Set<String>
+    excludedPaths: Set<String>,
+    sinceMs: Long?
   ): Sequence<QueuedSourceFile> = sequence {
     cancellation?.throwIfCanceled()
     if (documentId in ancestors || ancestors.size >= 256) throw FilesFailure("backup_path_rejected")
@@ -109,10 +116,11 @@ internal class AndroidSafSourceScanner(private val contentResolver: ContentResol
           val child = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId).toString()
           // Pre29 discovery already traverses provider edges; actual opens revalidate independently.
           if (Build.VERSION.SDK_INT >= 29) checkedDocument(treeUri.toString(), child, cancellation)
-          yieldAll(scanDirectory(treeUri, childId, relativePath, ancestors + documentId, cancellation, excludedPaths))
+          yieldAll(scanDirectory(treeUri, childId, relativePath, ancestors + documentId, cancellation, excludedPaths, sinceMs))
         } else {
           val size = if (cursor.isNull(sizeIndex)) 0L else cursor.getLong(sizeIndex)
           val modified = if (cursor.isNull(modifiedIndex)) 0L else cursor.getLong(modifiedIndex)
+          if (!matchesBackupSince(modified, sinceMs)) continue
           val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, childId).toString()
           if (Build.VERSION.SDK_INT >= 29) checkedDocument(treeUri.toString(), fileUri, cancellation)
           yield(QueuedSourceFile(fileUri, relativePath, "$size:$modified", size))

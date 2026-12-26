@@ -26,7 +26,7 @@ final class IosSftpPhotos {
       selections.allSatisfy({ UUID(uuidString: $0.id) != nil }) else { throw IosSftpFailure(code: "source_unavailable") }
     for selection in selections {
       try check()
-      for asset in try IosPhotosSource.assets(selection: selection) where seen.insert(asset.localIdentifier).inserted {
+      for asset in try IosPhotosSource.assets(selection: selection, sinceMs: IosBackupSince.current()) where seen.insert(asset.localIdentifier).inserted {
         try publish(asset, selection: selection, captured: captured, check: check, fastCancelled: isCancelled)
       }
     }

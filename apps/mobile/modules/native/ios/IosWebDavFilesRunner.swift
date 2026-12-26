@@ -18,7 +18,8 @@ final class IosWebDavFilesRunner {
         directoryIdentity = try IosFilesSource.directoryIdentity(bookmark: source.bookmark)
         files = try IosSourceScanner().scanDirectory(
           bookmark: source.bookmark,
-          excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id)
+          excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id),
+          sinceMs: IosBackupSince.current()
         )
       }
       catch { errorCode = Self.code(error); continue }

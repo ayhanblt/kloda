@@ -3,6 +3,7 @@ import { CalendarClock, Zap } from 'lucide-react-native';
 import { Platform, Pressable, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
 import type { BackupSetupModel } from '../../../features/backup-setup/model/use-backup-setup';
+import { BackupSinceCard } from '../../../features/backup-setup/ui/backup-since-card';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
 import { NoticeBox, RichCard, StepsBar } from '../../../shared/ui/rich';
 import { WheelTimePicker } from '../../../shared/ui/wheel-time-picker';
@@ -79,6 +80,8 @@ export function SchedulePage({ model: m, onBack, onSaved }: { model: BackupSetup
           />
         </RichCard>
       )}
+
+      <BackupSinceCard backupSince={m.backupSince} onChange={m.updateBackupSince} />
 
       {m.message && (
         <NoticeBox tone="danger">

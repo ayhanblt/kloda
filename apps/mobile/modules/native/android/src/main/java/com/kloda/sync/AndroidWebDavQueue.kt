@@ -140,8 +140,9 @@ internal class AndroidWebDavQueue(private val context: Context, private val mayR
           Unit
         }
         val concurrency = execution.captured.destination.maxConcurrency
-        val files = AndroidWebDavFilesRunner(context, publisher, addBytes, concurrency); files.run(execution.captured.sources.sources)
-        val photos = AndroidWebDavPhotosRunner(context, publisher, addBytes, concurrency); photos.run(execution.captured.sources.sources)
+        val sinceMs = execution.captured.sources.backupSince
+        val files = AndroidWebDavFilesRunner(context, publisher, addBytes, concurrency); files.run(execution.captured.sources.sources, sinceMs)
+        val photos = AndroidWebDavPhotosRunner(context, publisher, addBytes, concurrency); photos.run(execution.captured.sources.sources, sinceMs)
         error = photos.errorCode ?: files.errorCode
         if (error == null) when (transport) {
           is AndroidDropboxTransport -> transport.fillLabel()

@@ -17,14 +17,18 @@ struct IosFilesSelection {
   }
   static func binding() throws -> Data {
     let defaults = UserDefaults.standard
-    return try JSONSerialization.data(withJSONObject: [
+    var payload: [String: Any] = [
       "sources": defaults.array(forKey: "kloda.sync.directorySources") ?? [],
       "directoryExclusions": IosDirectoryBrowser.allExclusions(),
       "photos": defaults.array(forKey: "kloda.sync.photoSources") ?? [],
       "mode": defaults.string(forKey: "kloda.sync.backupMode") ?? "",
       "interval": defaults.integer(forKey: "kloda.sync.intervalHours"),
       "time": defaults.string(forKey: "kloda.sync.localTime") ?? ""
-    ], options: .sortedKeys)
+    ]
+    if let since = IosBackupSince.current() {
+      payload["backupSince"] = since
+    }
+    return try JSONSerialization.data(withJSONObject: payload, options: .sortedKeys)
   }
 }
 

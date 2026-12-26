@@ -542,6 +542,17 @@
       ],
       "title": "Ne zaman yedeklensin?"
     },
+    "backupSince": {
+      "title": "Hangi öğeler dahil edilsin?",
+      "allItems": "Tüm öğeler",
+      "fromNowOn": "Yalnızca bundan sonrakiler",
+      "fromNowOnHint": "Yalnızca bundan sonra eklenen veya değişen öğeler yedeklenir.",
+      "allItemsHint": "Seçili klasör ve albümlerdeki mevcut ve yeni tüm öğeler yedeklenir.",
+      "activeNotice": "{{date}} ve sonrasında eklenen/değişen öğeler tüm etkin hedeflere yedeklenir.",
+      "reversibleNote": "İstediğiniz zaman \"Tüm öğeler\" seçeneğine dönebilirsiniz; mevcut yedekleriniz silinmez.",
+      "resetNow": "Şimdiye güncelle",
+      "saveError": "Yedekleme tarih filtresi kaydedilemedi."
+    },
     "gallery": {
       "title": "Galeri",
       "noSource": "Kaynak seçilmedi",

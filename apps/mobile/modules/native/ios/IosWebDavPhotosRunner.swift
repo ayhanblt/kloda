@@ -16,7 +16,7 @@ final class IosWebDavPhotosRunner {
     for selection in try IosPhotosSource.currentSelections() {
       try publisher.check()
       let assets: [PHAsset]
-      do { assets = try IosPhotosSource.assets(selection: selection) }
+      do { assets = try IosPhotosSource.assets(selection: selection, sinceMs: IosBackupSince.current()) }
       catch { errorCode = IosWebDavFilesRunner.code(error); continue }
       let executor = IosWebDavParallelExecutor(maxConcurrency: maxConcurrency)
       var drained = false

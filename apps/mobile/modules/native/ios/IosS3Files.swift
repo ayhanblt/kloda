@@ -21,7 +21,8 @@ final class IosS3Files {
       try check()
       for file in try IosSourceScanner().scanDirectory(
         bookmark: source.bookmark,
-        excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id)
+        excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id),
+        sinceMs: copying == nil ? IosBackupSince.current() : nil
       ) {
         try check()
         if let copying, !copying.matches(source: source.id, reference: file.reference) { continue }

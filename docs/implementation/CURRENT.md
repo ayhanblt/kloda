@@ -24,15 +24,8 @@ Tamamlanan sürüm geçmişi: [CHANGELOG.md](../../CHANGELOG.md) · Kritik saha 
    - Android **`1.0.2`** (`versionCode 3`, 2. 14 günlük kapalı teste gönderildi).
    - macOS **`1.0.5`** MAS `.pkg` (App Store Connect'te) + notarized `Kloda-1.0.5-macos-arm64.dmg` hazır.
    - iOS **`1.0.2 (1)`** (incelemede).
-2. [ ] **Kapalı Deneme İçerisinde Geliştirilecek — "Yalnızca bundan sonrakiler" (`backupSince`) Filtresi *(Planlandı — 25.12.2026)*:**
-   - **Kapsam (Mobil yalnızca, Desktop/Rust/SQLite şema değişikliği yok):** `KlodaSyncRuntimeModule` üzerinde `loadBackupSince()` / `saveBackupSince(epochMs | null)` (`SharedPreferences` / `UserDefaults`) + **Yedekleme kuralları** / **Kaynaklar** ekranında `"Tüm öğeler"` ↔ `"Yalnızca bundan sonrakiler"` (aktif kesim tarih/saati görünür; geri alınabilir, `TR`/`EN`/`DE`).
-   - **Teknik Dikkat Noktaları:**
-     1. **Yarım kalan işleri yanlışlıkla `blocked`/`paused` yapmama:** `AndroidSyncJournal.reconcileSourceFiles` ve `IosPhotosRunner` taramadan düşen eski işleri `source_changed` / `source_unavailable` yapmamalı.
-     2. **Koşu bağlamı geçersizleştirme (`settings_changed`):** Android `FilesRunContext.stamp(...)` + kanonik hash'e `backupSince` ekleme; iOS `IosWebDavContext.mutate` + `IosAutomaticCoordinator.shared.settingsChanged()`.
-     3. **Zaman damgası birimleri ve `NULL`/`0` tuzakları:** Eşik epoch ms; Android `DATE_TAKEN` ms (`NULL`/`0` olabilir), `DATE_MODIFIED`/`DATE_ADDED` saniye (`* 1000`); SAF `COLUMN_LAST_MODIFIED <= 0` ise güvenli tarafta dahil et; iOS'ta `PHFetchOptions.predicate` yerine Swift tarafında `asset.creationDate ?? asset.modificationDate`.
-     4. **Toplam boyut / ilerleme tutarlılığı:** `FilesRunContext.totalSourceBytes` ve `IosPhotosSource.estimatedAllSourceBytes` aynı eşiği kullanmalı.
-     5. **Galeri ve Geri Yükleme etkilenmemeli:** `IosGallery`/`AndroidGallery`, `PhotoAlbumsModal` ve `OwnBackups`/Restore asla filtrelenmemeli.
-     6. **Çoklu hedef ve geri dönüş netliği:** Aktif kesim tarih/saati görünür olmalı, tüm etkin hedefleri kapsadığı belirtilmeli ve `"Tüm öğeler"`e dönmek veri kaybına yol açmamalı.
+2. [x] **Kapalı Deneme İçerisinde Geliştirilecek — "Yalnızca bundan sonrakiler" (`backupSince`) Filtresi *(Tamamlandı — 26.12.2026)*:**
+   - **Özet:** Mobil yalnızca (`apps/mobile`; Desktop/Rust/SQLite şema değişikliği yok). Android + iOS `loadBackupSince()` / `saveBackupSince(epochMs | null)` köprüsü, tüm hedef runner'ları, 6 teknik dikkat noktası ve kesilmeyen dikey radio kartlı `BackupSinceCard` (`TR`/`EN`/`DE`) tamamlandı; ayrıntılar [CHANGELOG.md](../../CHANGELOG.md), regresyon kuralları [LESSONS.md](LESSONS.md) altında. *(Sıradaki adım: `versionCode 4` dağıtımı öncesinde isteğe bağlı son mağaza paketlemesi.)*
 3. [ ] **`v1.1.0` — Yayın Sonrası Fiziksel Cihaz Testleri (iOS):** `PHCloudIdentifier` (telefon değişikliğinde aday eşleştirme + çapraz cihaz hash doğrulama), iOS 26+ `BGContinuedProcessingTask` ile arka planda iCloud indirme + arka plan Keychain doğrulaması, fiziksel iPhone kabul kriterleri (Wi-Fi kaybı/staging temizliği, düşük alan yeniden ölçüm, ciddi ısınma).
 
 ## 4. V2 Mimarisi & Parçalı Uygulama Sırası
@@ -43,7 +36,7 @@ Tamamlanan sürüm geçmişi: [CHANGELOG.md](../../CHANGELOG.md) · Kritik saha 
 - `Parça A`, `Parça D`, `Parça B` ve `Parça C` tamamlandı; ayrıntılı sürüm kayıtları [CHANGELOG.md](../../CHANGELOG.md) altında, regresyon koruma kuralları [LESSONS.md](LESSONS.md) altında tutuldu.
 
 ### Faz V2-2 — Common Native Backup Engine (`kloda-native-sync`) *(Sıradaki Aktif V2 Fazı — `backupSince` sonrası)*
-- **Sıra & Branch Stratejisi (Kullanıcı Kararı — 26.12.2026):** Önce Bölüm 3'teki **`backupSince` (`versionCode 4`)** tamamlanıp `main`'de kapatılacak; ardından Faz V2-2 ayrı branch'te (`feat/v2-2-common-sync-engine`) geliştirilip doğrulama sonrası `main`'e PR ile alınacak.
+- **Sıra & Branch Stratejisi (Kullanıcı Kararı — 26.12.2026):** `backupSince` `main`'de tamamlandı; sıradaki iş olarak **Faz V2-2** ayrı branch'te (`feat/v2-2-common-sync-engine`) geliştirilip doğrulama sonrası `main`'e PR ile alınacak.
 - **Kilitli Mimari:** `packages/sync-engine` (`libkloda_core` içinde) **Sans-IO (`Step/Command`)** deseninde saf Rust durum makinesi (`engine_next_action` → platform I/O → `engine_report_outcome`); callback yok, SQLite şimdilik platform adaptöründe kalacak (sıfır kırıcı migration).
 - **Dilimler:** Dilim 0 (`ADR0030`) → Dilim 1 (saf Rust çekirdek + testler) → Dilim 2 (WebDAV/bulut pilotu) → Dilim 3 (SFTP → SMB → FTPS) → Dilim 4 (PC Desktop ayrı).
 - **Model Efor Uyarısı:** `ADR0030` + FFI/Step sözleşmesi + Dilim 1 tasarımında **`Neon XHigh`** açılmalı; Dilim 2+ uygulama/entegrasyon turlarında standart **Orchestrator (`Neon High/Medium` + `Helium Medium`)**'a dönülmeli *(yeni oturumda da ajan bu geçişte kullanıcıyı uyarmalıdır)*.

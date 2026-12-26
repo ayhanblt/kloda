@@ -33,7 +33,8 @@ internal class AndroidSftpFiles(private val app: Context, private val journal: A
       if (review != null && review.source != source) continue
       check()
       val exclusions = AndroidDirectoryBrowser.exclusionsFor(app, source)
-      for (file in scanner.scan(tree, excludedPaths = exclusions)) {
+      val sinceMs = if (review == null) sources.sources.backupSince else null
+      for (file in scanner.scan(tree, excludedPaths = exclusions, sinceMs = sinceMs)) {
         if (review != null && review.reference != file.reference) continue
         check()
         val base = "Files/${file.relativePath}"

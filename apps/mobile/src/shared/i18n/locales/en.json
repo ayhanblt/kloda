@@ -542,6 +542,17 @@
       ],
       "title": "When should it back up?"
     },
+    "backupSince": {
+      "title": "Which items should be included?",
+      "allItems": "All items",
+      "fromNowOn": "Only from now on",
+      "fromNowOnHint": "Only items added or modified from this point on are backed up.",
+      "allItemsHint": "All existing and new items in selected folders and albums are backed up.",
+      "activeNotice": "Items added or modified on or after {{date}} are backed up to all enabled destinations.",
+      "reversibleNote": "You can switch back to \"All items\" anytime without losing any existing backups.",
+      "resetNow": "Update to now",
+      "saveError": "Could not save the backup date filter."
+    },
     "gallery": {
       "title": "Gallery",
       "noSource": "No source selected",

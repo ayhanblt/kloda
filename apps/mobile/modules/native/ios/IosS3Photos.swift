@@ -25,7 +25,7 @@ final class IosS3Photos {
     var seen = Set<String>()
     for selection in selections {
       try check()
-      for asset in try IosPhotosSource.assets(selection: selection) where seen.insert(asset.localIdentifier).inserted {
+      for asset in try IosPhotosSource.assets(selection: selection, sinceMs: IosBackupSince.current()) where seen.insert(asset.localIdentifier).inserted {
         try publish(asset, selection: selection, captured: captured, sources: sources, check: check)
       }
     }
