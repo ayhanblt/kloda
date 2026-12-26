@@ -126,7 +126,7 @@ internal object AndroidPhotoManifestChecks {
     try {
       resolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
       check(resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) == 1)
-      val album = photos.selectAlbum(photos.albums().single { it["displayName"] == folder }.getValue("id"))!!
+      val album = photos.selectAlbum(photos.albums().single { it["displayName"] == folder }.getValue("id") as String)!!
       albumSource = album.getValue("id")
       val library = photos.selectLibrary(); librarySource = library.getValue("id")
       AndroidPhotoManifestJournal(context).use { journal ->

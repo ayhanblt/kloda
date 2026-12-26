@@ -32,26 +32,10 @@ struct IosWebDavRun: Codable, Equatable {
     return nil
   }
   func failed(_ code: String, clock: (now: Int64, uptime: Int64, boot: String?)) throws -> IosWebDavRun {
-    guard ["running", "waiting"].contains(phase), clock.now >= 0, clock.uptime >= 0 else { throw IosWebDavFailure.code("outcome_unknown") }
-    var next = self; next.error = code; next.retryAt = nil; next.retryUptime = nil; next.boot = nil
-    if ["cancelled", "settings_changed", "user_pause", "target_pause"].contains(code) { next.phase = "paused"; return next }
-    guard let delay = Self.delay(code) else { next.phase = "needs_attention"; return next }
-    guard (code == "connection_unavailable" ? attempts : osAttempts) < 5 else { next.phase = "exhausted"; return next }
-    guard let boot = clock.boot else { next.phase = "exhausted"; next.error = "retry_clock_unavailable"; return next }
-    let wall = clock.now.addingReportingOverflow(delay), uptime = clock.uptime.addingReportingOverflow(delay)
-    guard !wall.overflow, !uptime.overflow else { throw IosWebDavFailure.code("retry_clock_unavailable") }
-    next.phase = "waiting"; next.retryAt = wall.partialValue; next.retryUptime = uptime.partialValue; next.boot = boot
-    try next.validate(); return next
+    try IosSyncEngineClient.runFail(self, code: code, clock: clock)
   }
   func retried(clock: (now: Int64, uptime: Int64, boot: String?)) throws -> IosWebDavRun? {
-    try validate()
-    guard phase == "waiting", let delay = Self.delay(error) else { return nil }
-    if boot != clock.boot || clock.uptime < retryUptime! - delay { return try failed(error!, clock: clock) }
-    guard clock.uptime >= retryUptime! else { return nil }
-    var next = self
-    if error == "connection_unavailable" { next.attempts += 1 } else { next.osAttempts += 1 }
-    next.phase = "running"; next.error = nil; next.retryAt = nil; next.retryUptime = nil; next.boot = nil
-    try next.validate(); return next
+    try IosSyncEngineClient.runEvaluateRetry(self, clock: clock)
   }
 }
 

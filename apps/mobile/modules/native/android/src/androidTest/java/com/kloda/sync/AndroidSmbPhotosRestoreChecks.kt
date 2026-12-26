@@ -42,7 +42,7 @@ internal object AndroidSmbPhotosRestoreChecks {
       resolver.openOutputStream(source, "wt")!!.use { it.write(png) }
       check(resolver.update(source, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) == 1)
       val photos = AndroidPhotosSources(context)
-      val selection = photos.selectAlbum(photos.albums().single { it["displayName"] == folder }.getValue("id"))!!
+      val selection = photos.selectAlbum(photos.albums().single { it["displayName"] == folder }.getValue("id") as String)!!
       check(photos.scan(selection.getValue("reference")).map { it.reference }.toList() == listOf(source.toString()))
       val visible = instrumentation.startActivitySync(Intent(instrumentation.targetContext, AndroidLifecycleActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as AndroidLifecycleActivity
       activity = visible; instrumentation.waitForIdleSync()

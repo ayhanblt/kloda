@@ -28,6 +28,13 @@ pub struct CloudPublishInput {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct CloudExecuteInput {
+    pub family: DestinationFamily,
+    pub job_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CloudReviewInput {
     pub family: DestinationFamily,
     pub job_id: String,
@@ -62,6 +69,7 @@ pub struct BatchSchedulerConfig {
 #[serde(tag = "session", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SessionConfig {
     CloudPublish(CloudPublishInput),
+    CloudExecute(CloudExecuteInput),
     CloudReview(CloudReviewInput),
     LanSessionPublish(LanPublishInput),
     BatchScheduler(BatchSchedulerConfig),
@@ -89,6 +97,10 @@ pub enum FinishedResult {
     Published {
         job: Box<UploadRecord>,
         reused_existing: bool,
+    },
+    Executed {
+        executed: bool,
+        job_id: String,
     },
     Reviewed {
         executed: bool,

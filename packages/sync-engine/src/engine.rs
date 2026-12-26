@@ -1,5 +1,6 @@
 //! Unified Sans-IO session driver with monotonic `command_id` and idempotent `next_action`.
 
+use crate::cloud_execute::CloudExecuteSession;
 use crate::cloud_review::CloudReviewSession;
 use crate::cloud_session::{CloudPublishSession, SessionTick};
 use crate::lan_session::LanPublishSession;
@@ -11,6 +12,7 @@ use crate::types::EngineError;
 
 enum SessionKind {
     CloudPublish(Box<CloudPublishSession>),
+    CloudExecute(Box<CloudExecuteSession>),
     CloudReview(Box<CloudReviewSession>),
     LanPublish(Box<LanPublishSession>),
     Batch(Box<BatchScheduler>),
@@ -30,6 +32,11 @@ impl EngineSession {
                 let s = CloudPublishSession::new(cfg)?;
                 let cmd = s.current_command();
                 (SessionKind::CloudPublish(Box::new(s)), cmd)
+            }
+            SessionConfig::CloudExecute(cfg) => {
+                let s = CloudExecuteSession::new(cfg)?;
+                let cmd = s.current_command();
+                (SessionKind::CloudExecute(Box::new(s)), cmd)
             }
             SessionConfig::CloudReview(cfg) => {
                 let s = CloudReviewSession::new(cfg)?;
@@ -77,6 +84,7 @@ impl EngineSession {
         );
         let tick = match &mut self.kind {
             SessionKind::CloudPublish(s) => s.apply(envelope.outcome)?,
+            SessionKind::CloudExecute(s) => s.apply(envelope.outcome)?,
             SessionKind::CloudReview(s) => s.apply(envelope.outcome)?,
             SessionKind::LanPublish(s) => s.apply(envelope.outcome)?,
             SessionKind::Batch(scheduler) => {

@@ -13,6 +13,7 @@ dependencies {
   // Google Drive authorization through Play services (ADR0028 §1): 22.0.0, Android SDK License, checked 2026-11-02.
   implementation('com.google.android.gms:play-services-auth:22.0.0')
   testImplementation('junit:junit:4.13.2')
+  testImplementation('org.json:json:20240303')
 }
 
 android {
@@ -54,6 +55,7 @@ def buildKlodaCoreNative = tasks.register('buildKlodaCoreNative', Exec) {
   inputs.files(fileTree(pairingRepo) {
     include 'Cargo.toml', 'Cargo.lock',
       'packages/kloda-core/src/**', 'packages/kloda-core/Cargo.toml', 'packages/kloda-core/build.rs',
+      'packages/sync-engine/src/**', 'packages/sync-engine/Cargo.toml', 'packages/sync-engine/include/**',
       'packages/pairing-native/src/**', 'packages/pairing-native/Cargo.toml', 'packages/pairing-native/build.rs',
       'packages/storage-native/src/**', 'packages/storage-native/vendor/**', 'packages/storage-native/Cargo.toml', 'packages/storage-native/build.rs',
       'packages/sftp-native/src/**', 'packages/sftp-native/Cargo.toml', 'packages/sftp-native/build.rs',
@@ -93,4 +95,30 @@ def buildKlodaCoreNative = tasks.register('buildKlodaCoreNative', Exec) {
 
 tasks.matching { it.name == 'preBuild' }.configureEach {
   dependsOn buildKlodaCoreNative
+}
+
+def hostOsName = System.getProperty('os.name').toLowerCase(java.util.Locale.ROOT)
+def syncEngineHostLibName = hostOsName.contains('mac') ? 'libkloda_sync_engine.dylib' :
+  (hostOsName.contains('win') ? 'kloda_sync_engine.dll' : 'libkloda_sync_engine.so')
+def syncEngineHostLib = new File(pairingRepo, "target/debug/${syncEngineHostLibName}")
+
+def buildSyncEngineHostJni = tasks.register('buildSyncEngineHostJni', Exec) {
+  workingDir pairingRepo
+  inputs.files(fileTree(pairingRepo) {
+    include 'Cargo.toml', 'Cargo.lock',
+      'packages/sync-engine/src/**', 'packages/sync-engine/Cargo.toml', 'packages/sync-engine/include/**'
+  }).withPathSensitivity(PathSensitivity.RELATIVE)
+  outputs.file(syncEngineHostLib)
+  commandLine(
+    'rustup', 'run', '1.99.0', 'cargo', 'rustc', '--locked',
+    '--manifest-path', new File(pairingRepo, 'Cargo.toml').absolutePath,
+    '-p', 'kloda_sync_engine',
+    '--features', 'android-jni',
+    '--lib', '--crate-type', 'cdylib'
+  )
+}
+
+tasks.withType(Test).configureEach {
+  dependsOn buildSyncEngineHostJni
+  systemProperty 'kloda.syncEngine.hostLibPath', syncEngineHostLib.absolutePath
 }

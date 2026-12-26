@@ -6,6 +6,7 @@
 #[cfg(feature = "android-jni")]
 pub mod android_jni;
 mod cloud_candidates;
+pub mod cloud_execute;
 pub mod cloud_review;
 pub mod cloud_session;
 pub mod engine;
@@ -29,9 +30,9 @@ pub use plan::{
     defer_plan, finish_plan, settle_plans,
 };
 pub use protocol::{
-    BatchSchedulerConfig, CloudPublishInput, CloudReviewInput, Command, EngineStep, EvalRequest,
-    EvalResponse, FinishedResult, LanPriorState, LanPublishInput, Outcome, OutcomeEnvelope,
-    RemoteVerifyStatus, SessionConfig,
+    BatchSchedulerConfig, CloudExecuteInput, CloudPublishInput, CloudReviewInput, Command,
+    EngineStep, EvalRequest, EvalResponse, FinishedResult, LanPriorState, LanPublishInput, Outcome,
+    OutcomeEnvelope, RemoteVerifyStatus, SessionConfig,
 };
 pub use run::{
     ACCESS_RETRY_DELAY_MS, MAX_ATTEMPTS, MAX_OS_ATTEMPTS, OS_RETRY_DELAY_MS, RetryEvaluation,

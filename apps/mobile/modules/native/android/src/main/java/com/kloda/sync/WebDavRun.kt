@@ -20,27 +20,10 @@ internal data class WebDavRun(val id: String, val target: String, val binding: S
         boot.contains('\u0000') || delay(error) == null) throw FilesFailure("outcome_unknown")
     } else if (retryAt != null || retryElapsed != null || boot != null) throw FilesFailure("outcome_unknown")
   }
-  fun failed(code: String, clock: Clock): WebDavRun {
-    if (phase !in setOf("running", "waiting") || clock.now < 0 || clock.elapsed < 0) throw FilesFailure("outcome_unknown")
-    val next = copy(error = code, retryAt = null, retryElapsed = null, boot = null)
-    if (code in setOf("cancelled", "settings_changed", "user_pause", "target_pause")) return next.copy(phase = "paused")
-    val delay = delay(code) ?: return next.copy(phase = "needs_attention")
-    if ((if (code == "connection_unavailable") attempts else osAttempts) >= 5) return next.copy(phase = "exhausted")
-    if (clock.boot == null) return next.copy(phase = "exhausted", error = "retry_clock_unavailable")
-    return try { next.copy(phase = "waiting", retryAt = Math.addExact(clock.now, delay),
-      retryElapsed = Math.addExact(clock.elapsed, delay), boot = clock.boot).also { it.validate() } }
-    catch (_: ArithmeticException) { throw FilesFailure("retry_clock_unavailable") }
-  }
-  fun retried(clock: Clock): WebDavRun? {
-    validate()
-    if (phase != "waiting") return null
-    val delay = delay(error)!!
-    if (boot != clock.boot || clock.elapsed < retryElapsed!! - delay) return failed(error!!, clock)
-    if (clock.elapsed < retryElapsed) return null
-    return copy(phase = "running", attempts = attempts + if (error == "connection_unavailable") 1 else 0,
-      osAttempts = osAttempts + if (error == "connection_unavailable") 0 else 1,
-      error = null, retryAt = null, retryElapsed = null, boot = null).also { it.validate() }
-  }
+  fun failed(code: String, clock: Clock): WebDavRun =
+    AndroidSyncEngineClient.runFail(this, code, clock)
+  fun retried(clock: Clock): WebDavRun? =
+    AndroidSyncEngineClient.runEvaluateRetry(this, clock)
   fun payload(): String = JSONObject().put("id", id).put("target", target).put("binding", binding).put("automatic", automatic)
     .put("occurrence", occurrence.toString()).put("phase", phase).put("attempts", attempts).put("osAttempts", osAttempts)
     .put("error", error ?: JSONObject.NULL).put("retryAt", retryAt?.toString() ?: JSONObject.NULL)

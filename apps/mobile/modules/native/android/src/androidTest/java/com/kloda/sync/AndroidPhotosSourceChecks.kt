@@ -36,7 +36,7 @@ internal object AndroidPhotosSourceChecks {
       val photos = AndroidPhotosSources(context)
       check(photos.hasAccess())
       val album = photos.albums().single { it["displayName"] == "$name-a" }
-      val selected = photos.selectAlbum(album.getValue("id"))!!
+      val selected = photos.selectAlbum(album.getValue("id") as String)!!
       val source = selected.getValue("id")
       val reference = selected.getValue("reference")
       check(AndroidPhotosSources(context).load().single() == selected)
@@ -54,7 +54,7 @@ internal object AndroidPhotosSourceChecks {
       check(runCatching { gallery.preview(source, second.toString(), true) }.isFailure)
       check(runCatching { gallery.page("unselected-source", 0) }.isFailure)
 
-      check(photos.selectAlbum(album.getValue("id")) == selected)
+      check(photos.selectAlbum(album.getValue("id") as String) == selected)
       val files = photos.scan(reference).toList()
       val file = files.single()
       check(file.reference == first.toString() && file.relativePath == "original.png")

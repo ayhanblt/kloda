@@ -151,9 +151,10 @@ internal class AndroidWebDavQueue(private val context: Context, private val mayR
         }
         // ADR0029 29/2: catalogue what completed, also when other items wait for review; a catalog failure only
         // reports when the backup itself had none.
-        if (error == null || error == "review_required") AndroidRecoveryVault(context).catalogKeys()?.let { keys ->
-          try {
-            AndroidRecoveryCatalogWriter(journal.catalog, execution.captured.destination.targetId(), keys, transport, check,
+        if (AndroidSyncEngineClient.shouldWriteRecoveryCatalog(error, true)) {
+          val keys = AndroidRecoveryVault(context).catalogKeys()
+          if (AndroidSyncEngineClient.shouldWriteRecoveryCatalog(error, keys != null)) try {
+            AndroidRecoveryCatalogWriter(journal.catalog, execution.captured.destination.targetId(), keys!!, transport, check,
               { bytes -> snapshots.stageMetadata(bytes).id }, { id -> snapshots.discard(FilesSnapshot(id, FilesDigest("", 0))) }).publish()
           } catch (failure: Exception) { if (error == null) error = code(failure) }
         }
@@ -167,14 +168,19 @@ internal class AndroidWebDavQueue(private val context: Context, private val mayR
     try {
       locked {
         if (active?.token != execution.token) return@locked
-        var outcome = error
-        if (outcome == null) {
+        val outcome = error
+        val clock = WebDavRun.clock(context)
+        execution.run = if (outcome == null) {
           check(execution)
           val counts = journal.runs.counts(execution.run.id)
-          if (counts["operations"] != counts["completedOperations"]) outcome = "review_required"
+          AndroidSyncEngineClient.runFinish(
+            execution.run,
+            counts["operations"] == counts["completedOperations"],
+            clock,
+          )
+        } else {
+          execution.run.failed(outcome, clock)
         }
-        execution.run = if (outcome == null) execution.run.copy(phase = "finished", error = null)
-          else execution.run.failed(outcome, WebDavRun.clock(context))
         journal.runs.save(execution.run); lastError = execution.run.error
         if (execution.run.phase == "waiting" && !execution.run.automatic && mayRun(execution.run)) arm(execution)
         else { active = null; deliver = true }

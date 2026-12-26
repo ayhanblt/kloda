@@ -545,3 +545,241 @@ fn cloud_review_validation_lock_safety_skip_and_keep_both() {
         Command::ClearJobIssue { .. }
     ));
 }
+
+#[test]
+fn cloud_execute_happy_path_skipped_conflict_and_busy() {
+    use kloda_sync_engine::CloudExecuteInput;
+
+    // 1. Happy path: prepared -> uploaded -> moving -> moved -> completed.
+    let mut s = EngineSession::create(SessionConfig::CloudExecute(CloudExecuteInput {
+        family: DestinationFamily::CloudDav,
+        job_id: JOB_ID.into(),
+    }))
+    .unwrap();
+    assert!(matches!(
+        cmd_of(s.next_action()),
+        Command::AcquireJobLock { .. }
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut s, Outcome::Ok)),
+        Command::LoadJob { .. }
+    ));
+    let mut legacy = sample_job(UploadPhase::Prepared, None);
+    legacy.kind = None;
+    legacy.source_identity = None;
+    assert!(matches!(
+        cmd_of(&step_reply(&mut s, loaded(legacy, None))),
+        Command::CheckContext
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut s, Outcome::Ok)),
+        Command::InspectRemote { .. }
+    ));
+    step_reply(
+        &mut s,
+        Outcome::RemoteInspected {
+            state: RemoteState::Missing,
+        },
+    );
+    step_reply(&mut s, Outcome::Ok);
+    assert!(matches!(
+        cmd_of(s.next_action()),
+        Command::UploadTemp { .. }
+    ));
+    // ACK MUST persist before CheckContext.
+    assert!(matches!(
+        cmd_of(&step_reply(&mut s, Outcome::Ok)),
+        Command::AdvanceJobPhase {
+            from: UploadPhase::Prepared,
+            to: UploadPhase::Uploaded,
+            ..
+        }
+    ));
+    step_reply(&mut s, Outcome::Ok);
+    step_reply(&mut s, Outcome::Ok);
+    assert!(matches!(
+        cmd_of(s.next_action()),
+        Command::InspectRemote { .. }
+    ));
+    step_reply(
+        &mut s,
+        Outcome::RemoteInspected {
+            state: RemoteState::Missing,
+        },
+    );
+    step_reply(&mut s, Outcome::Ok);
+    assert!(matches!(
+        cmd_of(s.next_action()),
+        Command::AdvanceJobPhase {
+            from: UploadPhase::Uploaded,
+            to: UploadPhase::Moving,
+            ..
+        }
+    ));
+    step_reply(&mut s, Outcome::Ok);
+    assert!(matches!(
+        cmd_of(s.next_action()),
+        Command::MoveNoOverwrite { .. }
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut s, Outcome::Ok)),
+        Command::AdvanceJobPhase {
+            from: UploadPhase::Moving,
+            to: UploadPhase::Moved,
+            ..
+        }
+    ));
+    step_reply(&mut s, Outcome::Ok);
+    step_reply(&mut s, Outcome::Ok);
+    step_reply(
+        &mut s,
+        Outcome::RemoteInspected {
+            state: RemoteState::Match,
+        },
+    );
+    step_reply(&mut s, Outcome::Ok);
+    step_reply(&mut s, Outcome::Ok);
+    assert!(matches!(
+        cmd_of(s.next_action()),
+        Command::CompleteJob { .. }
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut s, Outcome::Ok)),
+        Command::ReleaseJobLock { .. }
+    ));
+    assert!(matches!(
+        step_reply(&mut s, Outcome::Ok),
+        EngineStep::Finished {
+            result: FinishedResult::Executed { executed: true, .. }
+        }
+    ));
+
+    // 2. Skipped or issue-bearing row returns Executed { executed: false }.
+    let mut sk = EngineSession::create(SessionConfig::CloudExecute(CloudExecuteInput {
+        family: DestinationFamily::CloudDav,
+        job_id: JOB_ID.into(),
+    }))
+    .unwrap();
+    step_reply(&mut sk, Outcome::Ok);
+    let mut skipped_job = sample_job(UploadPhase::Uploaded, Some("conflict"));
+    skipped_job.skipped = true;
+    step_reply(&mut sk, loaded(skipped_job, None));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut sk, Outcome::Ok)),
+        Command::ReleaseJobLock { .. }
+    ));
+    assert!(matches!(
+        step_reply(&mut sk, Outcome::Ok),
+        EngineStep::Finished {
+            result: FinishedResult::Executed {
+                executed: false,
+                ..
+            }
+        }
+    ));
+
+    // 3. Conflict releases lock WITHOUT emitting RecordIssue.
+    let mut cf = EngineSession::create(SessionConfig::CloudExecute(CloudExecuteInput {
+        family: DestinationFamily::CloudDav,
+        job_id: JOB_ID.into(),
+    }))
+    .unwrap();
+    step_reply(&mut cf, Outcome::Ok);
+    step_reply(
+        &mut cf,
+        loaded(sample_job(UploadPhase::Uploaded, None), None),
+    );
+    step_reply(&mut cf, Outcome::Ok);
+    step_reply(
+        &mut cf,
+        Outcome::RemoteInspected {
+            state: RemoteState::Match,
+        },
+    );
+    step_reply(&mut cf, Outcome::Ok);
+    assert!(matches!(
+        cmd_of(&step_reply(
+            &mut cf,
+            Outcome::RemoteInspected {
+                state: RemoteState::Match
+            }
+        )),
+        Command::ReleaseJobLock { .. }
+    ));
+    assert!(matches!(
+        step_reply(&mut cf, Outcome::Ok),
+        EngineStep::Failed { code, .. } if code == "conflict"
+    ));
+
+    // 4. Cancel after MoveNoOverwrite ACK still persists Moved before CheckContext.
+    let mut cancel = EngineSession::create(SessionConfig::CloudExecute(CloudExecuteInput {
+        family: DestinationFamily::CloudDav,
+        job_id: JOB_ID.into(),
+    }))
+    .unwrap();
+    step_reply(&mut cancel, Outcome::Ok);
+    step_reply(
+        &mut cancel,
+        loaded(sample_job(UploadPhase::Moving, None), None),
+    );
+    step_reply(&mut cancel, Outcome::Ok);
+    step_reply(
+        &mut cancel,
+        Outcome::RemoteInspected {
+            state: RemoteState::Match,
+        },
+    );
+    step_reply(&mut cancel, Outcome::Ok);
+    step_reply(
+        &mut cancel,
+        Outcome::RemoteInspected {
+            state: RemoteState::Missing,
+        },
+    );
+    step_reply(&mut cancel, Outcome::Ok);
+    assert!(matches!(
+        cmd_of(cancel.next_action()),
+        Command::MoveNoOverwrite { .. }
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut cancel, Outcome::Ok)),
+        Command::AdvanceJobPhase {
+            from: UploadPhase::Moving,
+            to: UploadPhase::Moved,
+            ..
+        }
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut cancel, Outcome::Ok)),
+        Command::CheckContext
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(
+            &mut cancel,
+            Outcome::Failed {
+                code: "settings_changed".into()
+            }
+        )),
+        Command::ReleaseJobLock { .. }
+    ));
+    assert!(matches!(
+        step_reply(&mut cancel, Outcome::Ok),
+        EngineStep::Failed { code, .. } if code == "settings_changed"
+    ));
+
+    // 5. AcquireJobLock failure does NOT emit ReleaseJobLock.
+    let mut busy = EngineSession::create(SessionConfig::CloudExecute(CloudExecuteInput {
+        family: DestinationFamily::CloudDav,
+        job_id: JOB_ID.into(),
+    }))
+    .unwrap();
+    assert!(matches!(
+        step_reply(
+            &mut busy,
+            Outcome::Failed {
+                code: "backup_busy".into()
+            }
+        ),
+        EngineStep::Failed { code, .. } if code == "backup_busy"
+    ));
+}

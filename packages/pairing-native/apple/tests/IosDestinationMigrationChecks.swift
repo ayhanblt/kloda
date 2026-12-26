@@ -56,10 +56,15 @@ import SQLite3
     refused(database, "box", dav)
     refused(database, "nextcloud", pc, enabled: 2)
     refused(database, "nextcloud", dav)
-    // The journal enables only the DAV kinds the queue uploads to (18A/3); CloudMe and the OAuth kinds stay closed.
+    // The journal enables only the DAV kinds and V1 OAuth kinds the queue uploads to; CloudMe and Google Drive stay closed.
     try journal.setEnabled(kind: "nextcloud", id: dav, enabled: true, revision: "r")
     expect(try journal.enabled(kind: "nextcloud", id: dav, revision: "r"), "nextcloud enable")
-    for kind in ["cloudme", "dropbox", "google-drive"] {
+    for kind in ["dropbox", "onedrive", "yandex"] {
+      try journal.setEnabled(kind: kind, id: dav, enabled: true, revision: "r")
+      expect(try journal.enabled(kind: kind, id: dav, revision: "r"), "\(kind) enable")
+      try journal.setEnabled(kind: kind, id: dav, enabled: false, revision: "r")
+    }
+    for kind in ["cloudme", "google-drive"] {
       var closed = false
       do { try journal.setEnabled(kind: kind, id: dav, enabled: true, revision: "r") } catch IosWebDavFailure.code(let code) { closed = code == "invalid_request" }
       expect(closed, "setEnabled widened to \(kind)")

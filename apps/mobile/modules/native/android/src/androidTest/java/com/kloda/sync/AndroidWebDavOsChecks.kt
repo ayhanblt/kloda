@@ -36,7 +36,7 @@ internal object AndroidWebDavOsChecks {
       resolver.openOutputStream(uri, "wt")!!.use { it.write(png); it.write(ByteArray(1048576) { (it % 251).toByte() }) }
       check(resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) == 1)
       val photos = AndroidPhotosSources(context)
-      photos.selectAlbum(photos.albums().single { it["displayName"] == folder }.getValue("id"))
+      photos.selectAlbum(photos.albums().single { it["displayName"] == folder }.getValue("id") as String)
       check(preferences.edit().putString("backupMode", "live").commit())
       val profile = AndroidWebDavProfile(UUID.randomUUID().toString(), "https://10.0.2.2:26443/dav", "os-" + UUID.randomUUID(), "owned", "disposable-https-fixture")
       val queue = AndroidWebDavRuntime.queue(context)

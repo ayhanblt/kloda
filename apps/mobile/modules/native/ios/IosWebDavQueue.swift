@@ -215,7 +215,9 @@ final class IosWebDavQueue {
       }
       // ADR0029 29/2: catalogue what completed, also when other items wait for review; a catalog failure only
       // reports when the backup itself had none.
-      if outcome == nil || outcome == "review_required", let keys = try IosRecoveryVault.catalogKeys() {
+      if try IosSyncEngineClient.shouldWriteRecoveryCatalog(outcomeError: outcome, hasCatalogKeys: true),
+        let keys = try IosRecoveryVault.catalogKeys()
+      {
         do {
           try IosRecoveryCatalogWriter(journal: execution.journal, target: try execution.destination.targetId(), keys: keys,
             transport: transport, check: check, stage: { bytes in
@@ -239,13 +241,16 @@ final class IosWebDavQueue {
         let clock = try IosAutomaticClock.read()
         var code = error
         if execution.lease?.expired == true { code = "os_interrupted" }
-        if code == nil {
+        if let code { execution.run = try execution.run.failed(code, clock: clock) }
+        else {
           try check(execution)
           let counts = try execution.journal.runCounts(execution.run.id)
-          if counts["operations"] != counts["completedOperations"] { code = "review_required" }
+          execution.run = try IosSyncEngineClient.runFinish(
+            execution.run,
+            countsMatch: counts["operations"] == counts["completedOperations"],
+            clock: clock
+          )
         }
-        if let code { execution.run = try execution.run.failed(code, clock: clock) }
-        else { execution.run.phase = "finished"; execution.run.error = nil }
         try execution.journal.saveRun(execution.run)
         lastError = execution.run.error
         if execution.run.phase == "waiting", !execution.run.automatic, foreground {
