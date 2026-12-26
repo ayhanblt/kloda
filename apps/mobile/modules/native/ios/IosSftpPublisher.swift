@@ -29,9 +29,7 @@ final class IosSftpPublisher {
       if let old = try profiles.journal.unresolved(job) { throw IosSftpFailure(code: "review_required", jobId: old.id) }
     }
     do {
-      try profiles.publishLan(job: job, snapshot: snapshot, currentSource: {
-        try self.check(); return try currentSource()
-      }, completedSource: {
+      try profiles.publishLan(job: job, snapshot: snapshot, currentSource: currentSource, completedSource: {
         try self.check(); return try completedSource()
       })
       return job

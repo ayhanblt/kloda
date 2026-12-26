@@ -10,12 +10,12 @@ final class IosSftpFiles {
     guard snapshots.isSftp else { throw IosSftpFailure(code: "invalid_request") }
     self.profiles = profiles; self.snapshots = snapshots; self.track = track
   }
-  func run(cancelled: @escaping () -> Bool) throws { _ = try execute(original: nil, request: nil, cancelled: cancelled) }
+  func run(cancelled: @escaping () -> Bool, fastCancelled: (() -> Bool)? = nil) throws { _ = try execute(original: nil, request: nil, cancelled: cancelled, fastCancelled: fastCancelled ?? cancelled) }
   func keepBoth(_ original: String, request: UUID, cancelled: @escaping () -> Bool) throws -> IosSftpUpload {
-    guard let result = try execute(original: original, request: request, cancelled: cancelled) else { throw IosSftpFailure(code: "source_unavailable") }
+    guard let result = try execute(original: original, request: request, cancelled: cancelled, fastCancelled: cancelled) else { throw IosSftpFailure(code: "source_unavailable") }
     return result
   }
-  private func execute(original: String?, request: UUID?, cancelled: @escaping () -> Bool) throws -> IosSftpUpload? {
+  private func execute(original: String?, request: UUID?, cancelled: @escaping () -> Bool, fastCancelled: @escaping () -> Bool) throws -> IosSftpUpload? {
     guard !Thread.isMainThread else { throw IosSftpFailure(code: "worker_required") }
     let installation = try profiles.journal.installation()
     let sources = try IosSftpSources.capture(journal: profiles.journal)
@@ -63,11 +63,7 @@ final class IosSftpFiles {
           cancelled: { (try? check()) == nil })
         defer { try? descriptor.close() }
         let completed = try publisher.publish(job: job, snapshot: descriptor.fileDescriptor, reuseKnown: review == nil, currentSource: {
-          try check()
-          try IosFilesSource.read(bookmark: source.bookmark, file: file, cancelled: { (try? check()) == nil }) { _, _, wire in
-            guard wire == prepared.wireSourceId else { throw IosSftpFailure(code: "source_changed") }
-          }
-          try check(); return true
+          !fastCancelled()
         }, completedSource: {
           try check()
           try self.snapshots.validateSource(bookmark: source.bookmark, file: file, sha256: prepared.sha256,

@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = [
+    "packages/pairing-native",
+    "packages/storage-native",
+    "packages/sftp-native",
+    "packages/ftps-native",
+    "packages/s3-native",
+    "packages/kloda-core",
+]
+
+[patch.crates-io]
+smb2 = { path = "packages/storage-native/vendor/smb2" }
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

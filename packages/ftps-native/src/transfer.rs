@@ -6,7 +6,11 @@ use std::{
     fs::File,
     io::{Read, Seek, SeekFrom, Write},
 };
-fn source(file: &mut File, r: &Request, s: &Session) -> Result<()> {
+
+const IO_BUFFER_BYTES: usize = 256 * 1024;
+const ADMIT_INTERVAL_CHUNKS: usize = 4;
+
+fn source(file: &mut File, r: &Request, s: &Session) -> Result<u64> {
     let expected = r.validate()?;
     let meta = file.metadata().map_err(|_| Error::Local)?;
     if !meta.is_file() || meta.len() != expected {
@@ -15,9 +19,13 @@ fn source(file: &mut File, r: &Request, s: &Session) -> Result<()> {
     file.rewind().map_err(|_| Error::Local)?;
     let mut hash = Sha256::new();
     let mut n = 0u64;
-    let mut buf = [0u8; 32768];
+    let mut chunks = 0usize;
+    let mut buf = vec![0u8; IO_BUFFER_BYTES];
     loop {
-        s.owner.current()?;
+        if chunks.is_multiple_of(ADMIT_INTERVAL_CHUNKS) {
+            s.owner.current()?;
+        }
+        chunks += 1;
         let len = file.read(&mut buf).map_err(|_| Error::Source)?;
         if len == 0 {
             break;
@@ -32,7 +40,7 @@ fn source(file: &mut File, r: &Request, s: &Session) -> Result<()> {
         return Err(Error::Source);
     }
     file.rewind().map_err(|_| Error::Local)?;
-    Ok(())
+    Ok(expected)
 }
 impl Session {
     fn parent(&mut self, r: &Request, writing: bool) -> Result<String> {
@@ -43,6 +51,10 @@ impl Session {
         } else {
             format!("{}/{}", r.root.trim_end_matches('/'), parent)
         };
+        if self.current_dir.as_deref() == Some(path.as_str()) {
+            return Ok(name.to_owned());
+        }
+        self.current_dir = None;
         self.ftp.cwd(&r.root).map_err(|_| Error::Root)?;
         if self.ftp.pwd().map_err(|_| Error::Root)? != r.root {
             return Err(Error::Root);
@@ -65,6 +77,7 @@ impl Session {
         if self.ftp.pwd().map_err(|_| Error::Root)? != path {
             return Err(Error::Root);
         }
+        self.current_dir = Some(path);
         self.owner.current()?;
         Ok(name.to_owned())
     }
@@ -77,9 +90,13 @@ impl Session {
             .map_err(|_| Error::Transport)?;
         let mut hash = Sha256::new();
         let mut offset = 0u64;
-        let mut buffer = [0u8; 32768];
+        let mut chunks = 0usize;
+        let mut buffer = vec![0u8; IO_BUFFER_BYTES];
         loop {
-            self.owner.current()?;
+            if chunks.is_multiple_of(ADMIT_INTERVAL_CHUNKS) {
+                self.owner.current()?;
+            }
+            chunks += 1;
             let bound = (expected.saturating_sub(offset)).min(buffer.len() as u64 - 1) as usize + 1;
             let len = stream
                 .read(&mut buffer[..bound])
@@ -104,7 +121,14 @@ impl Session {
         Ok(())
     }
     pub fn publish(&mut self, r: &Request, snapshot: &mut File) -> Result<()> {
-        source(snapshot, r, self)?;
+        let result = self.publish_inner(r, snapshot);
+        if result.is_err() {
+            self.current_dir = None;
+        }
+        result
+    }
+    fn publish_inner(&mut self, r: &Request, snapshot: &mut File) -> Result<()> {
+        let expected = source(snapshot, r, self)?;
         let name = self.parent(r, true)?;
         let entries = self.ftp.nlst(None).map_err(|_| Error::Transport)?;
         if entries.iter().any(|p| p.rsplit('/').next() == Some(&name)) {
@@ -118,17 +142,21 @@ impl Session {
             .ftp
             .put_with_stream(&name)
             .map_err(|_| Error::Transport)?;
-        let mut buffer = [0u8; 32768];
+        let mut buffer = vec![0u8; IO_BUFFER_BYTES];
         let mut hash = Sha256::new();
         let mut n = 0u64;
+        let mut chunks = 0usize;
         loop {
-            self.owner.current()?;
+            if chunks.is_multiple_of(ADMIT_INTERVAL_CHUNKS) {
+                self.owner.current()?;
+            }
+            chunks += 1;
             let len = snapshot.read(&mut buffer).map_err(|_| Error::Source)?;
             if len == 0 {
                 break;
             }
             n = n.checked_add(len as u64).ok_or(Error::Source)?;
-            if n > r.validate()? {
+            if n > expected {
                 return Err(Error::Source);
             }
             hash.update(&buffer[..len]);
@@ -136,7 +164,7 @@ impl Session {
                 .write_all(&buffer[..len])
                 .map_err(|_| Error::Transport)?;
         }
-        if n != r.validate()? || <[u8; 32]>::from(hash.finalize()) != r.sha256 {
+        if n != expected || <[u8; 32]>::from(hash.finalize()) != r.sha256 {
             return Err(Error::Source);
         }
         self.owner.current()?;
@@ -147,6 +175,13 @@ impl Session {
         Ok(())
     }
     pub fn download(&mut self, r: &Request, output: &mut File) -> Result<()> {
+        let result = self.download_inner(r, output);
+        if result.is_err() {
+            self.current_dir = None;
+        }
+        result
+    }
+    fn download_inner(&mut self, r: &Request, output: &mut File) -> Result<()> {
         r.validate()?;
         let m = output.metadata().map_err(|_| Error::Local)?;
         #[cfg(unix)]

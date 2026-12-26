@@ -80,7 +80,7 @@ mod android_context;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod apple_cf;
 #[cfg(all(target_os = "android", feature = "android-jni"))]
-mod jni_bridge;
+pub mod jni_bridge;
 #[cfg(all(feature = "desktop-node", not(target_os = "android"), not(test)))]
 mod node;
 #[cfg(all(feature = "desktop-node", not(target_os = "android"), not(test)))]
@@ -110,7 +110,7 @@ mod windows_publication_name;
 #[cfg(any(target_os = "ios", all(test, feature = "ios-ffi")))]
 mod ios_background;
 #[cfg(all(feature = "ios-ffi", any(target_os = "ios", test)))]
-mod ios_bridge;
+pub mod ios_bridge;
 
 #[cfg(all(feature = "ios-ffi", target_os = "ios"))]
-mod ios_lan_socket;
+pub mod ios_lan_socket;

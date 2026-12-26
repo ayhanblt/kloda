@@ -40,6 +40,10 @@ int32_t kloda_ios_lan_with_socket(const uint8_t *address, size_t length, uint16_
 int32_t kloda_ios_lan_current(const void *borrowed_lease);
 /* Same peer/interface witness; returned FD transfers ownership. */
 int32_t kloda_ios_lan_connect(const void *borrowed_lease, uint16_t port);
+uint64_t kloda_ios_lan_lease_open(const uint8_t *address, size_t length, uint16_t port, int32_t *out_socket);
+int32_t kloda_ios_lan_lease_check(uint64_t lease_id);
+int32_t kloda_ios_lan_lease_connect(uint64_t lease_id, uint16_t port);
+void kloda_ios_lan_lease_close(uint64_t lease_id);
 char *kloda_ios_set_device_name(const uint8_t *name, size_t length);
 char *kloda_ios_set_cellular_allowed(uint8_t allowed);
 char *kloda_ios_set_remote_enabled(uint8_t enabled);

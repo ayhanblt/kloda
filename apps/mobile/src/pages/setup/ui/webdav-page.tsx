@@ -24,12 +24,11 @@ export function WebDavPage({ model: m, onBack }: { model: BackupSetupModel; onBa
   return <MobileSurface title={t('onboarding.storageTitle')} description={t('onboarding.webdavScope')} onBack={onBack}>
     <MobilePanel>
       {(['endpoint','targetPath','username','password'] as const).map((field) => <View className="gap-1.5" key={field}>
-        <FieldLabel label={t(`onboarding.${field}`)} optional={field === 'targetPath'} />
+        <FieldLabel label={t(`onboarding.${field}`)} optional={field === 'targetPath'} info={field in hinted ? t(hinted[field as keyof typeof hinted]) : undefined} />
         <TextInput accessibilityLabel={t(`onboarding.${field}`)} accessibilityHint={field in hinted ? t(hinted[field as keyof typeof hinted]) : undefined}
           placeholder={t(`onboarding.webdavPlaceholders.${field}`)} placeholderTextColor={colors['text-tertiary']}
           keyboardType={field === 'endpoint' ? 'url' : 'default'} autoCapitalize="none" autoCorrect={false} secureTextEntry={field === 'password'}
           className="font-sans min-h-[48px] rounded-xl border border-border-subtle bg-surface-1 p-3 text-base text-primary-text" value={m.storage[field]} onChangeText={(value) => m.editStorage(field,value)} />
-        {field in hinted && <Text className="font-sans text-xs leading-5 text-secondary-text">{t(hinted[field as keyof typeof hinted])}</Text>}
       </View>)}
       <Text className="font-sans text-xs leading-5 text-secondary-text">{t('onboarding.webdavHints.security')}</Text>
       <PairingButton disabled={m.storageTesting} label={t(m.storageTesting ? 'onboarding.testingConnection' : 'onboarding.testConnection')} onPress={() => { Keyboard.dismiss(); void m.testStorage(); }} />

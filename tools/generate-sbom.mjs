@@ -58,6 +58,7 @@ function parseCargoLock(relPath) {
 }
 
 parseNpmLock('package-lock.json');
+parseCargoLock('Cargo.lock');
 const packagesDir = join(root, 'packages');
 if (existsSync(packagesDir)) {
   for (const entry of readdirSync(packagesDir, { withFileTypes: true })) {

@@ -151,9 +151,14 @@ internal class AndroidSftpQueue(private val app: Context, val journal: AndroidSf
         val track = { job: SftpUpload -> locked { check(value); runs.track(value.run, job) } }
         run {
           val cancelled = { runCatching { check(value) }.isFailure }
-          AndroidSftpFiles(app, journal, profiles, lan, track, addBytes).run(cancelled)
-          check(value)
-          AndroidSftpPhotos(app, journal, profiles, lan, track, addBytes).run(cancelled)
+          val fastCancelled = { value.cancelled || interruptible?.token != value.token || value.run.phase != "running" || !mayRun(value.run) }
+          try {
+            AndroidSftpFiles(app, journal, profiles, lan, track, addBytes).run(cancelled, fastCancelled)
+            check(value)
+            AndroidSftpPhotos(app, journal, profiles, lan, track, addBytes).run(cancelled, fastCancelled)
+          } finally {
+            lan.closeSession()
+          }
         }
       } catch (failure: Exception) { error = code(failure) }
       finish(value, error)

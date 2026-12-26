@@ -13,6 +13,9 @@ use zeroize::Zeroize;
 
 #[path = "ios_bridge_background.rs"]
 mod background;
+pub use background::{
+    kloda_ios_background_begin, kloda_ios_background_end, kloda_ios_background_transfer,
+};
 #[path = "ios_bridge_command.rs"]
 mod command;
 #[path = "ios_bridge_registry.rs"]

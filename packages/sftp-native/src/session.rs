@@ -52,7 +52,7 @@ impl client::Handler for Probe {
     }
 }
 pub struct Session {
-    pub sftp: RawSftpSession,
+    pub sftp: Arc<RawSftpSession>,
     ssh: client::Handle<Pin>,
 }
 impl Session {
@@ -69,6 +69,7 @@ impl Session {
         {
             return Err(Error::Admission);
         }
+        stream.set_nodelay(true).map_err(|_| Error::Transport)?;
         let expected = request.fingerprint.parse().map_err(|_| Error::Invalid)?;
         let accepted = Arc::new(AtomicBool::new(false));
         let seen = Arc::new(AtomicBool::new(false));
@@ -119,16 +120,16 @@ impl Session {
             .await
             .map_err(|_| Error::Transport)?
             .map_err(|_| Error::Transport)?;
-        let sftp = RawSftpSession::new_with_config(
+        let sftp = Arc::new(RawSftpSession::new_with_config(
             channel.into_stream(),
             Config {
-                max_packet_len: 131072,
-                max_concurrent_reads: 1,
-                max_concurrent_writes: 1,
+                max_packet_len: 262144,
+                max_concurrent_reads: 16,
+                max_concurrent_writes: 16,
                 max_write_packet_len: 32768,
                 request_timeout_secs: request.response_timeout_ms.div_ceil(1000) as u64,
             },
-        );
+        ));
         let version = sftp.init().await.map_err(|_| Error::Transport)?;
         if version.version != 3 {
             return Err(Error::Transport);

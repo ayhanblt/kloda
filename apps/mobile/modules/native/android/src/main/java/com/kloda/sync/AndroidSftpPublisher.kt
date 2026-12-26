@@ -29,7 +29,7 @@ internal class AndroidSftpPublisher(private val app: Context, private val journa
       journal.unresolved(job)?.let { throw SftpFailure("review_required", it.id) }
     }
     try {
-      lan.publish(profiles, job, snapshot, completedSource = { check(); completedSource() }) { check(); currentSource() }
+      lan.publish(profiles, job, snapshot, completedSource = { check(); completedSource() }, currentSource = currentSource)
       return job
     } catch (error: SftpFailure) { throw SftpFailure(error.code, job.id) }
   }

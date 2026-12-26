@@ -17,13 +17,13 @@ const policy = {
   socket2: ['0.6.5', true, ['all']],
   webrtc: ['0.21.2', false, ['runtime-tokio', 'crypto-ring']],
   'webpki-roots': ['1.0.12', true, []],
-  zeroize: ['1.8.2', true, []],
+  zeroize: ['1.9.1', true, []],
 };
 const sorted = (values) => [...values].sort();
 const registry = 'registry+https://github.com/rust-lang/crates.io-index';
 
 function validate(metadata) {
-  const root = metadata.packages.find((pkg) => pkg.id === metadata.resolve.root);
+  const root = metadata.packages.find((pkg) => pkg.name === 'kloda_pairing_native');
   assert.equal(root?.name, 'kloda_pairing_native', 'metadata must describe the native owner');
   assert.deepEqual(root.features.default, [], 'native default features must remain disabled');
   for (const [name, [version, defaults, features]] of Object.entries(policy)) {
@@ -41,7 +41,14 @@ function validate(metadata) {
     assert.equal(packages.length, 1, `${name}: duplicate package versions forbidden`);
     assert.equal(packages[0].version, version, `${name}: resolved version differs`);
     assert.equal(packages[0].source, registry, `${name}: resolved source differs`);
-    if (['rustls', 'tokio-rustls', 'cap-std'].includes(name)) {
+    if (name === 'rustls') {
+      // FTPS (suppaftp 12.2.1 rustls-ring) enables logging + tls12 in the unified workspace,
+      // while staying strictly ring-only; pairing-native enforces TLS 1.3 at runtime.
+      const node = metadata.resolve.nodes.find((entry) => entry.id === packages[0].id);
+      const allowed = new Set(['log', 'logging', 'ring', 'std', 'tls12']);
+      assert(node.features.includes('ring') && node.features.includes('std'), 'rustls: ring and std required');
+      assert(node.features.every((feature) => allowed.has(feature)), `rustls: unsafe unified features ${sorted(node.features)}`);
+    } else if (['tokio-rustls', 'cap-std'].includes(name)) {
       const node = metadata.resolve.nodes.find((entry) => entry.id === packages[0].id);
       assert.deepEqual(sorted(node.features), sorted(features), `${name}: unsafe unified features`);
     }
@@ -74,8 +81,7 @@ function validate(metadata) {
 }
 
 const result = spawnSync('rustup', ['run', '1.99.0', 'cargo', 'metadata', '--manifest-path',
-  'packages/pairing-native/Cargo.toml', '--format-version', '1', '--locked',
-  '--no-default-features', '--all-features'], { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
+  'Cargo.toml', '--format-version', '1', '--locked'], { encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
 if (result.error) throw result.error;
 if (result.stderr) process.stderr.write(result.stderr);
 if (result.status !== 0) process.exit(result.status ?? 1);
@@ -83,11 +89,12 @@ const metadata = JSON.parse(result.stdout);
 validate(metadata);
 
 if (process.argv.includes('--self-test')) {
-  const rootId = metadata.resolve.root;
+  const rootId = metadata.packages.find((pkg) => pkg.name === 'kloda_pairing_native').id;
   const mutations = [
     (copy) => { copy.packages.find((pkg) => pkg.id === rootId).dependencies.find((dep) => dep.name === 'tokio-rustls').uses_default_features = true; },
     (copy) => { copy.packages.find((pkg) => pkg.id === rootId).dependencies.find((dep) => dep.name === 'rustls').features = ['std', 'aws_lc_rs']; },
-    (copy) => { const pkg = copy.packages.find((entry) => entry.name === 'rustls'); copy.resolve.nodes.find((node) => node.id === pkg.id).features.push('tls12'); },
+    (copy) => { copy.packages.find((pkg) => pkg.id === rootId).dependencies.find((dep) => dep.name === 'rustls').features.push('tls12'); },
+    (copy) => { const pkg = copy.packages.find((entry) => entry.name === 'rustls'); copy.resolve.nodes.find((node) => node.id === pkg.id).features.push('aws_lc_rs'); },
     (copy) => { const pkg = copy.packages.find((entry) => entry.name === 'tokio-rustls'); copy.resolve.nodes.find((node) => node.id === pkg.id).features.push('early-data'); },
     (copy) => { copy.packages.find((entry) => entry.name === 'tokio-rustls').rust_version = '1.100.0'; },
     (copy) => { copy.packages.find((pkg) => pkg.name === 'libsqlite3-sys').version = '0.30.1'; },

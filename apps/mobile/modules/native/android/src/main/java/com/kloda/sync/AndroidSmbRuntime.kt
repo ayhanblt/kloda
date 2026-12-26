@@ -17,7 +17,7 @@ internal object AndroidSmbRuntime {
   }
   fun supported(): Boolean = BuildConfig.KLODA_SMB_NATIVE && android.os.Build.VERSION.SDK_INT >= 33
   private fun create(context: Context, admission: (SmbRun) -> Boolean): AndroidSmbQueue {
-    System.loadLibrary("kloda_storage_native")
+    System.loadLibrary("kloda_core")
     val directory = java.io.File(context.noBackupFilesDir, "kloda-smb")
     if (!directory.isDirectory && !directory.mkdirs()) throw FilesFailure("storage_failure")
     android.system.Os.chmod(directory.path, 448)

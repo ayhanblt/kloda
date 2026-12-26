@@ -102,4 +102,4 @@ fn opaque(value: &str) -> bool {
     !value.is_empty() && value.len() <= 2048 && !value.chars().any(char::is_control)
 }
 
-mod bridge;
+pub mod bridge;

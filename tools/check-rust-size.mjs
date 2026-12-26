@@ -12,5 +12,14 @@ async function checkDirectory(directory) {
   }
 }
 
-await checkDirectory('packages/pairing-native/src');
+for (const dir of [
+  'packages/pairing-native/src',
+  'packages/storage-native/src',
+  'packages/sftp-native/src',
+  'packages/ftps-native/src',
+  'packages/s3-native/src',
+  'packages/kloda-core/src',
+]) {
+  await checkDirectory(dir);
+}
 console.log('Native Rust max-lines: pass (300 nonblank lines/file)');

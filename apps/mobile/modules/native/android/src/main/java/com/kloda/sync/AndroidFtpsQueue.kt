@@ -165,9 +165,14 @@ internal class AndroidFtpsQueue(private val app: Context, val journal: AndroidFt
         val track = { job: FtpsUpload -> locked { check(value); runs.track(value.run, job) } }
         run {
           val cancelled = { runCatching { check(value) }.isFailure }
-          AndroidFtpsFiles(app, journal, profiles, lan, track, addBytes).run(cancelled)
-          check(value)
-          AndroidFtpsPhotos(app, journal, profiles, lan, track, addBytes).run(cancelled)
+          val fastCancelled = { value.cancelled || interruptible?.token != value.token || value.run.phase != "running" || !mayRun(value.run) }
+          try {
+            AndroidFtpsFiles(app, journal, profiles, lan, track, addBytes).run(cancelled, fastCancelled)
+            check(value)
+            AndroidFtpsPhotos(app, journal, profiles, lan, track, addBytes).run(cancelled, fastCancelled)
+          } finally {
+            lan.closeSession()
+          }
         }
       } catch (failure: Exception) { error = code(failure) }
       finish(value, error)

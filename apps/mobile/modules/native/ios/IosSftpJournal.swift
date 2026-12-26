@@ -210,8 +210,18 @@ final class IosSftpJournal {
       try database.execute("COMMIT")
     } catch { try? database.execute("ROLLBACK"); throw error }
   }
+  private let mutationLock = NSLock()
+  private var mutationValue: UInt64 = 0
+  func mutationGeneration() -> UInt64 {
+    mutationLock.lock(); defer { mutationLock.unlock() }
+    return mutationValue
+  }
+  private func bumpMutationGeneration() {
+    mutationLock.lock(); mutationValue &+= 1; mutationLock.unlock()
+  }
   func invalidate() throws {
     Self.ownerLock.lock(); defer { Self.ownerLock.unlock() }
+    bumpMutationGeneration()
     try database.execute("UPDATE sftp_context SET revision=? WHERE id=1", values: [UUID().uuidString.lowercased()])
   }
   // Persist the complete source-generation binding before issuing new work.
@@ -266,6 +276,7 @@ final class IosSftpJournal {
   }
   func confirmProfile(_ target: IosSftpTarget) throws {
     Self.ownerLock.lock(); defer { Self.ownerLock.unlock() }
+    bumpMutationGeneration()
     try database.execute("UPDATE sftp_profile SET ready=1 WHERE id=1 AND target=? AND ready=0", values: [try profileKey(target)])
     guard try profileCurrent(target) else { throw IosSftpFailure(code: "context_changed") }
   }

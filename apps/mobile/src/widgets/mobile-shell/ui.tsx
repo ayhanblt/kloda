@@ -1,7 +1,7 @@
-import { useContext, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Images, Waypoints, Settings } from 'lucide-react-native';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { Text } from '../../shared/ui/text';
 import { RingIcon } from '../../shared/ui/logo';
@@ -39,6 +39,12 @@ export function MobileShell({ page, navigate, section, children }: { page: Mobil
     { page: 'settings', label: 'statusUi.settings', kind: 'settings' },
   ] as const;
   const { fontScale } = useWindowDimensions();
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardVisible(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   const largeText = fontScale > 1.5;
   const navigation = tabs.map(({ page: destination, label, kind }) => {
     const isActive = active === destination;
@@ -74,25 +80,27 @@ export function MobileShell({ page, navigate, section, children }: { page: Mobil
   return (
     <NativeSafeArea edges={['top', 'left', 'right']} className="flex-1 bg-background">
       <View className="flex-1">{children}</View>
-      <View
-        pointerEvents="box-none"
-        style={[styles.floatingOverlay, { paddingBottom: Math.max((insets?.bottom ?? 0) + 6, 12) }]}
-      >
+      {!keyboardVisible && (
         <View
-          key={`tabs-${fontScale}`}
-          accessibilityRole="tablist"
-          style={styles.pillShadow}
-          className="mx-auto h-14 w-full max-w-[408px] flex-row items-center justify-between gap-1 rounded-full border border-border-subtle bg-surface-1/95 p-[7px]"
+          pointerEvents="box-none"
+          style={[styles.floatingOverlay, { paddingBottom: Math.max((insets?.bottom ?? 0) + 6, 12) }]}
         >
-          {largeText ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center', gap: 4 }}>
-              {navigation}
-            </ScrollView>
-          ) : (
-            navigation
-          )}
+          <View
+            key={`tabs-${fontScale}`}
+            accessibilityRole="tablist"
+            style={styles.pillShadow}
+            className="mx-auto h-14 w-full max-w-[408px] flex-row items-center justify-between gap-1 rounded-full border border-border-subtle bg-surface-1/95 p-[7px]"
+          >
+            {largeText ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ alignItems: 'center', gap: 4 }}>
+                {navigation}
+              </ScrollView>
+            ) : (
+              navigation
+            )}
+          </View>
         </View>
-      </View>
+      )}
     </NativeSafeArea>
   );
 }

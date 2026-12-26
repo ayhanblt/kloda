@@ -16,19 +16,76 @@ import java.net.InetSocketAddress
 // Native OS evidence + exact family/network/source-bound socket; no DNS or fallback.
 internal class AndroidSftpLan(context: Context) : AutoCloseable {
   private val routes = NativeLanRoutes(context)
-  fun publish(profiles: AndroidSftpProfiles, job: SftpUpload, snapshot: ParcelFileDescriptor, completedSource: (() -> Boolean)? = null, currentSource: () -> Boolean) {
+  private class ActiveSession(
+    val handle: Long,
+    val target: SftpTarget,
+    val context: String,
+    val binding: String,
+    @Volatile var lastRouteCheckMs: Long,
+  )
+  @Volatile private var activeSession: ActiveSession? = null
+
+  fun closeSession() {
+    val old = activeSession
+    activeSession = null
+    if (old != null) AndroidSftpPublication.closeSession(old.handle)
+  }
+
+  private fun routeValid(address: String, session: ActiveSession, force: Boolean = false): Boolean {
+    val now = SystemClock.elapsedRealtime()
+    if (!force && now - session.lastRouteCheckMs < 2000L) return true
+    if (routes.snapshot(address) != session.binding) return false
+    session.lastRouteCheckMs = now
+    return true
+  }
+
+  fun publish(profiles: AndroidSftpProfiles, job: SftpUpload, snapshot: ParcelFileDescriptor,
+    completedSource: (() -> Boolean)? = null, currentSource: () -> Boolean) {
     if (Looper.myLooper() == Looper.getMainLooper()) throw SftpFailure("worker_required")
-    // NativeLanRoutes exposes route type proof on API33+; older SDKs remain blocked.
     if (Build.VERSION.SDK_INT < 33) throw SftpFailure("lan_unavailable")
     job.validate()
     val captured = profiles.capture() ?: throw SftpFailure("profile_missing")
     if (captured.profile.target != job.target || captured.context != job.context || !currentSource()) throw SftpFailure("context_changed")
-    withSocket(job.target, {
-      if (!profiles.current(captured) || !currentSource()) throw SftpFailure("context_changed")
-    }) { socket, current -> profiles.publishBound(job, snapshot, socket, current) { current() && (completedSource ?: currentSource)() } }
+    var alreadyInserted = false
+    val reused = activeSession
+    if (reused != null && reused.target == job.target && reused.context == job.context &&
+      runCatching { routeValid(job.target.address, reused, force = true) }.getOrDefault(false)) {
+      try {
+        val result = profiles.publishSession(reused.handle, job, snapshot,
+          currentSourceAndRoute = { currentSource() && routeValid(job.target.address, reused) },
+          completedSource = { routeValid(job.target.address, reused, force = true) && (completedSource ?: currentSource)() },
+          alreadyInserted = false, allowPreAckRetry = true)
+        if (!result.retryNeeded) return
+        closeSession()
+        alreadyInserted = true
+      } catch (error: SftpFailure) {
+        closeSession()
+        throw error
+      }
+    } else {
+      closeSession()
+    }
+    var opened: ActiveSession? = null
+    try {
+      val binding = routes.snapshot(job.target.address)
+      val socket = openBoundSocket(job.target.address, job.target.port, binding, currentSource)
+      val handle = profiles.openSession(job, socket) { currentSource() && routes.snapshot(job.target.address) == binding }
+      opened = ActiveSession(handle, job.target, job.context, binding, SystemClock.elapsedRealtime())
+      activeSession = opened
+      profiles.publishSession(handle, job, snapshot,
+        currentSourceAndRoute = { currentSource() && routeValid(job.target.address, opened) },
+        completedSource = { routeValid(job.target.address, opened, force = true) && (completedSource ?: currentSource)() },
+        alreadyInserted = alreadyInserted, allowPreAckRetry = false)
+    } catch (error: Exception) {
+      closeSession()
+      if (alreadyInserted) profiles.markIssue(job, 8)
+      throw error
+    }
   }
+
   fun withSocket(target: SftpTarget, admission: () -> Unit, body: (ParcelFileDescriptor, () -> Boolean) -> Unit) =
     withBoundSocket(target.address, target.port, admission, body)
+
   fun probeFingerprint(address: String, port: Int): String {
     if (port !in 1..65535) throw SftpFailure("sftp_fields")
     var result = ""
@@ -47,32 +104,24 @@ internal class AndroidSftpLan(context: Context) : AutoCloseable {
     }
     return result
   }
-  private fun withBoundSocket(address: String, port: Int, admission: () -> Unit, body: (ParcelFileDescriptor, () -> Boolean) -> Unit) {
-    if (Looper.myLooper() == Looper.getMainLooper()) throw SftpFailure("worker_required")
-    if (Build.VERSION.SDK_INT < 33) throw SftpFailure("lan_unavailable")
-    admission()
-    val binding = routes.snapshot(address)
+
+  private fun openBoundSocket(address: String, port: Int, binding: String, currentSource: () -> Boolean): ParcelFileDescriptor {
     val evidence = JSONObject(binding)
     val family = if (address.contains(':')) OsConstants.AF_INET6 else OsConstants.AF_INET
     val peer = Os.inet_pton(family, address) ?: throw SftpFailure("lan_unavailable")
     val local = Os.inet_pton(family, evidence.getString("local")) ?: throw SftpFailure("lan_unavailable")
-    // Java dual-stack Socket may expose a mapped-v6 peer to Rust for a v4 request.
     val socket = Os.socket(family, OsConstants.SOCK_STREAM or OsConstants.SOCK_NONBLOCK or OsConstants.SOCK_CLOEXEC, 0)
     try {
       Network.fromNetworkHandle(evidence.getLong("network")).bindSocket(socket)
       Os.bind(socket, local, 0)
-      val currentCheck = {
-        admission()
-        if (routes.snapshot(address) != binding) throw SftpFailure("context_changed")
-      }
-      currentCheck()
+      if (!currentSource() || routes.snapshot(address) != binding) throw SftpFailure("context_changed")
       val deadline = SystemClock.elapsedRealtime() + 5000
       try { Os.connect(socket, peer, port) }
       catch (error: ErrnoException) {
         if (error.errno !in listOf(OsConstants.EINPROGRESS, OsConstants.EALREADY, OsConstants.EINTR)) throw error
         val poll = StructPollfd().apply { fd = socket; events = OsConstants.POLLOUT.toShort() }
         while (true) {
-          currentCheck()
+          if (!currentSource() || routes.snapshot(address) != binding) throw SftpFailure("context_changed")
           val remaining = deadline - SystemClock.elapsedRealtime()
           if (remaining <= 0) throw SftpFailure("connection_unavailable")
           try { if (Os.poll(arrayOf(poll), remaining.coerceAtMost(25).toInt()) == 0) continue }
@@ -85,9 +134,36 @@ internal class AndroidSftpLan(context: Context) : AutoCloseable {
       val own = Os.getsockname(socket) as? InetSocketAddress
       if (actual?.address != peer || actual.port != port || own?.address != local || own.port <= 0 ||
         SystemClock.elapsedRealtime() >= deadline) throw SftpFailure("context_changed")
-      // The SFTP engine may close its session after verified bytes; Completed rechecks OS authority, not TCP liveness.
-      ParcelFileDescriptor.dup(socket).use { body(it) { currentCheck(); true } }
+      return ParcelFileDescriptor.dup(socket)
     } finally { Os.close(socket) }
   }
-  override fun close() = routes.close()
+
+  private fun withBoundSocket(address: String, port: Int, admission: () -> Unit, body: (ParcelFileDescriptor, () -> Boolean) -> Unit) {
+    if (Looper.myLooper() == Looper.getMainLooper()) throw SftpFailure("worker_required")
+    if (Build.VERSION.SDK_INT < 33) throw SftpFailure("lan_unavailable")
+    admission()
+    val binding = routes.snapshot(address)
+    var lastCheckMs = SystemClock.elapsedRealtime()
+    val checkNow = {
+      admission()
+      if (routes.snapshot(address) != binding) throw SftpFailure("context_changed")
+      lastCheckMs = SystemClock.elapsedRealtime()
+    }
+    val checkThrottled = {
+      admission()
+      val now = SystemClock.elapsedRealtime()
+      if (now - lastCheckMs >= 2000L) {
+        if (routes.snapshot(address) != binding) throw SftpFailure("context_changed")
+        lastCheckMs = now
+      }
+    }
+    openBoundSocket(address, port, binding) { checkNow(); true }.use { fd ->
+      body(fd) { checkThrottled(); true }
+    }
+  }
+
+  override fun close() {
+    closeSession()
+    routes.close()
+  }
 }

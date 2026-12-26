@@ -4,6 +4,7 @@ use suppaftp::{FtpError, Mode, RustlsConnector, RustlsFtpStream, rustls};
 pub struct Session {
     pub(crate) ftp: RustlsFtpStream,
     pub(crate) owner: Authority,
+    pub(crate) current_dir: Option<String>,
 }
 impl Session {
     pub fn open(stream: TcpStream, r: &Request, owner: Authority) -> Result<Self> {
@@ -37,6 +38,7 @@ impl Session {
         stream
             .set_nonblocking(false)
             .map_err(|_| Error::Transport)?;
+        stream.set_nodelay(true).map_err(|_| Error::Transport)?;
         let timeout = Some(Duration::from_millis(r.response_timeout_ms.into()));
         stream
             .set_read_timeout(timeout)
@@ -44,6 +46,7 @@ impl Session {
         stream
             .set_write_timeout(timeout)
             .map_err(|_| Error::Transport)?;
+        #[allow(deprecated)] // Policy requires ring-only TLS (no aws-lc-rs).
         let config = rustls::ClientConfig::builder()
             .with_root_certificates(roots)
             .with_no_client_auth();
@@ -77,6 +80,9 @@ impl Session {
                     .set_nonblocking(false)
                     .map_err(FtpError::ConnectionError)?;
                 socket
+                    .set_nodelay(true)
+                    .map_err(FtpError::ConnectionError)?;
+                socket
                     .set_read_timeout(timeout)
                     .map_err(FtpError::ConnectionError)?;
                 socket
@@ -102,7 +108,11 @@ impl Session {
         if ftp.pwd().map_err(|_| Error::Root)? != r.root {
             return Err(Error::Root);
         }
-        Ok(Self { ftp, owner })
+        Ok(Self {
+            ftp,
+            owner,
+            current_dir: Some(r.root.clone()),
+        })
     }
     pub fn close(mut self) -> Result<()> {
         self.owner.current()?;

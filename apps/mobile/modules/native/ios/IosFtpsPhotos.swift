@@ -11,7 +11,7 @@ final class IosFtpsPhotos {
     guard snapshots.isFtps else { throw IosFtpsFailure(code: "invalid_request") }
     self.profiles = profiles; self.snapshots = snapshots; self.track = track
   }
-  func run(cancelled: @escaping () -> Bool) throws {
+  func run(cancelled: @escaping () -> Bool, fastCancelled: (() -> Bool)? = nil) throws {
     guard !Thread.isMainThread else { throw IosFtpsFailure(code: "worker_required") }
     let sources = try IosFtpsSources.capture(journal: profiles.journal)
     guard let captured = try profiles.capture() else { throw IosFtpsFailure(code: "profile_missing") }
@@ -19,6 +19,7 @@ final class IosFtpsPhotos {
       guard !cancelled(), try self.profiles.current(captured) else { throw IosFtpsFailure(code: "context_changed") }
       try sources.check(journal: self.profiles.journal)
     }
+    let isCancelled = fastCancelled ?? cancelled
     var seen = Set<String>()
     let selections = try IosPhotosSource.currentSelections()
     guard Set(selections.map { $0.id.lowercased() }).count == selections.count,
@@ -26,12 +27,12 @@ final class IosFtpsPhotos {
     for selection in selections {
       try check()
       for asset in try IosPhotosSource.assets(selection: selection) where seen.insert(asset.localIdentifier).inserted {
-        try publish(asset, selection: selection, captured: captured, check: check)
+        try publish(asset, selection: selection, captured: captured, check: check, fastCancelled: isCancelled)
       }
     }
   }
   private func publish(_ asset: PHAsset, selection: IosPhotosSelection, captured: IosFtpsProfileCapture,
-    check: @escaping () throws -> Void) throws {
+    check: @escaping () throws -> Void, fastCancelled: @escaping () -> Bool) throws {
     let journal = profiles.journal
     let device = try journal.installation()
     let assetId = try journal.photoIdentity("asset", asset.localIdentifier)
@@ -58,7 +59,7 @@ final class IosFtpsPhotos {
       try snapshots.sealStaging(resource.snapshot, sha256: resource.sha256, size: resource.size, cancelled: { (try? check()) == nil })
       let file = try snapshots.open(resource.snapshot, sha256: resource.sha256, size: resource.size, cancelled: { (try? check()) == nil })
       defer { try? file.close() }
-      let completed = try publisher.publish(job: job, snapshot: file.fileDescriptor, currentSource: validate, completedSource: validate)
+      let completed = try publisher.publish(job: job, snapshot: file.fileDescriptor, currentSource: { !fastCancelled() }, completedSource: validate)
       try track(completed)
       resources.append(IosFtpsPhotoResource(relativePath: completed.relativePath, role: resource.role, name: resource.name,
         mimeType: resource.mimeType, sha256: resource.sha256, size: resource.size))
@@ -81,7 +82,7 @@ final class IosFtpsPhotos {
       snapshot: snapshot, sha256: hash, size: Int64(bytes.count), kind: "photo_manifest", asset: assetId)
     let descriptor = try snapshots.open(snapshot, sha256: hash, size: Int64(bytes.count), cancelled: { (try? check()) == nil })
     defer { try? descriptor.close() }
-    let manifestReceipt = try publisher.publish(job: job, snapshot: descriptor.fileDescriptor, currentSource: validate, completedSource: {
+    let manifestReceipt = try publisher.publish(job: job, snapshot: descriptor.fileDescriptor, currentSource: { !fastCancelled() }, completedSource: {
       _ = try validate()
       try IosFtpsPhotoManifestCodec.requireReceipts(manifest, target: captured.profile.target, journal: journal, source: selection.id)
       for resource in resources {

@@ -29,7 +29,7 @@ internal class AndroidSmbPublisher(private val app: Context, private val journal
       journal.unresolved(job)?.let { throw SmbFailure("review_required", it.id) }
     }
     try {
-      lan.publish(profiles, job, snapshot, completedSource = { check(); completedSource() }) { check(); currentSource() }
+      lan.publish(profiles, job, snapshot, completedSource = { check(); completedSource() }, currentSource = currentSource)
       return job
     } catch (error: SmbFailure) { throw SmbFailure(error.code, job.id) }
   }

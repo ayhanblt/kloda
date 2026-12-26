@@ -6,10 +6,10 @@ import android.os.Looper
 internal class AndroidSftpFiles(private val app: Context, private val journal: AndroidSftpJournal,
   private val profiles: AndroidSftpProfiles, private val lan: AndroidSftpLan, private val track: (SftpUpload) -> Unit = {},
   private val onItemDone: (Long) -> Unit = {}) {
-  fun run(cancelled: () -> Boolean) { execute(null, null, cancelled) }
+  fun run(cancelled: () -> Boolean, fastCancelled: () -> Boolean = cancelled) { execute(null, null, cancelled, fastCancelled) }
   fun keepBoth(original: String, request: java.util.UUID, cancelled: () -> Boolean): SftpUpload =
-    execute(original, request, cancelled) ?: throw SftpFailure("source_unavailable")
-  private fun execute(original: String?, request: java.util.UUID?, cancelled: () -> Boolean): SftpUpload? {
+    execute(original, request, cancelled, cancelled) ?: throw SftpFailure("source_unavailable")
+  private fun execute(original: String?, request: java.util.UUID?, cancelled: () -> Boolean, fastCancelled: () -> Boolean): SftpUpload? {
     if (Looper.myLooper() == Looper.getMainLooper()) throw SftpFailure("worker_required")
     val installation = journal.installation()
     val sources = AndroidSftpSources.capture(app, journal)
@@ -58,7 +58,7 @@ internal class AndroidSftpFiles(private val app: Context, private val journal: A
             check(); snapshots.checkAccess(tree, file.reference)
             if (snapshots.currentDigest(tree, file.reference) != staged.digest) throw SftpFailure("source_changed")
             check(); true
-          }) { check(); snapshots.checkAccess(tree, file.reference); true }
+          }) { !fastCancelled() }
           track(completed)
           if (reliable) journal.recordCompletedRevision(completed, file.revision)
           if (review == null) onItemDone(file.size)

@@ -1,12 +1,70 @@
 //! Wire evidence only: native owners persist ACKs and atomically decide Completed.
 use crate::paths::{relative_path, source_uuid};
 use sha2::{Digest, Sha256};
-use smb2::client::{Connection, Tree};
+use smb2::client::{Connection, Tree, stream::FileReader};
 use std::{
+    collections::BTreeMap,
     fs::File,
-    io::{Read, Seek, SeekFrom},
+    io::{Read, Seek, SeekFrom, Write},
     sync::Arc,
 };
+use tokio::task::JoinSet;
+
+const SMB_CHUNK_BYTES: usize = 512 * 1024;
+const SMB_READ_PIPELINE: usize = 8;
+
+pub(crate) async fn read_pipelined(
+    reader: FileReader,
+    size: u64,
+    expected_sha256: [u8; 32],
+    mut output: Option<&mut File>,
+    receipt: &mut impl NativeReceipt,
+) -> Result<(), PublishError> {
+    if reader.size() != size || reader.info().is_directory {
+        return Err(PublishError::VerificationFailed);
+    }
+    let shared = Arc::new(reader);
+    let mut hash = Sha256::new();
+    let mut next_issue = 0u64;
+    let mut next_commit = 0u64;
+    let mut reorder: BTreeMap<u64, Vec<u8>> = BTreeMap::new();
+    let mut in_flight: JoinSet<(u64, u64, smb2::Result<Vec<u8>>)> = JoinSet::new();
+    while next_commit < size {
+        while in_flight.len() < SMB_READ_PIPELINE && next_issue < size {
+            let length = (size - next_issue).min(SMB_CHUNK_BYTES as u64);
+            let pos = next_issue;
+            next_issue += length;
+            let r = shared.clone();
+            in_flight.spawn(async move { (pos, length, r.read_at(pos, length).await) });
+        }
+        let (pos, length, res) = in_flight
+            .join_next()
+            .await
+            .ok_or(PublishError::VerificationFailed)?
+            .map_err(|_| PublishError::VerificationFailed)?;
+        let bytes = res?;
+        if bytes.len() as u64 != length {
+            return Err(PublishError::VerificationFailed);
+        }
+        reorder.insert(pos, bytes);
+        receipt.admit()?;
+        while let Some(chunk) = reorder.remove(&next_commit) {
+            if let Some(file) = output.as_deref_mut() {
+                file.write_all(&chunk)?;
+            }
+            hash.update(&chunk);
+            next_commit += chunk.len() as u64;
+        }
+    }
+    drop(in_flight);
+    if let Ok(reader) = Arc::try_unwrap(shared) {
+        reader.close().await?;
+    }
+    if hash.finalize().as_slice() != expected_sha256 {
+        return Err(PublishError::VerificationFailed);
+    }
+    Ok(())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ack {
@@ -129,7 +187,7 @@ pub async fn publish(
         .create_file_writer_exclusive(conn.clone(), &staged)
         .await?;
     receipt.record(Ack::Created)?;
-    let mut buffer = [0u8; 65536];
+    let mut buffer = vec![0u8; SMB_CHUNK_BYTES];
     let mut hash = Sha256::new();
     let mut total = 0u64;
     loop {
@@ -168,25 +226,7 @@ pub async fn publish(
     receipt.record(Ack::Renamed)?;
     receipt.admit()?;
     let reader = tree.open_file_reader(conn.clone(), job.final_path).await?;
-    if reader.size() != job.size || reader.info().is_directory {
-        return Err(PublishError::VerificationFailed);
-    }
-    let mut hash = Sha256::new();
-    let mut offset = 0u64;
-    while offset < job.size {
-        receipt.admit()?;
-        let length = (job.size - offset).min(buffer.len() as u64);
-        let bytes = reader.read_at(offset, length).await?;
-        if bytes.len() as u64 != length {
-            return Err(PublishError::VerificationFailed);
-        }
-        hash.update(&bytes);
-        offset += length;
-    }
-    reader.close().await?;
-    if hash.finalize().as_slice() != job.sha256 {
-        return Err(PublishError::VerificationFailed);
-    }
+    read_pipelined(reader, job.size, job.sha256, None, receipt).await?;
     receipt.admit()?;
     receipt.record(Ack::BytesVerified)
 }

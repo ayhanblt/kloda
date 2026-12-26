@@ -4,7 +4,7 @@ import org.json.JSONObject
 
 // Native-only bearer output. Never return these objects through the Expo/JS API.
 internal object S3NativeEngine {
-  private val available = if (BuildConfig.KLODA_S3_NATIVE) runCatching { System.loadLibrary("kloda_s3_native"); true }.getOrDefault(false) else false
+  private val available = if (BuildConfig.KLODA_S3_NATIVE) runCatching { System.loadLibrary("kloda_core"); true }.getOrDefault(false) else false
   @JvmStatic private external fun process(kind: Int, input: ByteArray): ByteArray?
   private fun invoke(kind: Int, json: JSONObject): JSONObject {
     if (!available) throw S3Failure("native_unavailable")

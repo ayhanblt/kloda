@@ -43,7 +43,7 @@ if (Object.hasOwn(android, target)) {
 env.RUSTDOC = requireFile(capture('rustup', ['which', '--toolchain', rustToolchain, 'rustdoc']), true);
 const output = process.env.KLODA_S3_CHECK_OUTPUT || join(root, 'packages/s3-native/target');
 const result = spawnSync('rustup', ['run', rustToolchain, 'cargo', 'build', '--locked', '--lib', ...(release ? ['--release'] : []),
-  '--manifest-path', join(root, 'packages/s3-native/Cargo.toml'),
+  '--manifest-path', join(root, 'Cargo.toml'), '-p', 'kloda_s3_native',
   ...(Object.hasOwn(android, target) ? ['--features', 'android-jni'] : []), '--target', target,
   '--target-dir', join(output, target)], { cwd: root, env, stdio: 'inherit' });
 if (result.error || result.status !== 0) throw new Error(`S3 candidate ${target} failed; no artifact accepted`);

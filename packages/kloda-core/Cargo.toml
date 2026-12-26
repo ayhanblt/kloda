@@ -1,0 +1,32 @@
+[package]
+name = "kloda_core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+publish = false
+
+[lib]
+name = "kloda_core"
+crate-type = ["cdylib", "staticlib"]
+
+[features]
+default = []
+android-jni = [
+    "kloda_pairing_native/android-jni",
+    "kloda_storage_native?/android-jni",
+    "kloda_sftp_native?/android-jni",
+    "kloda_ftps_native?/android-jni",
+    "kloda_s3_native?/android-jni",
+]
+ios-ffi = ["kloda_pairing_native/ios-ffi"]
+smb = ["dep:kloda_storage_native"]
+sftp = ["dep:kloda_sftp_native"]
+ftps = ["dep:kloda_ftps_native"]
+s3 = ["dep:kloda_s3_native"]
+
+[dependencies]
+kloda_pairing_native = { path = "../pairing-native", default-features = false }
+kloda_storage_native = { path = "../storage-native", default-features = false, optional = true }
+kloda_sftp_native = { path = "../sftp-native", default-features = false, optional = true }
+kloda_ftps_native = { path = "../ftps-native", default-features = false, optional = true }
+kloda_s3_native = { path = "../s3-native", default-features = false, optional = true }

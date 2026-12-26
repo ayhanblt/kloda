@@ -7,7 +7,7 @@ import java.io.ByteArrayInputStream
 internal class AndroidSmbPhotos(private val app: Context, private val journal: AndroidSmbJournal,
   private val profiles: AndroidSmbProfiles, private val lan: AndroidSmbLan, private val track: (SmbUpload) -> Unit = {},
   private val onItemDone: (Long) -> Unit = {}) {
-  fun run(cancelled: () -> Boolean) {
+  fun run(cancelled: () -> Boolean, fastCancelled: () -> Boolean = cancelled) {
     if (Looper.myLooper() == Looper.getMainLooper()) throw SmbFailure("worker_required")
     val sources = AndroidSmbSources.capture(app, journal)
     val captured = profiles.capture() ?: throw SmbFailure("profile_missing")
@@ -56,7 +56,7 @@ internal class AndroidSmbPhotos(private val app: Context, private val journal: A
           metadata.assetId, metadata.name, "${metadata.assetId}/original", metadata.mimeType)
         val completed = snapshots.open(staged.id, staged.digest.size).use { descriptor ->
           snapshots.validate(staged.digest, descriptor)
-          publisher.publish(job, descriptor, completedSource = validate, currentSource = current)
+          publisher.publish(job, descriptor, completedSource = validate, currentSource = { !fastCancelled() })
         }
         track(completed)
         snapshots.discard(staged)
@@ -77,7 +77,7 @@ internal class AndroidSmbPhotos(private val app: Context, private val journal: A
             SmbPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal, source)
             SmbPhotoManifestCodec.resourceReceipt(resource, manifest, captured.profile.target, journal, source) ?: throw SmbFailure("manifest_invalid")
             validate()
-          }, currentSource = current)
+          }, currentSource = { !fastCancelled() })
           track(manifestReceipt)
           if (reliable) journal.recordCompletedRevision(manifestReceipt, revisionKey, cacheReference = file.reference, cacheSize = file.size)
         }

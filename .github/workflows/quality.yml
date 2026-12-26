@@ -11,10 +11,12 @@ on:
       - 'apps/**'
       - '!apps/desktop/build/**'
       - '!apps/mobile/store-assets/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - 'packages/sync-core/**'
-      - 'packages/pairing-native/**'
+      - 'packages/kloda-core/**'
+      - 'packages/*-native/**'
       - 'packages/*/Cargo.toml'
-      - 'packages/*/Cargo.lock'
       - 'assets/fonts/**'
       - 'docs/security/qr-pairing-v1-protocol-vectors.json'
       - 'tools/check-native-dependencies.mjs'
@@ -33,10 +35,12 @@ on:
       - 'apps/**'
       - '!apps/desktop/build/**'
       - '!apps/mobile/store-assets/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - 'packages/sync-core/**'
-      - 'packages/pairing-native/**'
+      - 'packages/kloda-core/**'
+      - 'packages/*-native/**'
       - 'packages/*/Cargo.toml'
-      - 'packages/*/Cargo.lock'
       - 'assets/fonts/**'
       - 'docs/security/qr-pairing-v1-protocol-vectors.json'
       - 'tools/check-native-dependencies.mjs'
@@ -150,13 +154,13 @@ jobs:
             esac
 
             case "$file" in
-              packages/*/Cargo.toml|packages/*/Cargo.lock|tools/check-native-dependencies.mjs|.github/workflows/quality.yml)
+              Cargo.toml|Cargo.lock|packages/*/Cargo.toml|tools/check-native-dependencies.mjs|.github/workflows/quality.yml)
                 native_deps=true
                 ;;
             esac
 
             case "$file" in
-              packages/pairing-native/*|docs/security/qr-pairing-v1-protocol-vectors.json|tools/check-rust-size.mjs|.github/workflows/quality.yml)
+              Cargo.toml|Cargo.lock|packages/*-native/*|packages/kloda-core/*|docs/security/qr-pairing-v1-protocol-vectors.json|tools/check-rust-size.mjs|.github/workflows/quality.yml)
                 native_rust=true
                 ;;
             esac
@@ -190,29 +194,12 @@ jobs:
       - run: rustup toolchain install 1.99.0 --profile minimal
       - run: cargo +1.99.0 install cargo-audit --version 0.22.2 --locked --no-default-features --root "$RUNNER_TEMP/cargo-audit"
       - run: node tools/check-native-dependencies.mjs --self-test
-      # Fresh full-lock RustSec/yank scan across all 5 Rust crates: every vulnerability, yanked crate, and unsound advisory blocks.
+      # Fresh full-lock RustSec/yank scan across the unified Rust workspace Cargo.lock.
       - run: |
           set -euo pipefail
-          LOCKFILES=(
-            packages/pairing-native/Cargo.lock
-            packages/ftps-native/Cargo.lock
-            packages/s3-native/Cargo.lock
-            packages/sftp-native/Cargo.lock
-            packages/storage-native/Cargo.lock
-          )
-          sha256sum "${LOCKFILES[@]}"
+          sha256sum Cargo.lock
           "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" --version
-          FIRST=1
-          for lockfile in "${LOCKFILES[@]}"; do
-            echo "::group::cargo-audit $lockfile"
-            if [ "$FIRST" -eq 1 ]; then
-              "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" audit --file "$lockfile" --db "$RUNNER_TEMP/rustsec-db" --deny yanked --deny unsound --json
-              FIRST=0
-            else
-              "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" audit --file "$lockfile" --db "$RUNNER_TEMP/rustsec-db" --no-fetch --deny yanked --deny unsound --json
-            fi
-            echo "::endgroup::"
-          done
+          "$RUNNER_TEMP/cargo-audit/bin/cargo-audit" audit --file Cargo.lock --db "$RUNNER_TEMP/rustsec-db" --deny yanked --deny unsound --json
 
   lint-test-and-build:
     name: Lint, test & build
@@ -243,10 +230,12 @@ jobs:
           node-version: 24
       - run: rustup toolchain install 1.99.0 --profile minimal --component rustfmt --component clippy
       - run: node tools/check-rust-size.mjs
-      - run: cargo +1.99.0 fmt --manifest-path packages/pairing-native/Cargo.toml -- --check
+      - run: cargo +1.99.0 fmt --manifest-path Cargo.toml --all -- --check
       - run: cargo +1.99.0 clippy --manifest-path packages/pairing-native/Cargo.toml --locked --no-default-features --all-targets --features desktop-node -- -D warnings
+      - run: cargo +1.99.0 clippy --manifest-path Cargo.toml --workspace --exclude kloda_pairing_native --locked --no-default-features --all-targets -- -D warnings
       # Loopback/software test fixtures exercise protocol logic, never production identity custody.
       - run: cargo +1.99.0 test --manifest-path packages/pairing-native/Cargo.toml --locked --no-default-features
+      - run: cargo +1.99.0 test --manifest-path Cargo.toml -p kloda_storage_native -p kloda_sftp_native -p kloda_ftps_native -p kloda_s3_native --locked --no-default-features
 
   desktop-source-build:
     name: Windows MSVC desktop build

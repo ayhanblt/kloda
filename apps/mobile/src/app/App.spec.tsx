@@ -108,8 +108,8 @@ describe('App', () => {
       const surface = await renderSetup();
       await waitFor(() => expect(surface.getByText('Documents')).toBeTruthy());
       await openWebDavFromSetup(surface);
-      for (const key of ['endpoint', 'targetPath', 'security']) expect(surface.getByText(i18n.t(`onboarding.webdavHints.${key}`))).toBeTruthy();
-      expect(surface.getByLabelText(i18n.t('onboarding.endpoint')).props.accessibilityHint).toBe(i18n.t('onboarding.webdavHints.endpoint'));
+      expect(surface.getByText(i18n.t('onboarding.webdavHints.security'))).toBeTruthy();
+      for (const key of ['endpoint', 'targetPath'] as const) { const hint = i18n.t(`onboarding.webdavHints.${key}`); expect(surface.queryByText(hint)).toBeNull(); expect(surface.getByLabelText(i18n.t(`onboarding.${key}`)).props.accessibilityHint).toBe(hint); await fireEvent.press(surface.getByRole('button', { name: i18n.t('ui.common.fieldInfo', { label: i18n.t(`onboarding.${key}`) }) })); await fireEvent.press(surface.getByText(hint)); expect(surface.queryByText(hint)).toBeNull(); }
       jest.mocked(testAndSaveWebDavSettings).mockRejectedValueOnce(webDavFailure('webdav_connection', { stage: 'propfind', kind: 'http', status: 404 }));
       await fireEvent.press(surface.getByText(i18n.t('onboarding.testConnection')));
       await waitFor(() => expect(surface.getByText(summary('propfind', 'not_found', 404))).toBeTruthy());

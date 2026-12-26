@@ -7,7 +7,7 @@ import java.io.ByteArrayInputStream
 internal class AndroidSftpPhotos(private val app: Context, private val journal: AndroidSftpJournal,
   private val profiles: AndroidSftpProfiles, private val lan: AndroidSftpLan, private val track: (SftpUpload) -> Unit = {},
   private val onItemDone: (Long) -> Unit = {}) {
-  fun run(cancelled: () -> Boolean) {
+  fun run(cancelled: () -> Boolean, fastCancelled: () -> Boolean = cancelled) {
     if (Looper.myLooper() == Looper.getMainLooper()) throw SftpFailure("worker_required")
     val sources = AndroidSftpSources.capture(app, journal)
     val captured = profiles.capture() ?: throw SftpFailure("profile_missing")
@@ -56,7 +56,7 @@ internal class AndroidSftpPhotos(private val app: Context, private val journal: 
           metadata.assetId, metadata.name, "${metadata.assetId}/original", metadata.mimeType)
         val completed = snapshots.open(staged.id, staged.digest.size).use { descriptor ->
           snapshots.validate(staged.digest, descriptor)
-          publisher.publish(job, descriptor, completedSource = validate, currentSource = current)
+          publisher.publish(job, descriptor, completedSource = validate, currentSource = { !fastCancelled() })
         }
         track(completed)
         snapshots.discard(staged)
@@ -77,7 +77,7 @@ internal class AndroidSftpPhotos(private val app: Context, private val journal: 
             SftpPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal, source)
             SftpPhotoManifestCodec.resourceReceipt(resource, manifest, captured.profile.target, journal, source) ?: throw SftpFailure("manifest_invalid")
             validate()
-          }, currentSource = current)
+          }, currentSource = { !fastCancelled() })
           track(manifestReceipt)
           if (reliable) journal.recordCompletedRevision(manifestReceipt, revisionKey, cacheReference = file.reference, cacheSize = file.size)
         }

@@ -1,11 +1,14 @@
 //! SFTP wire only; the native owner supplies current route/source/profile/pin authority.
 #[cfg(all(unix, feature = "android-jni"))]
-mod android_jni;
+pub mod android_jni;
 #[cfg(unix)]
 pub mod bridge;
 pub mod publication;
+mod read_pipelined;
 pub mod request;
 pub mod session;
+#[cfg(unix)]
+pub mod session_handle;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]

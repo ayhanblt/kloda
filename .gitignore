@@ -60,9 +60,11 @@ apps/mobile/modules/**/android/build/
 apps/mobile/modules/**/ios/build/
 
 # Shared pairing native generated output
+/target/
 packages/*/target/
 apps/mobile/modules/native/android/src/main/jniLibs/
 apps/mobile/modules/native/ios/NativePairing
+apps/mobile/modules/native/ios/NativeCore/
 
 # Logs
 *.log

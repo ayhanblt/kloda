@@ -35,8 +35,29 @@ internal class AndroidSftpProfiles(context: Context, private val journal: Androi
     currentSourceAndRoute: () -> Boolean, completedSource: () -> Boolean = currentSourceAndRoute) = socket.use {
     val captured = capture() ?: throw SftpFailure("profile_missing")
     if (job.target != captured.profile.target || job.context != captured.context) throw SftpFailure("context_changed")
+    val startGen = journal.mutationGeneration()
     AndroidSftpPublication.runBound(journal, job, snapshot, captured.profile.password, it,
-      current = { current(captured) && currentSourceAndRoute() },
+      current = { journal.mutationGeneration() == startGen && currentSourceAndRoute() },
       completed = { current(captured) && completedSource() })
+  }
+  fun markIssue(job: SftpUpload, code: Int) { runCatching { journal.markIssue(job, code) } }
+  fun openSession(job: SftpUpload, socket: ParcelFileDescriptor, currentSourceAndRoute: () -> Boolean): Long {
+    val captured = capture() ?: throw SftpFailure("profile_missing")
+    if (job.target != captured.profile.target || job.context != captured.context) throw SftpFailure("context_changed")
+    val startGen = journal.mutationGeneration()
+    return AndroidSftpPublication.openSession(journal, job, captured.profile.password, socket) {
+      journal.mutationGeneration() == startGen && currentSourceAndRoute()
+    }
+  }
+  fun publishSession(handle: Long, job: SftpUpload, snapshot: ParcelFileDescriptor,
+    currentSourceAndRoute: () -> Boolean, completedSource: () -> Boolean = currentSourceAndRoute,
+    alreadyInserted: Boolean = false, allowPreAckRetry: Boolean = false): SessionPublishResult {
+    val captured = capture() ?: throw SftpFailure("profile_missing")
+    if (job.target != captured.profile.target || job.context != captured.context) throw SftpFailure("context_changed")
+    val startGen = journal.mutationGeneration()
+    return AndroidSftpPublication.runSession(handle, journal, job, snapshot, captured.profile.password,
+      current = { journal.mutationGeneration() == startGen && currentSourceAndRoute() },
+      completed = { current(captured) && completedSource() },
+      alreadyInserted = alreadyInserted, allowPreAckRetry = allowPreAckRetry)
   }
 }

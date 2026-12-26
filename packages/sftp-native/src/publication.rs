@@ -1,28 +1,22 @@
-use crate::{Ack, Error, NativeReceipt, Result, request::Request, session::Session};
+use crate::{
+    Ack, Error, NativeReceipt, Result,
+    read_pipelined::{CHUNK_SIZE, PIPELINE_DEPTH, ack, read_file, regular},
+    request::Request,
+    session::Session,
+};
 use russh_sftp::{
     client::error::Error as SftpError,
-    protocol::{FileAttributes, OpenFlags, Status, StatusCode},
+    protocol::{FileAttributes, OpenFlags, StatusCode},
 };
 use sha2::{Digest, Sha256};
 use std::{
     fs::File,
-    io::{Read, Seek, SeekFrom, Write},
+    io::{Read, Seek, SeekFrom},
     os::unix::fs::MetadataExt,
 };
-fn ack(value: Status) -> Result<()> {
-    if value.status_code == StatusCode::Ok {
-        Ok(())
-    } else {
-        Err(Error::Transport)
-    }
-}
-fn regular(attrs: &FileAttributes, size: u64) -> Result<()> {
-    if attrs.permissions.map(|mode| mode & 0o170000) != Some(0o100000) || attrs.size != Some(size) {
-        return Err(Error::Verification);
-    }
-    Ok(())
-}
-async fn parents(
+use tokio::task::JoinSet;
+
+pub(crate) async fn parents(
     session: &Session,
     request: &Request,
     owner: &mut dyn NativeReceipt,
@@ -63,86 +57,7 @@ async fn parents(
     }
     Ok(())
 }
-async fn read_file(
-    session: &Session,
-    request: &Request,
-    owner: &mut dyn NativeReceipt,
-    mut output: Option<&mut File>,
-) -> Result<()> {
-    let size = request.validate()?;
-    owner.admit()?;
-    parents(session, request, owner, false).await?;
-    let path = request.path(&request.final_path);
-    regular(
-        &session
-            .sftp
-            .lstat(&path)
-            .await
-            .map_err(|_| Error::Transport)?
-            .attrs,
-        size,
-    )?;
-    owner.admit()?;
-    let handle = session
-        .sftp
-        .open(&path, OpenFlags::READ, FileAttributes::empty())
-        .await
-        .map_err(|_| Error::Transport)?
-        .handle;
-    regular(
-        &session
-            .sftp
-            .fstat(&handle)
-            .await
-            .map_err(|_| Error::Transport)?
-            .attrs,
-        size,
-    )?;
-    let mut hash = Sha256::new();
-    let mut offset = 0;
-    while offset < size {
-        owner.admit()?;
-        let wanted = (size - offset).min(32768) as u32;
-        let data = session
-            .sftp
-            .read(&handle, offset, wanted)
-            .await
-            .map_err(|_| Error::Transport)?
-            .data;
-        if data.is_empty() || data.len() > wanted as usize {
-            return Err(Error::Verification);
-        }
-        if let Some(file) = output.as_deref_mut() {
-            file.write_all(&data).map_err(|_| Error::Local)?;
-        }
-        hash.update(&data);
-        offset += data.len() as u64;
-    }
-    match session.sftp.read(&handle, size, 1).await {
-        Err(SftpError::Status(status)) if status.status_code == StatusCode::Eof => {}
-        _ => return Err(Error::Verification),
-    }
-    regular(
-        &session
-            .sftp
-            .fstat(&handle)
-            .await
-            .map_err(|_| Error::Transport)?
-            .attrs,
-        size,
-    )?;
-    ack(session
-        .sftp
-        .close(handle)
-        .await
-        .map_err(|_| Error::Transport)?)?;
-    if <[u8; 32]>::from(hash.finalize()) != request.sha256 {
-        return Err(Error::Verification);
-    }
-    parents(session, request, owner, false).await?;
-    owner.admit()?;
-    Ok(())
-}
+
 pub async fn download(
     session: &Session,
     request: &Request,
@@ -163,6 +78,7 @@ pub async fn download(
     output.sync_all().map_err(|_| Error::Local)?;
     Ok(())
 }
+
 pub async fn publish(
     session: &Session,
     request: &Request,
@@ -170,9 +86,8 @@ pub async fn publish(
     snapshot: &mut File,
 ) -> Result<()> {
     let size = request.validate()?;
-    if !snapshot.metadata().map_err(|_| Error::Local)?.is_file()
-        || snapshot.metadata().map_err(|_| Error::Local)?.len() != size
-    {
+    let meta = snapshot.metadata().map_err(|_| Error::Local)?;
+    if !meta.is_file() || meta.len() != size {
         return Err(Error::Source);
     }
     snapshot
@@ -213,22 +128,42 @@ pub async fn publish(
     if canonical.files.len() != 1 || canonical.files[0].filename != stage {
         return Err(Error::Root);
     }
-    let mut offset = 0;
+    let mut offset = 0u64;
+    let mut completed = 0usize;
     let mut hash = Sha256::new();
-    let mut buffer = [0u8; 32768];
+    let mut buffer = vec![0u8; CHUNK_SIZE];
+    let mut in_flight: JoinSet<Result<()>> = JoinSet::new();
     while offset < size {
-        owner.admit()?;
-        let count = (size - offset).min(buffer.len() as u64) as usize;
+        if in_flight.len() >= PIPELINE_DEPTH {
+            in_flight
+                .join_next()
+                .await
+                .ok_or(Error::Transport)?
+                .map_err(|_| Error::Transport)??;
+            completed += 1;
+            if completed.is_multiple_of(PIPELINE_DEPTH) {
+                owner.admit()?;
+            }
+        }
+        let count = (size - offset).min(CHUNK_SIZE as u64) as usize;
         snapshot
             .read_exact(&mut buffer[..count])
             .map_err(|_| Error::Source)?;
         hash.update(&buffer[..count]);
-        ack(session
-            .sftp
-            .write(&handle, offset, buffer[..count].to_vec())
-            .await
-            .map_err(|_| Error::Transport)?)?;
+        let chunk = buffer[..count].to_vec();
+        let pos = offset;
+        let sftp = session.sftp.clone();
+        let h = handle.clone();
+        in_flight.spawn(async move {
+            ack(sftp
+                .write(h, pos, chunk)
+                .await
+                .map_err(|_| Error::Transport)?)
+        });
         offset += count as u64;
+    }
+    while let Some(res) = in_flight.join_next().await {
+        res.map_err(|_| Error::Transport)??;
     }
     if snapshot.read(&mut buffer[..1]).map_err(|_| Error::Source)? != 0
         || <[u8; 32]>::from(hash.finalize()) != request.sha256

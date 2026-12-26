@@ -20,6 +20,7 @@ final class IosSmbQueue {
     private let cancelLock = NSLock()
     private var cancelled = false
     func cancel() { cancelLock.lock(); cancelled = true; cancelLock.unlock() }
+    var isCancelled: Bool { cancelLock.lock(); defer { cancelLock.unlock() }; return cancelled }
     func checkCancellation() throws { cancelLock.lock(); defer { cancelLock.unlock() }; if cancelled { throw IosSmbFailure(code: "cancelled") } }
     let captured: IosSmbProfileCapture
     let sources: IosSmbSources
@@ -197,9 +198,13 @@ final class IosSmbQueue {
         }
       }
       let cancelled = { (try? self.check(value)) == nil }
-      try IosSmbFiles(profiles: profiles, snapshots: snapshots, track: track).run(cancelled: cancelled)
+      let fastCancelled: () -> Bool = {
+        value.isCancelled || self.interruptible?.token != value.token || !(self.foreground || value.lease != nil)
+      }
+      defer { profiles.closeSession() }
+      try IosSmbFiles(profiles: profiles, snapshots: snapshots, track: track).run(cancelled: cancelled, fastCancelled: fastCancelled)
       try check(value)
-      try IosSmbPhotos(profiles: profiles, snapshots: snapshots, track: track).run(cancelled: cancelled)
+      try IosSmbPhotos(profiles: profiles, snapshots: snapshots, track: track).run(cancelled: cancelled, fastCancelled: fastCancelled)
       finish(value, error: nil)
     } catch { finish(value, error: Self.code(error)) }
   }

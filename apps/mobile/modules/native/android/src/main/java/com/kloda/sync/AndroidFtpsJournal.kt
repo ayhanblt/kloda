@@ -212,7 +212,10 @@ internal class AndroidFtpsJournal(val database: SQLiteDatabase) {
       database.setTransactionSuccessful()
     } finally { database.endTransaction() }
   }
+  private val mutationCounter = java.util.concurrent.atomic.AtomicLong(0L)
+  fun mutationGeneration(): Long = mutationCounter.get()
   fun invalidate() = synchronized(AndroidSyncJournal.sourceLock) {
+    mutationCounter.incrementAndGet()
     database.execSQL("UPDATE ftps_context SET revision=? WHERE id=1", arrayOf(UUID.randomUUID().toString()))
   }
   fun bindSources(binding: String): String = synchronized(AndroidSyncJournal.sourceLock) {
@@ -244,6 +247,7 @@ internal class AndroidFtpsJournal(val database: SQLiteDatabase) {
     } finally { database.endTransaction() }
   }
   fun confirmProfile(target: FtpsTarget) = synchronized(AndroidSyncJournal.sourceLock) {
+    mutationCounter.incrementAndGet()
     database.execSQL("UPDATE ftps_profile SET ready=1 WHERE id=1 AND target=? AND ready=0", arrayOf(target.json().toString()))
     if (!profileCurrent(target)) throw FtpsFailure("context_changed")
   }

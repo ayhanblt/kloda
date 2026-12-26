@@ -152,8 +152,9 @@ pub unsafe extern "C" fn kloda_sftp_probe_fingerprint(
         {
             return Err(Error::Invalid);
         }
-        let raw_addr = std::str::from_utf8(unsafe { std::slice::from_raw_parts(address, address_len) })
-            .map_err(|_| Error::Invalid)?;
+        let raw_addr =
+            std::str::from_utf8(unsafe { std::slice::from_raw_parts(address, address_len) })
+                .map_err(|_| Error::Invalid)?;
         let ip: std::net::IpAddr = raw_addr.parse().map_err(|_| Error::Invalid)?;
         stream.set_nonblocking(true).map_err(|_| Error::Transport)?;
         let runtime = tokio::runtime::Builder::new_current_thread()

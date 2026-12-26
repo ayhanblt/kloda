@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 export const root = fileURLToPath(new URL('../', import.meta.url));
 export const crate = join(root, 'packages/pairing-native');
-export const targetDirectory = join(crate, 'target');
+export const workspaceManifest = join(root, 'Cargo.toml');
+export const targetDirectory = join(root, 'target');
 // Bare versions follow rustup's default host, which may be GNU on Windows.
 export const rustToolchain = process.platform === 'win32'
   ? `1.99.0-${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-pc-windows-msvc`
@@ -63,13 +64,13 @@ export function requireFile(path, executable = false) {
   return path;
 }
 
-export function buildCargo(args, environment = {}) {
+export function buildCargo(args, environment = {}, manifestPath = workspaceManifest) {
   const selected = spawnSync('rustup', ['which', '--toolchain', rustToolchain, 'rustc'], { encoding: 'utf8' });
   if (selected.error || selected.status !== 0) throw new Error(`Unable to locate Rust ${rustToolchain} compiler.`);
   const compiler = requireFile(selected.stdout.trim(), true);
   const result = spawnSync('rustup', [
     'run', rustToolchain, 'cargo', 'build', '--locked', '--release',
-    '--manifest-path', join(crate, 'Cargo.toml'),
+    '--manifest-path', manifestPath,
     '--target-dir', targetDirectory, '--no-default-features', ...args,
   ], { cwd: root, env: { ...process.env, ...environment, RUSTC: compiler }, stdio: 'inherit' });
   if (result.error) throw new Error(`Unable to run Cargo: ${result.error.message}`);

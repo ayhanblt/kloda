@@ -12,11 +12,8 @@ android-jni = ["dep:jni"]
 [dependencies]
 jni = { version = "=0.21.1", optional = true, default-features = false }
 suppaftp = { version = "=12.2.1", default-features = false, features = ["rustls-ring"] }
-webpki-roots = "=1.0.11"
-serde = { version = "=1.0.228", features = ["derive"] }
+webpki-roots = "=1.0.12"
+serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 sha2 = "=0.11.1"
 zeroize = { version = "=1.9.1", features = ["serde"] }
-[profile.dev]
-debug = 0
-incremental = false

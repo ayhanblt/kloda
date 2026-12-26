@@ -20,6 +20,7 @@ final class IosFtpsQueue {
     private let cancelLock = NSLock()
     private var cancelled = false
     func cancel() { cancelLock.lock(); cancelled = true; cancelLock.unlock() }
+    var isCancelled: Bool { cancelLock.lock(); defer { cancelLock.unlock() }; return cancelled }
     func checkCancellation() throws { cancelLock.lock(); defer { cancelLock.unlock() }; if cancelled { throw IosFtpsFailure(code: "cancelled") } }
     let captured: IosFtpsProfileCapture
     let sources: IosFtpsSources
@@ -197,9 +198,13 @@ final class IosFtpsQueue {
         }
       }
       let cancelled = { (try? self.check(value)) == nil }
-      try IosFtpsFiles(profiles: profiles, snapshots: snapshots, track: track).run(cancelled: cancelled)
+      let fastCancelled: () -> Bool = {
+        value.isCancelled || self.interruptible?.token != value.token || !(self.foreground || value.lease != nil)
+      }
+      defer { profiles.closeSession() }
+      try IosFtpsFiles(profiles: profiles, snapshots: snapshots, track: track).run(cancelled: cancelled, fastCancelled: fastCancelled)
       try check(value)
-      try IosFtpsPhotos(profiles: profiles, snapshots: snapshots, track: track).run(cancelled: cancelled)
+      try IosFtpsPhotos(profiles: profiles, snapshots: snapshots, track: track).run(cancelled: cancelled, fastCancelled: fastCancelled)
       finish(value, error: nil)
     } catch { finish(value, error: Self.code(error)) }
   }

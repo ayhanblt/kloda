@@ -95,13 +95,13 @@ def inspect(path):
             try:
                 check(data)
                 layout = relro_safety(segments64(data))
-                if name in ('lib/arm64-v8a/libkloda_pairing_native.so', 'lib/x86_64/libkloda_pairing_native.so'):
-                    assert has_signaling_url(data), 'Missing KLODA_REMOTE_SIGNALING_URL in libkloda_pairing_native.so'
+                if name in ('lib/arm64-v8a/libkloda_core.so', 'lib/x86_64/libkloda_core.so'):
+                    assert has_signaling_url(data), 'Missing KLODA_REMOTE_SIGNALING_URL in libkloda_core.so'
                 error = None
             except AssertionError as failure:
                 layout, error = 'UNVERIFIED', str(failure)
             rows.append({'path': name, 'relro': layout, 'error': error, 'sha256': hashlib.sha256(data).hexdigest()})
-    assert all(any(row['path'] == f'lib/{abi}/libkloda_pairing_native.so' for row in rows) for abi in ('arm64-v8a', 'x86_64')), 'Missing Kloda ABI'
+    assert all(any(row['path'] == f'lib/{abi}/libkloda_core.so' for row in rows) for abi in ('arm64-v8a', 'x86_64')), 'Missing Kloda ABI'
     return {'apkSha256': hashlib.sha256(Path(path).read_bytes()).hexdigest(), 'elf64Count': len(rows),
             'status': 'PASS' if all(row['error'] is None for row in rows) else 'UNVERIFIED',
             'scope': 'ELF64 LOAD alignment and documented RELRO layout only; no runtime or ZIP/signature guarantee', 'libraries': rows}

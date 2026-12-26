@@ -35,8 +35,29 @@ internal class AndroidSmbProfiles(context: Context, private val journal: Android
     currentSourceAndRoute: () -> Boolean, completedSource: () -> Boolean = currentSourceAndRoute) = socket.use {
     val captured = capture() ?: throw SmbFailure("profile_missing")
     if (job.target != captured.profile.target || job.context != captured.context) throw SmbFailure("context_changed")
+    val startGen = journal.mutationGeneration()
     AndroidSmbPublication.runBound(journal, job, snapshot, captured.profile.password, it,
-      current = { current(captured) && currentSourceAndRoute() },
+      current = { journal.mutationGeneration() == startGen && currentSourceAndRoute() },
       completed = { current(captured) && completedSource() })
+  }
+  fun markIssue(job: SmbUpload, code: Int) { runCatching { journal.markIssue(job, code) } }
+  fun openSession(job: SmbUpload, socket: ParcelFileDescriptor, currentSourceAndRoute: () -> Boolean): Long {
+    val captured = capture() ?: throw SmbFailure("profile_missing")
+    if (job.target != captured.profile.target || job.context != captured.context) throw SmbFailure("context_changed")
+    val startGen = journal.mutationGeneration()
+    return AndroidSmbPublication.openSession(journal, job, captured.profile.password, socket) {
+      journal.mutationGeneration() == startGen && currentSourceAndRoute()
+    }
+  }
+  fun publishSession(handle: Long, job: SmbUpload, snapshot: ParcelFileDescriptor,
+    currentSourceAndRoute: () -> Boolean, completedSource: () -> Boolean = currentSourceAndRoute,
+    alreadyInserted: Boolean = false, allowPreAckRetry: Boolean = false): SessionPublishResult {
+    val captured = capture() ?: throw SmbFailure("profile_missing")
+    if (job.target != captured.profile.target || job.context != captured.context) throw SmbFailure("context_changed")
+    val startGen = journal.mutationGeneration()
+    return AndroidSmbPublication.runSession(handle, journal, job, snapshot, captured.profile.password,
+      current = { journal.mutationGeneration() == startGen && currentSourceAndRoute() },
+      completed = { current(captured) && completedSource() },
+      alreadyInserted = alreadyInserted, allowPreAckRetry = allowPreAckRetry)
   }
 }

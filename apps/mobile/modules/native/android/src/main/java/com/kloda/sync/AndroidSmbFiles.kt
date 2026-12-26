@@ -6,10 +6,10 @@ import android.os.Looper
 internal class AndroidSmbFiles(private val app: Context, private val journal: AndroidSmbJournal,
   private val profiles: AndroidSmbProfiles, private val lan: AndroidSmbLan, private val track: (SmbUpload) -> Unit = {},
   private val onItemDone: (Long) -> Unit = {}) {
-  fun run(cancelled: () -> Boolean) { execute(null, null, cancelled) }
+  fun run(cancelled: () -> Boolean, fastCancelled: () -> Boolean = cancelled) { execute(null, null, cancelled, fastCancelled) }
   fun keepBoth(original: String, request: java.util.UUID, cancelled: () -> Boolean): SmbUpload =
-    execute(original, request, cancelled) ?: throw SmbFailure("source_unavailable")
-  private fun execute(original: String?, request: java.util.UUID?, cancelled: () -> Boolean): SmbUpload? {
+    execute(original, request, cancelled, cancelled) ?: throw SmbFailure("source_unavailable")
+  private fun execute(original: String?, request: java.util.UUID?, cancelled: () -> Boolean, fastCancelled: () -> Boolean): SmbUpload? {
     if (Looper.myLooper() == Looper.getMainLooper()) throw SmbFailure("worker_required")
     val installation = journal.installation()
     val sources = AndroidSmbSources.capture(app, journal)
@@ -58,7 +58,7 @@ internal class AndroidSmbFiles(private val app: Context, private val journal: An
             check(); snapshots.checkAccess(tree, file.reference)
             if (snapshots.currentDigest(tree, file.reference) != staged.digest) throw SmbFailure("source_changed")
             check(); true
-          }) { check(); snapshots.checkAccess(tree, file.reference); true }
+          }) { !fastCancelled() }
           track(completed)
           if (reliable) journal.recordCompletedRevision(completed, file.revision)
           if (review == null) onItemDone(file.size)

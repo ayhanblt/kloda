@@ -17,7 +17,7 @@ internal object AndroidFtpsRuntime {
   }
   fun supported(): Boolean = BuildConfig.KLODA_FTPS_NATIVE && android.os.Build.VERSION.SDK_INT >= 33
   private fun create(context: Context, admission: (FtpsRun) -> Boolean): AndroidFtpsQueue {
-    System.loadLibrary("kloda_ftps_native")
+    System.loadLibrary("kloda_core")
     val directory = java.io.File(context.noBackupFilesDir, "kloda-ftps")
     if (!directory.isDirectory && !directory.mkdirs()) throw FilesFailure("storage_failure")
     android.system.Os.chmod(directory.path, 448)

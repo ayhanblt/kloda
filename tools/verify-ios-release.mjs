@@ -178,13 +178,13 @@ check('No test/fixture CA markers in release configs', () => {
   assert.equal(hits.length, 0, `Test CA markers found in release configs: ${hits.join(', ')}`);
 });
 
-check('iOS native pairing signaling URL embedded', () => {
+check('iOS native core signaling URL embedded', () => {
   const deviceLib = join(
     nativeModulesIosDir,
-    'NativePairing/KlodaPairingNative.xcframework/ios-arm64/libkloda_pairing_native.a',
+    'NativeCore/KlodaCore.xcframework/ios-arm64/libkloda_core.a',
   );
   if (existsSync(deviceLib)) {
-    assertBinaryHasSignalingUrl(deviceLib, 'iOS device libkloda_pairing_native.a');
+    assertBinaryHasSignalingUrl(deviceLib, 'iOS device libkloda_core.a');
   }
 });
 

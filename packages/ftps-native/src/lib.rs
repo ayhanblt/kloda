@@ -1,10 +1,12 @@
 #[cfg(all(unix, feature = "android-jni"))]
-mod android_jni;
+pub mod android_jni;
 // Explicit FTPS wire engine. Native owners retain socket, source and credential authority.
 #[cfg(unix)]
 pub mod bridge;
 mod request;
 mod session;
+#[cfg(unix)]
+pub mod session_handle;
 mod transfer;
 pub use request::Request;
 pub use session::Session;

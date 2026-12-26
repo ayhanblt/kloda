@@ -17,7 +17,7 @@ internal object AndroidSftpRuntime {
   }
   fun supported(): Boolean = BuildConfig.KLODA_SFTP_NATIVE && android.os.Build.VERSION.SDK_INT >= 33
   private fun create(context: Context, admission: (SftpRun) -> Boolean): AndroidSftpQueue {
-    System.loadLibrary("kloda_sftp_native")
+    System.loadLibrary("kloda_core")
     val directory = java.io.File(context.noBackupFilesDir, "kloda-sftp")
     if (!directory.isDirectory && !directory.mkdirs()) throw FilesFailure("storage_failure")
     android.system.Os.chmod(directory.path, 448)

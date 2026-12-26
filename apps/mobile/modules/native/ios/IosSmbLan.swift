@@ -8,6 +8,12 @@ private func lanWithSocket(_ address: UnsafePointer<UInt8>, _ length: Int, _ por
   _ worker: LanWorker?, _ context: UnsafeMutableRawPointer?) -> Int32
 @_silgen_name("kloda_ios_lan_current")
 private func lanCurrent(_ lease: UnsafeRawPointer?) -> Int32
+@_silgen_name("kloda_ios_lan_lease_open")
+func klodaIosSmbLeaseOpen(_ address: UnsafePointer<UInt8>, _ length: Int, _ port: UInt16, _ outSocket: UnsafeMutablePointer<Int32>) -> UInt64
+@_silgen_name("kloda_ios_lan_lease_check")
+func klodaIosSmbLeaseCheck(_ leaseId: UInt64) -> Int32
+@_silgen_name("kloda_ios_lan_lease_close")
+func klodaIosSmbLeaseClose(_ leaseId: UInt64)
 
 private final class SmbLanWorker {
   let profiles: IosSmbProfiles
@@ -43,16 +49,7 @@ extension IosSmbProfiles {
     try job.validate()
     guard let captured = try capture(), captured.profile.target == job.target, captured.context == job.context,
       try currentSource() else { throw IosSmbFailure(code: "context_changed") }
-    let owner = SmbLanWorker(profiles: self, job: job, snapshot: snapshot, currentSource: currentSource, completedSource: completedSource ?? currentSource)
-    let bytes = Array(job.target.address.utf8)
-    let result = withExtendedLifetime(owner) { bytes.withUnsafeBufferPointer { buffer in
-      lanWithSocket(buffer.baseAddress!, bytes.count, UInt16(job.target.port), { context, socket, lease in
-        guard let context, let lease else { return 1 }
-        return Unmanaged<SmbLanWorker>.fromOpaque(context).takeUnretainedValue().run(socket: socket, lease: lease)
-      }, Unmanaged.passUnretained(owner).toOpaque())
-    } }
-    if let error = owner.error { throw error }
-    guard result == 0 else { throw IosSmbFailure(code: "lan_unavailable") }
+    try publishWithSession(job: job, snapshot: snapshot, currentSource: currentSource, completedSource: completedSource ?? currentSource)
   }
 }
 #endif

@@ -2,14 +2,13 @@
 use crate::{
     NegotiatedSmb,
     bridge::{Receipt, ReceiptCallback, Request, result_code},
-    publication::{NativeReceipt, Publication, PublishError},
+    publication::{NativeReceipt, Publication, PublishError, read_pipelined},
 };
-use sha2::{Digest, Sha256};
 use smb2::client::Tree;
 use std::{
     ffi::c_void,
     fs::File,
-    io::{Seek, SeekFrom, Write},
+    io::{Seek, SeekFrom},
     net::TcpStream,
     os::{fd::FromRawFd, unix::fs::MetadataExt},
     panic::{AssertUnwindSafe, catch_unwind},
@@ -114,26 +113,14 @@ pub unsafe extern "C" fn kloda_smb_read_bound(
                     let reader = tree
                         .open_file_reader(conn.clone(), &request.final_path)
                         .await?;
-                    if reader.info().is_directory || reader.size() != size {
-                        return Err(PublishError::VerificationFailed);
-                    }
-                    let mut hash = Sha256::new();
-                    let mut offset = 0;
-                    while offset < size {
-                        receipt.admit()?;
-                        let length = (size - offset).min(65536);
-                        let bytes = reader.read_at(offset, length).await?;
-                        if bytes.len() as u64 != length {
-                            return Err(PublishError::VerificationFailed);
-                        }
-                        output.write_all(&bytes)?;
-                        hash.update(&bytes);
-                        offset += length;
-                    }
-                    reader.close().await?;
-                    if hash.finalize().as_slice() != request.sha256 {
-                        return Err(PublishError::VerificationFailed);
-                    }
+                    read_pipelined(
+                        reader,
+                        size,
+                        request.sha256,
+                        Some(&mut output),
+                        &mut receipt,
+                    )
+                    .await?;
                     output.sync_all()?;
                     receipt.admit()?;
                     Ok(())
@@ -144,7 +131,13 @@ pub unsafe extern "C" fn kloda_smb_read_bound(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{io::Read, net::TcpListener, os::fd::IntoRawFd, os::unix::fs::OpenOptionsExt};
+    use sha2::{Digest, Sha256};
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+        os::fd::IntoRawFd,
+        os::unix::fs::OpenOptionsExt,
+    };
     unsafe extern "C" fn refuse(_: *mut c_void, _: i32, _: u64) -> i32 {
         1
     }

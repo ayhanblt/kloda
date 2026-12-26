@@ -35,8 +35,30 @@ internal class AndroidFtpsProfiles(context: Context, private val journal: Androi
     currentSourceAndRoute: () -> Boolean, completedSource: () -> Boolean = currentSourceAndRoute) = socket.use {
     val captured = capture() ?: throw FtpsFailure("profile_missing")
     if (job.target != captured.profile.target || job.context != captured.context) throw FtpsFailure("context_changed")
+    val startGen = journal.mutationGeneration()
     AndroidFtpsPublication.runBound(journal, job, snapshot, captured.profile.password, it, connect,
-      current = { current(captured) && currentSourceAndRoute() },
+      current = { journal.mutationGeneration() == startGen && currentSourceAndRoute() },
       completed = { current(captured) && completedSource() })
+  }
+  fun markIssue(job: FtpsUpload, code: Int) { runCatching { journal.markIssue(job, code) } }
+  fun openSession(job: FtpsUpload, socket: ParcelFileDescriptor, connect: (String, Int) -> Int,
+    currentSourceAndRoute: () -> Boolean): Long {
+    val captured = capture() ?: throw FtpsFailure("profile_missing")
+    if (job.target != captured.profile.target || job.context != captured.context) throw FtpsFailure("context_changed")
+    val startGen = journal.mutationGeneration()
+    return AndroidFtpsPublication.openSession(journal, job, captured.profile.password, socket, connect) {
+      journal.mutationGeneration() == startGen && currentSourceAndRoute()
+    }
+  }
+  fun publishSession(handle: Long, job: FtpsUpload, snapshot: ParcelFileDescriptor, connect: (String, Int) -> Int,
+    currentSourceAndRoute: () -> Boolean, completedSource: () -> Boolean = currentSourceAndRoute,
+    alreadyInserted: Boolean = false, allowPreAckRetry: Boolean = false): SessionPublishResult {
+    val captured = capture() ?: throw FtpsFailure("profile_missing")
+    if (job.target != captured.profile.target || job.context != captured.context) throw FtpsFailure("context_changed")
+    val startGen = journal.mutationGeneration()
+    return AndroidFtpsPublication.runSession(handle, journal, job, snapshot, captured.profile.password, connect,
+      current = { journal.mutationGeneration() == startGen && currentSourceAndRoute() },
+      completed = { current(captured) && completedSource() },
+      alreadyInserted = alreadyInserted, allowPreAckRetry = allowPreAckRetry)
   }
 }

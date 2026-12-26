@@ -1,6 +1,6 @@
 //! SMB wire only. Native admission/receipts and product activation remain separate gates.
 #[cfg(all(unix, feature = "android-jni"))]
-mod android_jni;
+pub mod android_jni;
 #[cfg(unix)]
 pub mod bridge;
 #[cfg(unix)]
@@ -10,6 +10,8 @@ pub mod photo_manifest;
 pub mod publication;
 #[cfg(unix)]
 pub mod read_bound;
+#[cfg(unix)]
+pub mod session_handle;
 
 use async_trait::async_trait;
 use smb2::{

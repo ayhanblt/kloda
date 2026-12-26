@@ -126,3 +126,90 @@ fn publish_native<'local>(
         }
     }
 }
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kloda_sync_SmbNativeEngine_openSession<'local>(
+    mut env: JNIEnv<'local>,
+    _: JClass<'local>,
+    json: JString<'local>,
+    socket: jint,
+    callback: JObject<'local>,
+) -> jni::sys::jlong {
+    let socket = (socket >= 0).then(|| unsafe { File::from_raw_fd(socket) });
+    let Some(socket) = socket else { return -1 };
+    if json.is_null() || callback.is_null() {
+        return -1;
+    }
+    let json: String = match env.get_string(&json) {
+        Ok(value) => value.into(),
+        Err(_) => {
+            let _ = env.exception_clear();
+            return -1;
+        }
+    };
+    let mut owner = Receipt { env, callback };
+    let context = (&mut owner as *mut Receipt<'_>).cast();
+    let mut handle = 0u64;
+    let code = unsafe {
+        crate::session_handle::kloda_smb_session_open(
+            json.as_ptr(),
+            json.len(),
+            socket.into_raw_fd(),
+            Some(receipt),
+            context,
+            &mut handle,
+        )
+    };
+    if code == 0 && handle > 0 {
+        handle as jni::sys::jlong
+    } else {
+        -(code.max(1) as jni::sys::jlong)
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kloda_sync_SmbNativeEngine_publishSession<'local>(
+    mut env: JNIEnv<'local>,
+    _: JClass<'local>,
+    handle: jni::sys::jlong,
+    json: JString<'local>,
+    snapshot: jint,
+    callback: JObject<'local>,
+) -> jint {
+    let file = (snapshot >= 0).then(|| unsafe { File::from_raw_fd(snapshot) });
+    let Some(file) = file else { return 1 };
+    if handle <= 0 || json.is_null() || callback.is_null() {
+        return 1;
+    }
+    let json: String = match env.get_string(&json) {
+        Ok(value) => value.into(),
+        Err(_) => {
+            let _ = env.exception_clear();
+            return 1;
+        }
+    };
+    let mut owner = Receipt { env, callback };
+    let context = (&mut owner as *mut Receipt<'_>).cast();
+    unsafe {
+        crate::session_handle::kloda_smb_session_publish(
+            handle as u64,
+            json.as_ptr(),
+            json.len(),
+            file.into_raw_fd(),
+            Some(receipt),
+            context,
+        )
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kloda_sync_SmbNativeEngine_closeSession<'local>(
+    _env: JNIEnv<'local>,
+    _: JClass<'local>,
+    handle: jni::sys::jlong,
+) -> jint {
+    if handle <= 0 {
+        return 1;
+    }
+    unsafe { crate::session_handle::kloda_smb_session_close(handle as u64) }
+}

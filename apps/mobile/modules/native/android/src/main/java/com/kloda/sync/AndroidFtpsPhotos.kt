@@ -7,7 +7,7 @@ import java.io.ByteArrayInputStream
 internal class AndroidFtpsPhotos(private val app: Context, private val journal: AndroidFtpsJournal,
   private val profiles: AndroidFtpsProfiles, private val lan: AndroidFtpsLan, private val track: (FtpsUpload) -> Unit = {},
   private val onItemDone: (Long) -> Unit = {}) {
-  fun run(cancelled: () -> Boolean) {
+  fun run(cancelled: () -> Boolean, fastCancelled: () -> Boolean = cancelled) {
     if (Looper.myLooper() == Looper.getMainLooper()) throw FtpsFailure("worker_required")
     val sources = AndroidFtpsSources.capture(app, journal)
     val captured = profiles.capture() ?: throw FtpsFailure("profile_missing")
@@ -56,7 +56,7 @@ internal class AndroidFtpsPhotos(private val app: Context, private val journal: 
           metadata.assetId, metadata.name, "${metadata.assetId}/original", metadata.mimeType)
         val completed = snapshots.open(staged.id, staged.digest.size).use { descriptor ->
           snapshots.validate(staged.digest, descriptor)
-          publisher.publish(job, descriptor, completedSource = validate, currentSource = current)
+          publisher.publish(job, descriptor, completedSource = validate, currentSource = { !fastCancelled() })
         }
         track(completed)
         snapshots.discard(staged)
@@ -77,7 +77,7 @@ internal class AndroidFtpsPhotos(private val app: Context, private val journal: 
             FtpsPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal, source)
             FtpsPhotoManifestCodec.resourceReceipt(resource, manifest, captured.profile.target, journal, source) ?: throw FtpsFailure("manifest_invalid")
             validate()
-          }, currentSource = current)
+          }, currentSource = { !fastCancelled() })
           track(manifestReceipt)
           if (reliable) journal.recordCompletedRevision(manifestReceipt, revisionKey, cacheReference = file.reference, cacheSize = file.size)
         }

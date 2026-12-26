@@ -93,35 +93,24 @@ const llvmNm = join(sdk, 'ndk/27.1.12297006/toolchains/llvm/prebuilt', host, `bi
 assert(existsSync(llvmNm), `Missing Android NDK llvm-nm: ${llvmNm}`);
 
 for (const abi of ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86']) {
-  for (const lib of ['libkloda_pairing_native.so', 'libkloda_storage_native.so', 'libkloda_sftp_native.so', 'libkloda_ftps_native.so']) {
-    const path = join(root, 'apps/mobile/modules/native/android/src/main/jniLibs', abi, lib);
-    assert(existsSync(path), `Missing Android native lib: ${path}`);
-    const symbols = execFileSync(llvmNm, ['--dynamic', '--defined-only', path], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
-    assertNoFixtureSymbols(symbols, `Android ${abi}/${lib}`);
-    if (lib === 'libkloda_pairing_native.so') {
-      assert(symbols.includes('Java_com_kloda_sync_KlodaPairingJni_open'), `Missing JNI export in ${abi}/${lib}`);
-      assert(symbols.includes('Java_com_kloda_sync_KlodaPairingJni_transfer'), `Missing JNI export in ${abi}/${lib}`);
-    }
-  }
+  const path = join(root, 'apps/mobile/modules/native/android/src/main/jniLibs', abi, 'libkloda_core.so');
+  assert(existsSync(path), `Missing Android native lib: ${path}`);
+  const symbols = execFileSync(llvmNm, ['--dynamic', '--defined-only', path], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+  assertNoFixtureSymbols(symbols, `Android ${abi}/libkloda_core.so`);
+  assert(symbols.includes('Java_com_kloda_sync_KlodaPairingJni_open'), `Missing JNI export in ${abi}/libkloda_core.so`);
+  assert(symbols.includes('Java_com_kloda_sync_KlodaPairingJni_transfer'), `Missing JNI export in ${abi}/libkloda_core.so`);
 }
 
 if (process.platform === 'darwin') {
-  for (const [dir, lib] of [
-    ['NativePairing/KlodaPairingNative.xcframework', 'libkloda_pairing_native.a'],
-    ['NativeStorage/KlodaStorageNative.xcframework', 'libkloda_storage_native.a'],
-    ['NativeSftp/KlodaSftpNative.xcframework', 'libkloda_sftp_native.a'],
-    ['NativeFtps/KlodaFtpsNative.xcframework', 'libkloda_ftps_native.a'],
-  ]) {
-    const xc = join(root, 'apps/mobile/modules/native/ios', dir);
-    assert(existsSync(xc), `Missing iOS xcframework: ${xc}`);
-    const slices = readdirSync(xc, { withFileTypes: true }).filter((e) => e.isDirectory());
-    assert(slices.length >= 2, `Expected >=2 slices in ${dir}`);
-    for (const slice of slices) {
-      const archive = join(xc, slice.name, lib);
-      assert(existsSync(archive), `Missing iOS slice archive: ${archive}`);
-      const symbols = execFileSync('xcrun', ['nm', '--no-llvm-bc', '-gU', archive], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
-      assertNoFixtureSymbols(symbols, `iOS ${dir}/${slice.name}/${lib}`);
-    }
+  const xc = join(root, 'apps/mobile/modules/native/ios/NativeCore/KlodaCore.xcframework');
+  assert(existsSync(xc), `Missing iOS xcframework: ${xc}`);
+  const slices = readdirSync(xc, { withFileTypes: true }).filter((e) => e.isDirectory());
+  assert(slices.length >= 2, 'Expected >=2 slices in NativeCore/KlodaCore.xcframework');
+  for (const slice of slices) {
+    const archive = join(xc, slice.name, 'libkloda_core.a');
+    assert(existsSync(archive), `Missing iOS slice archive: ${archive}`);
+    const symbols = execFileSync('xcrun', ['nm', '--no-llvm-bc', '-gU', archive], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+    assertNoFixtureSymbols(symbols, `iOS NativeCore/KlodaCore.xcframework/${slice.name}/libkloda_core.a`);
   }
   const desktopNode = join(root, 'apps/desktop/dist/native/kloda_pairing.node');
   assert(existsSync(desktopNode), `Missing desktop native addon: ${desktopNode}`);

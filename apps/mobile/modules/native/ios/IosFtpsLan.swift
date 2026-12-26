@@ -27,6 +27,17 @@ private func lanConnect(_ lease: UnsafeRawPointer?, _ port: UInt16) -> Int32
 private func lanConnect(_ lease: UnsafeRawPointer?, _ port: UInt16) -> Int32
 #endif
 
+#if !KLODA_FTPS_OWNED_FIXTURE
+@_silgen_name("kloda_ios_lan_lease_open")
+func klodaIosFtpsLeaseOpen(_ address: UnsafePointer<UInt8>, _ length: Int, _ port: UInt16, _ outSocket: UnsafeMutablePointer<Int32>) -> UInt64
+@_silgen_name("kloda_ios_lan_lease_check")
+func klodaIosFtpsLeaseCheck(_ leaseId: UInt64) -> Int32
+@_silgen_name("kloda_ios_lan_lease_connect")
+func klodaIosFtpsLeaseConnect(_ leaseId: UInt64, _ port: UInt16) -> Int32
+@_silgen_name("kloda_ios_lan_lease_close")
+func klodaIosFtpsLeaseClose(_ leaseId: UInt64)
+#endif
+
 private final class FtpsLanWorker {
   let profiles: IosFtpsProfiles
   let job: IosFtpsUpload
@@ -64,6 +75,9 @@ extension IosFtpsProfiles {
     try job.validate()
     guard let captured = try capture(), captured.profile.target == job.target, captured.context == job.context,
       try currentSource() else { throw IosFtpsFailure(code: "context_changed") }
+    #if !KLODA_FTPS_OWNED_FIXTURE
+    try publishWithSession(job: job, snapshot: snapshot, currentSource: currentSource, completedSource: completedSource ?? currentSource)
+    #else
     let owner = FtpsLanWorker(profiles: self, job: job, snapshot: snapshot, currentSource: currentSource, completedSource: completedSource ?? currentSource)
     let bytes = Array(job.target.address.utf8)
     let result = withExtendedLifetime(owner) { bytes.withUnsafeBufferPointer { buffer in
@@ -74,6 +88,7 @@ extension IosFtpsProfiles {
     } }
     if let error = owner.error { throw error }
     guard result == 0 else { throw IosFtpsFailure(code: "lan_unavailable") }
+    #endif
   }
 }
 #endif

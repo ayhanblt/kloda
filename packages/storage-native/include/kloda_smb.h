@@ -29,4 +29,9 @@ int32_t kloda_smb_publish_bound(const uint8_t *json, size_t length,
  * receipt and independently fences destination publication. No DNS/new connection. */
 int32_t kloda_smb_read_bound(const uint8_t *json, size_t length,
     int32_t output_fd, int32_t socket_fd, kloda_smb_receipt callback, void *context);
+int32_t kloda_smb_session_open(const uint8_t *json, size_t length,
+    int32_t socket_fd, kloda_smb_receipt callback, void *context, uint64_t *out_handle);
+int32_t kloda_smb_session_publish(uint64_t handle, const uint8_t *json, size_t length,
+    int32_t snapshot_fd, kloda_smb_receipt callback, void *context);
+int32_t kloda_smb_session_close(uint64_t handle);
 #endif
