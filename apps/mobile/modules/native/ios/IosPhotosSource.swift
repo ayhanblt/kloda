@@ -198,22 +198,20 @@ enum IosPhotosSource {
       do { try check() } catch { state.fail(error) }
       if state.failed && !cancelled { manager.cancelDataRequest(request); cancelled = true }
     }
-    let total = try state.result()
+    let (total, hash) = try state.result()
     try check()
-    guard fsync(handle.fileDescriptor) == 0, fcntl(handle.fileDescriptor, F_FULLFSYNC) == 0 else {
+    guard fchmod(handle.fileDescriptor, 0o400) == 0, fsync(handle.fileDescriptor) == 0 else {
       throw IosFilesSource.ioFailure()
     }
-    let before = try IosFilesSource.metadata(handle.fileDescriptor)
-    let (hash, size) = try IosFilesSource.hash(handle.fileDescriptor, maxBytes: total, cancelled: {
-      do { try check(); return false } catch { return true }
-    })
-    guard size == total, IosFilesSource.unchanged(before, try IosFilesSource.metadata(handle.fileDescriptor)) else {
+    let meta = try IosFilesSource.metadata(handle.fileDescriptor)
+    guard meta.st_size == total else {
       throw failure("source_changed")
     }
+    snapshots.markFreshlyStaged(name)
     try check()
     retained = true
     return IosPhotosExportedResource(role: "resource-\(resource.type.rawValue)", name: resource.originalFilename,
-      mimeType: mime, sha256: hash, size: size, snapshot: name)
+      mimeType: mime, sha256: hash, size: total, snapshot: name)
   }
   static func remotePhotoPath(role: String, name: String) -> String {
     switch role {
@@ -247,6 +245,8 @@ enum IosPhotosSource {
     private var done = false
     private var count: Int64 = 0
     private var nextDiskCheck: Int64 = diskCheckStride
+    private var digest = SHA256()
+    private var lastCheck: CFAbsoluteTime = 0
     init(handle: FileHandle, check: @escaping () throws -> Void, enforceDiskFloor: Bool = false) {
       self.handle = handle; self.check = check; self.enforceDiskFloor = enforceDiskFloor
     }
@@ -256,7 +256,11 @@ enum IosPhotosSource {
       condition.lock(); defer { condition.unlock() }
       guard error == nil, !done else { return }
       do {
-        try check()
+        let now = CFAbsoluteTimeGetCurrent()
+        if now - lastCheck >= 0.5 {
+          try check()
+          lastCheck = now
+        }
         let (next, overflow) = count.addingReportingOverflow(Int64(data.count))
         guard !overflow else { throw IosPhotosSource.failure("review_required") }
         if enforceDiskFloor && next >= nextDiskCheck {
@@ -268,14 +272,19 @@ enum IosPhotosSource {
         try data.withUnsafeBytes { bytes in
           var offset = 0
           while offset < bytes.count {
-            try check()
-            let written = Darwin.write(handle.fileDescriptor, bytes.baseAddress!.advanced(by: offset), min(65_536, bytes.count - offset))
+            let innerNow = CFAbsoluteTimeGetCurrent()
+            if innerNow - lastCheck >= 0.5 {
+              try check()
+              lastCheck = innerNow
+            }
+            let written = Darwin.write(handle.fileDescriptor, bytes.baseAddress!.advanced(by: offset), min(262_144, bytes.count - offset))
             if written < 0 && errno == EINTR { continue }
             guard written > 0 else {
               throw errno == ENOSPC ? IosPhotosSource.failure("local_storage_full") : IosFilesSource.ioFailure()
             }
             offset += written
           }
+          digest.update(bufferPointer: bytes)
         }
         count = next
       } catch { self.error = error }
@@ -296,11 +305,11 @@ enum IosPhotosSource {
       if !done { _ = condition.wait(until: Date(timeIntervalSinceNow: 0.05)) }
       return done
     }
-    func result() throws -> Int64 {
+    func result() throws -> (Int64, String) {
       condition.lock(); defer { condition.unlock() }
       if let error { throw error }
       guard done else { throw IosPhotosSource.failure("source_unavailable") }
-      return count
+      return (count, IosFilesSource.encoded(Data(digest.finalize())))
     }
   }
 }

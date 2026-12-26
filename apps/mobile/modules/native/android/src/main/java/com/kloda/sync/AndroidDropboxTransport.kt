@@ -29,8 +29,7 @@ internal class AndroidDropboxTransport(private val context: Context, private val
   override fun upload(path: String, job: WebDavUpload) {
     if (!snapshots.webdav) throw FilesFailure("snapshot_unavailable")
     val commit = JSONObject().put("path", full(path)).put("mode", "add").put("autorename", false).put("mute", true).put("strict_conflict", true)
-    snapshots.open(job.snapshot, job.size).use { descriptor ->
-      snapshots.validate(FilesDigest(job.sha256, job.size), descriptor)
+    snapshots.openForUpload(job.snapshot, FilesDigest(job.sha256, job.size)).use { descriptor ->
       // Every exchange reads its own duplicate from offset 0, so a resend after a token refresh sends the same bytes.
       val reopen = {
         val own = android.os.ParcelFileDescriptor.dup(descriptor.fileDescriptor)

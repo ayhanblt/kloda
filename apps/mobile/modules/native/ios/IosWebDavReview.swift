@@ -85,7 +85,18 @@ final class IosWebDavReview {
               } else { try IosWebDavContext.complete(upload, profile: profile, journal: journal) }
             }
           })
-        guard try sender.review(id, action: action, validate: validation.validate), try journal.find(id)?.phase == "completed" else { throw IosWebDavFailure.code("review_required") }
+        let directForReview: IosDirectSource? = (value.phase == "prepared" && value.kind == "file" && !snapshots.exists(value.snapshot))
+          ? try validation.openDirectFileForReview(value) : nil
+        defer { directForReview?.close() }
+        let ok: Bool
+        if let directForReview {
+          ok = try snapshots.withActiveDirect(value.snapshot, url: directForReview.fileURL, fd: directForReview.descriptor.fileDescriptor) {
+            try sender.review(id, action: action, validate: validation.validate)
+          }
+        } else {
+          ok = try sender.review(id, action: action, validate: validation.validate)
+        }
+        guard ok, try journal.find(id)?.phase == "completed" else { throw IosWebDavFailure.code("review_required") }
         return ["state": "completed"]
       }
       self.lock.lock(); if self.active == token { self.active = nil }; self.lock.unlock()

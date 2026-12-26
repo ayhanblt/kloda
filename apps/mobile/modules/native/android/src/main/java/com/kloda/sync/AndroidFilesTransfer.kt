@@ -68,10 +68,12 @@ internal class AndroidFilesTransfer(
 
   fun status(job: FilesJob): FilesAck = request(JSONObject().put("kind", "status").put("id", job.operationId), job)
 
-  fun chunk(job: FilesJob, descriptor: Int): FilesAck {
+  fun chunk(job: FilesJob, descriptor: Int, direct: Boolean = false): FilesAck {
     val length = minOf(1_048_576L, job.size - job.offset)
-    val ack = request(JSONObject().put("kind", "chunk").put("id", job.operationId)
-      .put("offset", job.offset).put("length", length), job, descriptor)
+    val cmd = JSONObject().put("kind", "chunk").put("id", job.operationId)
+      .put("offset", job.offset).put("length", length)
+    if (direct) cmd.put("direct", true)
+    val ack = request(cmd, job, descriptor)
     if (ack.offset != job.offset + length) throw FilesFailure("outcome_unknown")
     return ack
   }

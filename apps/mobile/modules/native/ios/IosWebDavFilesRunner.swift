@@ -39,22 +39,18 @@ final class IosWebDavFilesRunner {
       try publisher.trackCompleted(cached)
       return
     }
-    let fingerprint = try IosFilesSource.read(bookmark: source.bookmark, file: file, cancelled: cancelled) { fd, _, wire in
-      let (hash, size) = try IosFilesSource.hash(fd, maxBytes: file.size, cancelled: self.cancelled)
-      guard size == file.size else { throw IosWebDavFailure.code("source_changed") }
-      return (hash: hash, size: size, wire: wire)
-    }
-    let completed = try publisher.publish(source: source.id, reference: file.reference, path: path,
-      revision: file.revision, sha256: fingerprint.hash, size: fingerprint.size, sourceIdentity: "files:" + fingerprint.wire, prepare: {
-        let prepared = try self.publisher.snapshots.prepare(sourceId: source.id, bookmark: source.bookmark, file: file, cancelled: self.cancelled)
-        guard prepared.sha256 == fingerprint.hash, prepared.size == fingerprint.size, prepared.wireSourceId == fingerprint.wire else {
-          try self.publisher.snapshots.discard(prepared.snapshot); throw IosWebDavFailure.code("source_changed")
-        }
-        return prepared.snapshot
-      }, validate: {
+    let direct = try IosFilesSource.openDirect(bookmark: source.bookmark, file: file, cancelled: cancelled)
+    defer { direct.close() }
+    let completed = try publisher.publish(
+      source: source.id, reference: file.reference, path: path,
+      revision: file.revision, sha256: direct.sha256, size: direct.size,
+      sourceIdentity: "files:" + direct.wireSourceId,
+      directSource: (url: direct.fileURL, fd: direct.descriptor.fileDescriptor),
+      freshlyPrepared: true,
+      prepare: { UUID().uuidString.lowercased() + ".snapshot" },
+      validate: {
         try self.publisher.check()
-        try self.publisher.snapshots.validateSource(bookmark: source.bookmark, file: file, sha256: fingerprint.hash, size: fingerprint.size,
-          wireSourceId: fingerprint.wire, cancelled: self.cancelled)
+        try direct.verifyUnchanged(cancelled: self.cancelled)
       })
     if reliable {
       try publisher.journal.recordCompletedRevision(completed, revision: file.revision)

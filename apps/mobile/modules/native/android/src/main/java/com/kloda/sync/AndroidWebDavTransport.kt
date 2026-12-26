@@ -2,12 +2,14 @@ package com.kloda.sync
 
 import android.os.ParcelFileDescriptor
 import android.content.Context
+import java.util.concurrent.ConcurrentHashMap
 
 internal class AndroidWebDavTransport(private val context: Context, private val profile: AndroidWebDavProfile,
   private val snapshots: AndroidFilesSnapshots, private val check: () -> Unit) : AndroidBackupTransport {
   private val client = AndroidWebDavClient(context, profile, check)
   private val directories = mutableSetOf<String>()
-  private var omitIfNoneMatch = false
+  private val targetKey = profile.targetId()
+  private var omitIfNoneMatch = omitIfNoneMatchTargets.contains(targetKey)
   override fun cancel() = client.cancel()
   override fun inspect(path: String, job: WebDavUpload): String {
     val reply = client.request(path, "GET", maximum = job.size)
@@ -17,8 +19,7 @@ internal class AndroidWebDavTransport(private val context: Context, private val 
   }
   override fun upload(path: String, job: WebDavUpload) {
     if (!snapshots.webdav) throw FilesFailure("snapshot_unavailable")
-    snapshots.open(job.snapshot, job.size).use { descriptor ->
-      snapshots.validate(FilesDigest(job.sha256, job.size), descriptor)
+    snapshots.openForUpload(job.snapshot, FilesDigest(job.sha256, job.size)).use { descriptor ->
       prepareParents(path)
       val put: (Map<String, String>) -> WebDavReply = { headers ->
         val own = ParcelFileDescriptor.dup(descriptor.fileDescriptor)
@@ -34,6 +35,7 @@ internal class AndroidWebDavTransport(private val context: Context, private val 
         if (reply.status == 412 && inspect(path, job) == "missing") {
           AndroidWebDavClient.require(put(emptyMap()), 201)
           omitIfNoneMatch = true
+          omitIfNoneMatchTargets.add(targetKey)
         } else {
           AndroidWebDavClient.require(reply, 201)
         }
@@ -63,5 +65,8 @@ internal class AndroidWebDavTransport(private val context: Context, private val 
       val reply = client.collection(prefix)
       AndroidWebDavClient.require(reply, 201, 405); directories.add(prefix)
     }
+  }
+  companion object {
+    private val omitIfNoneMatchTargets = ConcurrentHashMap.newKeySet<String>()
   }
 }

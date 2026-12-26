@@ -1,13 +1,21 @@
 import Foundation
 
 final class IosWebDavTransport: IosBackupTransport {
+  private static let omitIfNoneMatchLock = NSLock()
+  private static var omitIfNoneMatchTargets = Set<String>()
   let profile: IosWebDavProfile
   let snapshots: IosFilesSnapshot
   let check: () throws -> Void
   private var directories = Set<String>()
-  private var omitIfNoneMatch = false
+  private let targetKey: String
+  private var omitIfNoneMatch: Bool
   init(profile: IosWebDavProfile, snapshots: IosFilesSnapshot, check: @escaping () throws -> Void) {
     self.profile = profile; self.snapshots = snapshots; self.check = check
+    let key = (try? profile.targetId()) ?? ""
+    self.targetKey = key
+    Self.omitIfNoneMatchLock.lock()
+    self.omitIfNoneMatch = !key.isEmpty && Self.omitIfNoneMatchTargets.contains(key)
+    Self.omitIfNoneMatchLock.unlock()
   }
   func inspect(_ path: String, _ job: IosWebDavUpload) throws -> String {
     let reply = try IosWebDavClient.send(profile: profile, path: path, method: "GET", size: job.size, check: check)
@@ -17,7 +25,8 @@ final class IosWebDavTransport: IosBackupTransport {
   }
   func upload(_ path: String, _ job: IosWebDavUpload) throws {
     guard snapshots.isWebDav else { throw IosWebDavFailure.code("snapshot_unavailable") }
-    let file = try snapshots.verifiedURL(job.snapshot, sha256: job.sha256, size: job.size, check: check)
+    let target = try snapshots.uploadTarget(job.snapshot, sha256: job.sha256, size: job.size, check: check)
+    let file = target.url
     try prepareParents(path)
     if omitIfNoneMatch {
       let reply = try IosWebDavClient.send(profile: profile, path: path, method: "PUT",
@@ -31,6 +40,11 @@ final class IosWebDavTransport: IosBackupTransport {
           headers: ["Content-Type": "application/octet-stream"], upload: file, check: check)
         try IosWebDavClient.require(retry, [201])
         omitIfNoneMatch = true
+        if !targetKey.isEmpty {
+          Self.omitIfNoneMatchLock.lock()
+          Self.omitIfNoneMatchTargets.insert(targetKey)
+          Self.omitIfNoneMatchLock.unlock()
+        }
       } else {
         try IosWebDavClient.require(reply, [201])
       }

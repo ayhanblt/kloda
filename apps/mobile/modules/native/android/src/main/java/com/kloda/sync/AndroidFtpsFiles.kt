@@ -45,25 +45,32 @@ internal class AndroidFtpsFiles(private val app: Context, private val journal: A
             check(); track(cached); onItemDone(file.size); continue
           }
         }
-        val staged = snapshots.stage(tree, file.reference)
-        val path = if (review == null) base else AndroidFtpsCopyRequests.path(base, staged.digest.sha256, staged.id)
-        val job = FtpsUpload(staged.id, installation, captured.profile.target, captured.context, source, file.reference,
-          staged.digest.sha256, path, staged.id + ".snapshot", staged.digest.sha256,
-          staged.digest.size, "file", null, file.relativePath.substringAfterLast('/'), file.relativePath)
-        if (original != null && request != null) { check(); copies.reserve(request, original, job) }
-        snapshots.open(staged.id, staged.digest.size).use { descriptor ->
-          snapshots.validate(staged.digest, descriptor)
-          // Full source hashing is bounded to preparation and final completion, not every wire chunk.
-          val completed = publisher.publish(job, descriptor, reuseKnown = review == null, completedSource = {
-            check(); snapshots.checkAccess(tree, file.reference)
-            if (snapshots.currentDigest(tree, file.reference) != staged.digest) throw FtpsFailure("source_changed")
-            check(); true
-          }) { !fastCancelled() }
-          track(completed)
-          if (reliable) journal.recordCompletedRevision(completed, file.revision)
-          if (review == null) onItemDone(file.size)
-          if (completed.id != job.id || journal.state(job).completed) snapshots.discard(staged)
-          if (review != null) return completed
+        snapshots.openSourceForUpload(tree, file.reference).use { prepared ->
+          val path = if (review == null) base else AndroidFtpsCopyRequests.path(base, prepared.digest.sha256, prepared.id)
+          val job = FtpsUpload(prepared.id, installation, captured.profile.target, captured.context, source, file.reference,
+            prepared.digest.sha256, path, prepared.id + ".snapshot", prepared.digest.sha256,
+            prepared.digest.size, "file", null, file.relativePath.substringAfterLast('/'), file.relativePath)
+          if (original != null && request != null) { check(); copies.reserve(request, original, job) }
+          try {
+            // Full source hashing is bounded to preparation and stat/fallback verification at completion.
+            val completed = publisher.publish(job, prepared.descriptor, reuseKnown = review == null, completedSource = {
+              check(); snapshots.checkAccess(tree, file.reference)
+              snapshots.verifySourceUnchanged(tree, file.reference, prepared.digest, prepared.stat)
+              check(); true
+            }) { !fastCancelled() }
+            track(completed)
+            if (reliable) journal.recordCompletedRevision(completed, file.revision)
+            if (review == null) onItemDone(file.size)
+            if (prepared.isStaged && (completed.id != job.id || journal.state(job).completed)) {
+              snapshots.discard(FilesSnapshot(prepared.id, prepared.digest))
+            }
+            if (review != null) return completed
+          } catch (error: Throwable) {
+            if (prepared.isStaged && runCatching { journal.state(job).completed }.getOrDefault(true)) {
+              snapshots.discard(FilesSnapshot(prepared.id, prepared.digest))
+            }
+            throw error
+          }
         }
       }
     }

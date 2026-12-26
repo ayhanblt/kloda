@@ -34,7 +34,8 @@ final class IosYandexTransport: IosBackupTransport {
   func upload(_ path: String, _ job: IosWebDavUpload) throws {
     guard snapshots.isWebDav else { throw IosWebDavFailure.code("snapshot_unavailable") }
     let segs = try parts(path)
-    let file = try snapshots.verifiedURL(job.snapshot, sha256: job.sha256, size: job.size, check: check)
+    let target = try snapshots.uploadTarget(job.snapshot, sha256: job.sha256, size: job.size, check: check)
+    let file = target.url
     try ensureFolder(Array(segs.dropLast()))
     let ticket = try send(try Self.apiUrl("resources/upload", ["path": Self.appPath(segs), "overwrite": "false"]), method: "GET", mutation: false)
     try Self.require(ticket, [200])

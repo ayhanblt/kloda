@@ -50,29 +50,25 @@ final class IosFtpsFiles {
           reference: file.reference, kind: "file", revision: cacheRevision, size: file.size, relativePath: base) {
           try check(); try track(cached); continue
         }
-        let prepared = try snapshots.prepare(sourceId: source.id, bookmark: source.bookmark, file: file,
+        let direct = try IosFilesSource.openDirect(bookmark: source.bookmark, file: file,
           cancelled: { (try? check()) == nil })
-        let id = String(prepared.snapshot.dropLast(9))
-        let path = try review == nil ? base : IosFtpsCopyRequests.path(base, hash: prepared.sha256, id: id)
+        defer { direct.close() }
+        let id = UUID().uuidString.lowercased()
+        let path = try review == nil ? base : IosFtpsCopyRequests.path(base, hash: direct.sha256, id: id)
         let job = IosFtpsUpload(id: id, installation: installation, target: captured.profile.target,
-          context: captured.context, source: source.id, reference: file.reference, revision: file.revision + ":" + prepared.wireSourceId,
-          relativePath: path, snapshot: prepared.snapshot, sha256: prepared.sha256,
-          size: prepared.size, kind: "file", asset: nil, name: prepared.name, logicalPath: file.relativePath)
+          context: captured.context, source: source.id, reference: file.reference, revision: file.revision + ":" + direct.wireSourceId,
+          relativePath: path, snapshot: id + ".snapshot", sha256: direct.sha256,
+          size: direct.size, kind: "file", asset: nil, name: direct.name, logicalPath: file.relativePath)
         if let original, let request { try check(); try copies.reserve(request: request, original: original, job: job) }
-        let descriptor = try snapshots.open(prepared.snapshot, sha256: prepared.sha256, size: prepared.size,
-          cancelled: { (try? check()) == nil })
-        defer { try? descriptor.close() }
-        let completed = try publisher.publish(job: job, snapshot: descriptor.fileDescriptor, reuseKnown: review == nil, currentSource: {
+        let completed = try publisher.publish(job: job, snapshot: direct.descriptor.fileDescriptor, reuseKnown: review == nil, currentSource: {
           !fastCancelled()
         }, completedSource: {
           try check()
-          try self.snapshots.validateSource(bookmark: source.bookmark, file: file, sha256: prepared.sha256,
-            size: prepared.size, wireSourceId: prepared.wireSourceId, cancelled: { (try? check()) == nil })
+          try direct.verifyUnchanged(cancelled: { (try? check()) == nil })
           try check(); return true
         })
         try track(completed)
         if reliable { try profiles.journal.recordCompletedRevision(completed, revision: cacheRevision) }
-        if try completed.id != job.id || profiles.journal.state(job).completed { try snapshots.discard(prepared.snapshot) }
         if review != nil { return completed }
       }
     }

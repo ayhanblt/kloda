@@ -33,8 +33,7 @@ internal class AndroidYandexTransport(private val context: Context, private val 
   override fun upload(path: String, job: WebDavUpload) {
     if (!snapshots.webdav) throw FilesFailure("snapshot_unavailable")
     val segs = parts(path)
-    snapshots.open(job.snapshot, job.size).use { descriptor ->
-      snapshots.validate(FilesDigest(job.sha256, job.size), descriptor)
+    snapshots.openForUpload(job.snapshot, FilesDigest(job.sha256, job.size)).use { descriptor ->
       ensureFolder(segs.dropLast(1))
       val ticket = send(apiUrl("resources/upload", mapOf("path" to appPath(segs), "overwrite" to "false")), false, method = "GET")
       require(ticket, setOf(200))

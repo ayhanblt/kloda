@@ -13,6 +13,9 @@ struct IosPreparedFile {
 final class IosFilesSnapshot {
   private let directory: Int32
   private let rootURL: URL
+  private let stateLock = NSLock()
+  private var freshlyStaged = Set<String>()
+  private var activeDirect: [String: (url: URL, fd: Int32)] = [:]
 
   init(directoryURL: URL? = nil) throws {
     let root: URL
@@ -74,6 +77,27 @@ final class IosFilesSnapshot {
     return try IosFilesSnapshot(directoryURL: support.appendingPathComponent("kloda-" + provider + "-snapshots", isDirectory: true))
   }
   deinit { Darwin.close(directory) }
+
+  func markFreshlyStaged(_ name: String) {
+    stateLock.lock(); freshlyStaged.insert(name); stateLock.unlock()
+  }
+
+  private func isFreshlyStaged(_ name: String) -> Bool {
+    stateLock.lock(); defer { stateLock.unlock() }
+    return freshlyStaged.contains(name)
+  }
+
+  func withActiveDirect<T>(_ name: String, url: URL, fd: Int32, body: () throws -> T) throws -> T {
+    stateLock.lock(); activeDirect[name] = (url: url, fd: fd); stateLock.unlock()
+    defer { stateLock.lock(); activeDirect.removeValue(forKey: name); stateLock.unlock() }
+    return try body()
+  }
+
+  func exists(_ snapshot: String) -> Bool {
+    guard (try? validateName(snapshot)) != nil else { return false }
+    var info = stat()
+    return fstatat(directory, snapshot, &info, AT_SYMLINK_NOFOLLOW) == 0 && (info.st_mode & S_IFMT == S_IFREG)
+  }
 
   func createStaging() throws -> (String, FileHandle) {
     let name = UUID().uuidString.lowercased() + ".snapshot"
@@ -141,15 +165,16 @@ final class IosFilesSnapshot {
       return IosPreparedFile(name: name, sha256: hash, size: size, snapshot: snapshot,
         revision: file.revision, wireSourceId: wireSourceId)
     }
-    guard fsync(fd) == 0, fcntl(fd, F_FULLFSYNC) == 0, fsync(directory) == 0 else {
+    guard fchmod(fd, 0o400) == 0, fsync(fd) == 0, fsync(directory) == 0 else {
       throw IosFilesSource.ioFailure()
     }
     if cancelled() { throw IosFilesSource.failure("cancelled") }
+    markFreshlyStaged(snapshot)
     retained = true
     return result
   }
 
-  func open(_ snapshot: String, sha256: String, size: Int64, cancelled: () -> Bool = { false }) throws -> FileHandle {
+  func open(_ snapshot: String, sha256: String, size: Int64, verifyHash: Bool = true, cancelled: () -> Bool = { false }) throws -> FileHandle {
     try validateName(snapshot)
     let fd = openat(directory, snapshot, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
     guard fd >= 0 else { throw IosFilesSource.ioFailure() }
@@ -159,11 +184,14 @@ final class IosFilesSnapshot {
         before.st_mode & 0o400 != 0, before.st_nlink == 1, before.st_size == size else {
         throw IosFilesSource.failure("local_path_rejected")
       }
-      let (actual, length) = try IosFilesSource.hash(fd, maxBytes: size, cancelled: cancelled)
-      guard actual == sha256, length == size,
-        IosFilesSource.unchanged(before, try IosFilesSource.metadata(fd)), lseek(fd, 0, SEEK_SET) == 0 else {
-        throw IosFilesSource.failure("source_changed")
+      if verifyHash {
+        let (actual, length) = try IosFilesSource.hash(fd, maxBytes: size, cancelled: cancelled)
+        guard actual == sha256, length == size,
+          IosFilesSource.unchanged(before, try IosFilesSource.metadata(fd)) else {
+          throw IosFilesSource.failure("source_changed")
+        }
       }
+      guard lseek(fd, 0, SEEK_SET) == 0 else { throw IosFilesSource.ioFailure() }
       return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     } catch {
       Darwin.close(fd)
@@ -190,16 +218,33 @@ final class IosFilesSnapshot {
       fcntl(writable.fileDescriptor, F_FULLFSYNC) == 0, fsync(directory) == 0 else { throw IosFilesSource.ioFailure() }
     if cancelled() { throw IosFilesSource.failure("cancelled") }
   }
-  func verifiedURL(_ name: String, sha256: String, size: Int64, check: () throws -> Void) throws -> URL {
+  func verifiedURL(_ name: String, sha256: String, size: Int64, verifyHash: Bool = true, check: () throws -> Void) throws -> URL {
     try check()
-    let file = try open(name, sha256: sha256, size: size, cancelled: { (try? check()) == nil })
+    let file = try open(name, sha256: sha256, size: size, verifyHash: verifyHash, cancelled: { (try? check()) == nil })
     try file.close()
     return rootURL.appendingPathComponent(name)
   }
 
+  func uploadTarget(_ name: String, sha256: String, size: Int64, check: () throws -> Void) throws -> (url: URL, fd: Int32?) {
+    stateLock.lock()
+    let direct = activeDirect[name]
+    stateLock.unlock()
+    if let direct {
+      try check()
+      return (direct.url, direct.fd)
+    }
+    let verify = !isFreshlyStaged(name)
+    let url = try verifiedURL(name, sha256: sha256, size: size, verifyHash: verify, check: check)
+    return (url, nil)
+  }
+
   func discard(_ snapshot: String) throws {
     try validateName(snapshot)
-    if unlinkat(directory, snapshot, 0) != 0 && errno != ENOENT { throw IosFilesSource.ioFailure() }
+    stateLock.lock(); freshlyStaged.remove(snapshot); stateLock.unlock()
+    if unlinkat(directory, snapshot, 0) != 0 {
+      if errno == ENOENT { return }
+      throw IosFilesSource.ioFailure()
+    }
     guard fsync(directory) == 0 else { throw IosFilesSource.ioFailure() }
   }
 

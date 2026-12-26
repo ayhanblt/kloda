@@ -202,6 +202,7 @@ final class IosPhotosRunner {
       try IosPhotoAlbum(id: journal.photoIdentity("album", album.localIdentifier), name: album.title)
     }
     let exported = try IosPhotosSource.export(asset: asset, allowNetwork: allowIcloud, check: check, snapshots: snapshots)
+    let freshlyExported = Set(exported.map(\.snapshot))
     defer {
       // A failed upload retains its immutable snapshot for status/resume after process restart.
       let retained = Set((try? journal.filesJobs())?.filter { !["completed", "owner_deleted"].contains($0.state) }.map(\.snapshot) ?? exported.map(\.snapshot))
@@ -274,7 +275,8 @@ final class IosPhotosRunner {
         current.state = "paused"; current.errorCode = "settings_changed"; try journal.saveFileJob(current)
         throw IosPairingFailure.native("settings_changed")
       }
-      try upload(&current, journal: journal, snapshots: snapshots, validate: { try IosPhotosSource.validate(stamp: stamp); try self.check() })
+      try upload(&current, journal: journal, snapshots: snapshots, verifySnapshotHash: !freshlyExported.contains(current.snapshot),
+        validate: { try IosPhotosSource.validate(stamp: stamp); try self.check() })
       guard let operation = current.operationId else { throw IosPairingFailure.native("outcome_unknown") }
       resources.append(IosPhotoResource(operationId: operation, role: resource.role, name: resource.name,
         mimeType: resource.mimeType, sha256: resource.sha256, size: resource.size))
@@ -315,7 +317,7 @@ final class IosPhotosRunner {
   }
 
   private func upload(_ job: inout IosFilesJob, journal: IosSyncJournal, snapshots: IosFilesSnapshot,
-    validate: () throws -> Void) throws {
+    verifySnapshotHash: Bool = true, validate: () throws -> Void) throws {
     visited.insert(job.id)
     do {
       try check(); try validate()
@@ -324,7 +326,7 @@ final class IosPhotosRunner {
         guard ack.state == "completed" else { throw IosPairingFailure.native("outcome_unknown") }
         return
       }
-      let file = try snapshots.open(job.snapshot, sha256: job.sha256, size: job.size, cancelled: { (try? self.check()) == nil })
+      let file = try snapshots.open(job.snapshot, sha256: job.sha256, size: job.size, verifyHash: verifySnapshotHash, cancelled: { (try? self.check()) == nil })
       defer { try? file.close() }
       try IosFilesUpload.send(&job, journal: journal, descriptor: file.fileDescriptor, connection: connection, check: check, validateSource: validate)
       try snapshots.discard(job.snapshot)

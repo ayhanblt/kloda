@@ -134,7 +134,9 @@ pub(crate) fn decode<B: AsRef<[u8]>>(
                         same_operation(old, &operation)?;
                     }
                 }
-                Command::Chunk { id, offset, length } => {
+                Command::Chunk {
+                    id, offset, length, ..
+                } => {
                     let old = previous
                         .filter(|old| old.id == *id)
                         .ok_or(PairingError::OutcomeUnknown)?;

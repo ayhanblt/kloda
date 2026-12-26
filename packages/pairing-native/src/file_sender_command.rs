@@ -16,6 +16,8 @@ pub(crate) enum Command {
         id: String,
         offset: u64,
         length: usize,
+        #[serde(default)]
+        direct: bool,
     },
     Finalize {
         id: String,
@@ -75,7 +77,9 @@ impl Task {
         }
         match &command {
             Command::Create { upload } => validate_upload(upload)?,
-            Command::Chunk { id, offset, length } => {
+            Command::Chunk {
+                id, offset, length, ..
+            } => {
                 validate_id(id)?;
                 if *length == 0
                     || *length > CHUNK_LIMIT
@@ -94,14 +98,15 @@ impl Task {
             }
             Command::Scope => (),
         }
-        let needs_file = matches!(command, Command::Chunk { .. } | Command::Restore { .. });
-        let file = if needs_file {
-            Some(duplicate(descriptor)?)
-        } else {
-            if descriptor != -1 {
-                return Err(PairingError::InvalidRequest);
+        let file = match &command {
+            Command::Chunk { direct: true, .. } => Some(duplicate_direct_read(descriptor)?),
+            Command::Chunk { .. } | Command::Restore { .. } => Some(duplicate(descriptor)?),
+            _ => {
+                if descriptor != -1 {
+                    return Err(PairingError::InvalidRequest);
+                }
+                None
             }
-            None
         };
         Ok(Self { command, file })
     }
@@ -149,6 +154,33 @@ fn duplicate(descriptor: i32) -> Result<File> {
         return Err(PairingError::BackupPathRejected);
     }
     Ok(file)
+}
+#[cfg(unix)]
+fn duplicate_direct_read(descriptor: i32) -> Result<File> {
+    use std::os::fd::FromRawFd;
+    if descriptor < 0 {
+        return Err(PairingError::InvalidRequest);
+    }
+    let fd = unsafe { libc::fcntl(descriptor, libc::F_DUPFD_CLOEXEC, 0) };
+    if fd < 0 {
+        return Err(PairingError::BackupUnavailable);
+    }
+    let file = unsafe { File::from_raw_fd(fd) };
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+    if flags < 0 || (flags & libc::O_ACCMODE) != libc::O_RDONLY {
+        return Err(PairingError::BackupPathRejected);
+    }
+    let metadata = file
+        .metadata()
+        .map_err(|_| PairingError::BackupUnavailable)?;
+    if !metadata.is_file() || unsafe { libc::lseek(fd, 0, libc::SEEK_CUR) } < 0 {
+        return Err(PairingError::BackupPathRejected);
+    }
+    Ok(file)
+}
+#[cfg(not(unix))]
+fn duplicate_direct_read(_: i32) -> Result<File> {
+    Err(PairingError::NativeUnsupported)
 }
 #[cfg(not(unix))]
 fn duplicate(_: i32) -> Result<File> {

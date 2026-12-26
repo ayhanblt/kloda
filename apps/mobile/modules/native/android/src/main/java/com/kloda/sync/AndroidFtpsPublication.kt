@@ -23,7 +23,8 @@ internal object AndroidFtpsPublication {
     return JSONObject().put("address", job.target.address).put("port", job.target.port).put("hostname", job.target.hostname)
       .put("root", job.target.root).put("username", job.target.username).put("password", password)
       .put("operationId", job.id).put("finalPath", job.relativePath).put("size", job.size.toString())
-      .put("sha256", JSONArray(hash.map { it.toInt() and 255 })).put("responseTimeoutMs", 5000).toString()
+      .put("sha256", JSONArray(hash.map { it.toInt() and 255 })).put("responseTimeoutMs", 5000)
+      .put("snapshotPreverified", true).toString()
   }
   fun openSession(journal: AndroidFtpsJournal, job: FtpsUpload, password: String,
     socket: ParcelFileDescriptor, openData: (String, Int) -> Int, current: () -> Boolean): Long = socket.use {

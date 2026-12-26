@@ -16,6 +16,8 @@ pub struct Request {
     pub size: String,
     pub sha256: [u8; 32],
     pub response_timeout_ms: u32,
+    #[serde(default)]
+    pub snapshot_preverified: bool,
 }
 pub fn relative(s: &str) -> bool {
     !s.is_empty()
@@ -120,6 +122,14 @@ mod tests {
         assert!(parse(&json(p, "").replace(r#","responseTimeoutMs":5000"#, "")).is_none());
         assert!(parse(&json(p, "").replace(r#""size":"3""#, r#""size":3"#)).is_none());
         assert!(parse(&json("1", "")).is_none());
+    }
+    #[test]
+    fn snapshot_preverified_defaults_false_and_parses_true() {
+        let default_req = parse(&json(r#""secret""#, "")).unwrap();
+        assert!(!default_req.snapshot_preverified);
+        let preverified = parse(&json(r#""secret""#, r#","snapshotPreverified":true"#)).unwrap();
+        assert!(preverified.snapshot_preverified);
+        assert_eq!(preverified.validate(), Ok(3));
     }
     #[test]
     fn literal_paths() {

@@ -77,6 +77,7 @@ fn chunk_and_finalize_require_exact_durable_offset_and_completed_state() {
             id: old.id.clone(),
             offset: 0,
             length: 5,
+            direct: false,
         },
         file: None,
     };
@@ -152,6 +153,55 @@ fn descriptor_is_duplicated_private_regular_and_never_consumed() {
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
     assert!(matches!(
         Task::parse(&json, file.as_raw_fd()),
+        Err(PairingError::BackupPathRejected)
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn direct_chunk_requires_read_only_seekable_regular_file() {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::OpenOptionsExt;
+    use std::os::unix::net::UnixStream;
+    let directory = crate::state::test_support::Directory::new();
+    let path = directory.path().join("source.bin");
+    {
+        let f = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .mode(0o644)
+            .open(&path)
+            .unwrap();
+        f.set_len(10).unwrap();
+    }
+    let id = operation().id;
+    let direct_json =
+        format!(r#"{{"kind":"chunk","id":"{id}","offset":0,"length":10,"direct":true}}"#);
+    let default_json = format!(r#"{{"kind":"chunk","id":"{id}","offset":0,"length":10}}"#);
+
+    let ro = std::fs::File::open(&path).unwrap();
+    assert!(matches!(
+        Task::parse(&default_json, ro.as_raw_fd()),
+        Err(PairingError::BackupPathRejected)
+    ));
+    let task = Task::parse(&direct_json, ro.as_raw_fd()).unwrap();
+    drop(task);
+    assert_eq!(ro.metadata().unwrap().len(), 10);
+
+    let rw = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&path)
+        .unwrap();
+    assert!(matches!(
+        Task::parse(&direct_json, rw.as_raw_fd()),
+        Err(PairingError::BackupPathRejected)
+    ));
+
+    let (sock, _peer) = UnixStream::pair().unwrap();
+    assert!(matches!(
+        Task::parse(&direct_json, sock.as_raw_fd()),
         Err(PairingError::BackupPathRejected)
     ));
 }

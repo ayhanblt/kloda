@@ -227,7 +227,10 @@ impl Actor {
                     route = fresh_route;
                     channel = fresh_channel;
                     let retry_task = retry_task.unwrap();
-                    if let Command::Chunk { id, offset, length } = &retry_task.command {
+                    if let Command::Chunk {
+                        id, offset, length, ..
+                    } = &retry_task.command
+                    {
                         let status_reply = self.transfer_once(
                             &mut channel,
                             route.as_ref(),

@@ -60,4 +60,23 @@ final class IosWebDavSourceValidation {
     }
     try check()
   }
+
+  func openDirectFileForReview(_ value: IosWebDavUpload) throws -> IosDirectSource {
+    try check()
+    guard value.kind == "file",
+      let source = try IosFilesSelection.current().first(where: { $0.id == value.source }),
+      let file = try IosSourceScanner().scanDirectory(bookmark: source.bookmark).first(where: { $0.reference == value.reference }),
+      (value.relativePath == "Files/" + file.relativePath || value.relativePath == source.id + "/" + file.relativePath) else {
+      throw IosWebDavFailure.code("source_changed")
+    }
+    let cancelled = { (try? self.check()) == nil }
+    let direct = try IosFilesSource.openDirect(bookmark: source.bookmark, file: file, cancelled: cancelled)
+    guard value.sourceIdentity == "files:" + direct.wireSourceId,
+      direct.sha256 == value.sha256,
+      direct.size == value.size else {
+      direct.close()
+      throw IosWebDavFailure.code("source_changed")
+    }
+    return direct
+  }
 }

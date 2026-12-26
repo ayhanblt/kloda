@@ -41,16 +41,29 @@ internal class AndroidWebDavFilesRunner(private val context: Context, private va
         return
       }
     }
-    val fingerprint = snapshots.currentDigest(tree, file.reference)
-    if (fingerprint.size != file.size) throw FilesFailure("source_changed")
-    val completed = publisher.publish(source, file.reference, path, file.revision, fingerprint,
-      sourceIdentity,
-      { snapshots.stage(tree, file.reference) }, {
-        check(); snapshots.checkAccess(tree, file.reference)
-        if (snapshots.currentDigest(tree, file.reference) != fingerprint) throw FilesFailure("source_changed")
-        check()
-      })
-    if (reliable) publisher.journal.recordCompletedRevision(completed, file.revision)
-    onItemDone(file.size)
+    snapshots.openSourceForUpload(tree, file.reference).use { prepared ->
+      if (prepared.digest.size != file.size) {
+        if (prepared.isStaged) snapshots.discard(FilesSnapshot(prepared.id, prepared.digest))
+        throw FilesFailure("source_changed")
+      }
+      var prepareInvoked = false
+      try {
+        val completed = publisher.publish(
+          source, file.reference, path, file.revision, prepared.digest, sourceIdentity,
+          prepare = { prepareInvoked = true; FilesSnapshot(prepared.id, prepared.digest) },
+          validate = {
+            check(); snapshots.checkAccess(tree, file.reference)
+            snapshots.verifySourceUnchanged(tree, file.reference, prepared.digest, prepared.stat)
+            check()
+          },
+          directDescriptor = prepared.descriptor,
+          freshlyPrepared = true,
+        )
+        if (reliable) publisher.journal.recordCompletedRevision(completed, file.revision)
+        onItemDone(file.size)
+      } finally {
+        if (prepared.isStaged && !prepareInvoked) snapshots.discard(FilesSnapshot(prepared.id, prepared.digest))
+      }
+    }
   }
 }

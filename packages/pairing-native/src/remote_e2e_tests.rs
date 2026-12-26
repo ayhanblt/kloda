@@ -106,6 +106,7 @@ fn remote_webrtc_mtls_axum_end_to_end_upload_and_restore() {
                         id: created.id.clone(),
                         offset: 0,
                         length: content_len,
+                        direct: false,
                     },
                     file: Some(snap_file),
                 },

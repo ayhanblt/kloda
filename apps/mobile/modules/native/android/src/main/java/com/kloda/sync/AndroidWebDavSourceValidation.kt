@@ -51,4 +51,48 @@ internal class AndroidWebDavSourceValidation(private val context: Context, priva
       check()
     }
   }
+
+  fun openDirectForReview(value: WebDavUpload): DirectSource {
+    check()
+    val source = captured.sources.sources[value.source] ?: throw FilesFailure("source_changed")
+    val expected = FilesDigest(value.sha256, value.size)
+    if (value.kind == "file") {
+      if (AndroidPhotosSources.isPhotos(source)) throw FilesFailure("source_identity_unknown")
+      val file = AndroidSafSourceScanner(context.contentResolver).scan(source).firstOrNull { it.reference == value.reference } ?: throw FilesFailure("source_changed")
+      val identity = "files:" + AndroidWebDavProfile.encode(java.security.MessageDigest.getInstance("SHA-256").digest(org.json.JSONArray().put(source).put(file.reference).toString().toByteArray(Charsets.UTF_8)))
+      val validPath = value.relativePath == "Files/${file.relativePath}" || value.relativePath == "${value.source}/${file.relativePath}"
+      if (identity != value.sourceIdentity || !validPath) throw FilesFailure("source_changed")
+      val opened = snapshots.openSourceForUpload(source, file.reference, preferredId = value.snapshot)
+      if (opened.digest != expected) {
+        if (opened.isStaged) snapshots.discard(FilesSnapshot(opened.id, opened.digest))
+        opened.close()
+        throw FilesFailure("source_changed")
+      }
+      return opened
+    }
+    val parts = value.sourceIdentity?.split(':') ?: throw FilesFailure("source_identity_unknown")
+    if (value.kind != "photo_resource" || parts.size != 4 || parts[0] != "photos" || parts[3] != "original" || !AndroidPhotosSources.isPhotos(source)) {
+      throw FilesFailure("source_identity_unknown")
+    }
+    val photos = AndroidPhotosSources(context)
+    val selected = AndroidPhotoManifestJournal(context).use { identities ->
+      if (identities.sourceDeviceId() != parts[1]) throw FilesFailure("source_changed")
+      var match: Pair<QueuedSourceFile, PhotoSourceMetadata>? = null
+      for (file in photos.scan(source)) {
+        check()
+        val metadata = photos.metadata(source, file.reference, identities)
+        if (metadata.assetId == parts[2]) { match = file to metadata; break }
+      }
+      match
+    } ?: throw FilesFailure("source_changed")
+    val (file, metadata) = selected
+    if (metadata.name != value.relativePath.substringAfterLast('/')) throw FilesFailure("source_changed")
+    val opened = snapshots.openSourceForUpload(source, file.reference, preferredId = value.snapshot)
+    if (opened.digest != expected) {
+      if (opened.isStaged) snapshots.discard(FilesSnapshot(opened.id, opened.digest))
+      opened.close()
+      throw FilesFailure("source_changed")
+    }
+    return opened
+  }
 }

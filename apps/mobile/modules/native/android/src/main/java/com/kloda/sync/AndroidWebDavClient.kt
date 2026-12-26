@@ -1,6 +1,5 @@
 package com.kloda.sync
 
-import com.facebook.react.modules.network.OkHttpClientProvider
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -10,11 +9,13 @@ import okhttp3.Authenticator
 import okhttp3.Call
 import okhttp3.CookieJar
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okio.BufferedSink
 import java.io.InputStream
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 // `body`: bounded (64 KiB) body of a REST error reply, or of a REST reply the caller asked to collect (JSON APIs).
@@ -33,7 +34,10 @@ internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavP
     }
   }
   private val active = AtomicReference<Call?>()
-  private val client = OkHttpClientProvider.createClientBuilder()
+  private val client = OkHttpClient.Builder()
+    .connectTimeout(30, TimeUnit.SECONDS)
+    .readTimeout(60, TimeUnit.SECONDS)
+    .writeTimeout(60, TimeUnit.SECONDS)
     .socketFactory(network.socketFactory).dns(object : okhttp3.Dns {
       override fun lookup(hostname: String): List<java.net.InetAddress> {
         currentNetwork(); return network.getAllByName(hostname).toList()
@@ -79,9 +83,13 @@ internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavP
       override fun contentLength() = uploadSize
       override fun isOneShot() = true
       override fun writeTo(sink: BufferedSink) {
-        val bytes = ByteArray(65536); var count = 0L
+        val bytes = ByteArray(262144); var count = 0L
+        var lastCheckNs = System.nanoTime()
         while (true) {
-          currentNetwork()
+          val now = System.nanoTime()
+          if (now - lastCheckNs >= CHECK_INTERVAL_NS) {
+            currentNetwork(); lastCheckNs = now
+          }
           val size = input.read(bytes)
           if (size < 0) break
           if (size == 0) continue
@@ -117,9 +125,13 @@ internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavP
         if (!streamed) return WebDavReply(response.code, 0, "")
         val digest = MessageDigest.getInstance("SHA-256"); var count = 0L
         response.body?.byteStream()?.use { input ->
-          val bytes = ByteArray(65536)
+          val bytes = ByteArray(262144)
+          var lastCheckNs = System.nanoTime()
           while (true) {
-            currentNetwork()
+            val now = System.nanoTime()
+            if (now - lastCheckNs >= CHECK_INTERVAL_NS) {
+              currentNetwork(); lastCheckNs = now
+            }
             val size = input.read(bytes)
             if (size < 0) break
             if (size == 0) continue
@@ -127,6 +139,7 @@ internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavP
             receive?.invoke(bytes, size); digest.update(bytes, 0, size); count += size
           }
         }
+        currentNetwork()
         return WebDavReply(response.code, count, AndroidWebDavProfile.encode(digest.digest()))
       }
     } catch (error: FilesFailure) { throw error }
@@ -144,9 +157,13 @@ internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavP
     val digest = MessageDigest.getInstance("SHA-256"); val kept = java.io.ByteArrayOutputStream(); var count = 0L
     try {
       response.body?.byteStream()?.use { input ->
-        val bytes = ByteArray(65536)
+        val bytes = ByteArray(262144)
+        var lastCheckNs = System.nanoTime()
         while (true) {
-          currentNetwork()
+          val now = System.nanoTime()
+          if (now - lastCheckNs >= CHECK_INTERVAL_NS) {
+            currentNetwork(); lastCheckNs = now
+          }
           val size = input.read(bytes)
           if (size < 0) break
           if (size == 0) continue
@@ -158,6 +175,7 @@ internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavP
           digest.update(bytes, 0, size); if (keep) kept.write(bytes, 0, size); count += size
         }
       }
+      currentNetwork()
     } catch (error: java.io.IOException) {
       if (rest.mutation) return WebDavReply(response.code, count, "", kept.toByteArray(), location)
       throw error
@@ -165,6 +183,7 @@ internal class AndroidWebDavClient(context: Context, val profile: AndroidWebDavP
     return WebDavReply(response.code, count, AndroidWebDavProfile.encode(digest.digest()), kept.toByteArray(), location)
   }
   companion object {
+    private const val CHECK_INTERVAL_NS = 500_000_000L
     private val EmptyBody = object : RequestBody() {
       override fun contentType() = "application/octet-stream".toMediaType()
       override fun contentLength() = 0L

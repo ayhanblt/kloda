@@ -71,48 +71,41 @@ final class IosFilesRunner {
             }
           }
         }
-        let fingerprint: (sha256: String, size: Int64, wireSourceId: String)
+        let direct: IosDirectSource
         do {
-          fingerprint = try IosFilesSource.read(bookmark: source.bookmark, file: file,
-            cancelled: { (try? self.check()) == nil }) { fd, _, wire in
-            let (hash, size) = try IosFilesSource.hash(fd, maxBytes: file.size, cancelled: { (try? self.check()) == nil })
-            guard size == file.size else { throw IosPairingFailure.native("source_changed") }
-            return (hash, size, wire)
-          }
+          direct = try IosFilesSource.openDirect(bookmark: source.bookmark, file: file,
+            cancelled: { (try? self.check()) == nil })
         }
         catch {
           let code = IosFilesQueue.failure(error).code; errorCode = code
           if ["cancelled", "candidate_stale", "settings_changed"].contains(code) { throw error }
           continue
         }
-        if fingerprint.wireSourceId != IosFilesSource.wireSource(directory: directoryIdentity, reference: file.reference) {
+        defer { direct.close() }
+        if direct.wireSourceId != IosFilesSource.wireSource(directory: directoryIdentity, reference: file.reference) {
           sourceFailures[source.id] = "source_identity_unknown"; errorCode = "source_identity_unknown"
           continue
         }
-        // Reuse an existing immutable snapshot; resume/completed checks need no second full copy.
-        func newSnapshot() throws -> IosPreparedFile {
-          let value = try snapshots.prepare(sourceId: source.id, bookmark: source.bookmark, file: file,
-            cancelled: { (try? self.check()) == nil })
-          guard value.sha256 == fingerprint.sha256, value.size == fingerprint.size, value.wireSourceId == fingerprint.wireSourceId else {
-            try snapshots.discard(value.snapshot); throw IosPairingFailure.native("source_changed")
-          }
-          return value
-        }
-        let identityData = try JSONSerialization.data(withJSONObject: [record, source.id, source.bookmark, file.reference, fingerprint.sha256], options: .sortedKeys)
+        let prepared = IosPreparedFile(
+          name: direct.name, sha256: direct.sha256, size: direct.size,
+          snapshot: UUID().uuidString.lowercased() + ".snapshot",
+          revision: direct.revision, wireSourceId: direct.wireSourceId
+        )
+        let identityData = try JSONSerialization.data(withJSONObject: [record, source.id, source.bookmark, file.reference, direct.sha256], options: .sortedKeys)
         let baseIdentity = IosFilesTransfer.encode(Data(SHA256.hash(data: identityData)))
-        let candidates = try journal.matchingFilesJobs(record: record, wireSource: fingerprint.wireSourceId, hash: fingerprint.sha256, size: fingerprint.size)
+        let candidates = try journal.matchingFilesJobs(record: record, wireSource: direct.wireSourceId, hash: direct.sha256, size: direct.size)
         var job: IosFilesJob
         do {
           if let selected {
-            if fingerprint.wireSourceId != selected.wireSourceId { continue }
+            if direct.wireSourceId != selected.wireSourceId { continue }
             foundRebackup = true
-            guard fingerprint.sha256 == selected.sha256, fingerprint.size == selected.size, fingerprint.wireSourceId == selected.wireSourceId else {
+            guard direct.sha256 == selected.sha256, direct.size == selected.size, direct.wireSourceId == selected.wireSourceId else {
               throw IosPairingFailure.native("source_changed")
             }
             if let existing = candidates.first(where: { $0.rebackupOf == selected.operationId && $0.state != "owner_deleted" }) {
               job = existing
             } else {
-              job = makeJob(try newSnapshot(), source: source, file: file, record: record, identity: baseIdentity + ":" + IosFilesTransfer.identifier(), rebackup: selected.operationId)
+              job = makeJob(prepared, source: source, file: file, record: record, identity: baseIdentity + ":" + IosFilesTransfer.identifier(), rebackup: selected.operationId)
               try journal.saveFileJob(job)
             }
           } else if let existing = candidates.first(where: {
@@ -126,7 +119,7 @@ final class IosFilesRunner {
               errorCode = "settings_changed"; continue
             }
           } else {
-            job = makeJob(try newSnapshot(), source: source, file: file, record: record, identity: baseIdentity, rebackup: nil)
+            job = makeJob(prepared, source: source, file: file, record: record, identity: baseIdentity, rebackup: nil)
             try journal.saveFileJob(job)
           }
         } catch {
@@ -144,7 +137,7 @@ final class IosFilesRunner {
             }
             continue
           }
-          try send(&job, source: source, file: file, journal: journal, snapshots: snapshots)
+          try send(&job, direct: direct, journal: journal, snapshots: snapshots)
           if IosPhotosSource.isReliableRevision(file.revision) && job.state == "completed" {
             try journal.recordCompletedRevision(job: job, revision: file.revision)
           }
@@ -176,20 +169,14 @@ final class IosFilesRunner {
       sha256: prepared.sha256, size: prepared.size, snapshot: prepared.snapshot, rebackupOf: rebackup, identity: identity)
   }
 
-  private func send(_ job: inout IosFilesJob, source: IosFilesSelection, file: IosQueuedSourceFile,
+  private func send(_ job: inout IosFilesJob, direct: IosDirectSource,
     journal: IosSyncJournal, snapshots: IosFilesSnapshot) throws {
     try check()
-    let descriptor = try snapshots.open(job.snapshot, sha256: job.sha256, size: job.size)
-    defer { try? descriptor.close() }
-    try snapshots.validateSource(bookmark: source.bookmark, file: file, sha256: job.sha256, size: job.size,
-      wireSourceId: job.wireSourceId, cancelled: { (try? self.check()) == nil })
-    let hash = job.sha256, size = job.size, wireSource = job.wireSourceId
-    try IosFilesUpload.send(&job, journal: journal, descriptor: descriptor.fileDescriptor,
+    try IosFilesUpload.send(&job, journal: journal, descriptor: direct.descriptor.fileDescriptor,
       connection: connection, check: check, validateSource: {
-        try snapshots.validateSource(bookmark: source.bookmark, file: file, sha256: hash,
-          size: size, wireSourceId: wireSource, cancelled: { (try? self.check()) == nil })
-      })
-    try snapshots.discard(job.snapshot)
+        try direct.verifyUnchanged(cancelled: { (try? self.check()) == nil })
+      }, direct: true)
+    try? snapshots.discard(job.snapshot)
   }
 
 }

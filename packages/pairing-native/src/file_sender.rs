@@ -204,7 +204,10 @@ impl Channel {
             | Command::Restore { id, .. } => Some(id.as_str()),
             Command::Create { .. } | Command::List { .. } | Command::Scope => None,
         };
-        if let Command::Chunk { id, offset, length } = &task.command {
+        if let Command::Chunk {
+            id, offset, length, ..
+        } = &task.command
+        {
             let old = self.operation(id).ok_or(PairingError::CandidateStale)?;
             let end = offset
                 .checked_add(*length as u64)

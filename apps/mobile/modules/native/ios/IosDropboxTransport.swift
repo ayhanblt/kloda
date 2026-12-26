@@ -31,14 +31,25 @@ final class IosDropboxTransport: IosBackupTransport {
   }
   func upload(_ path: String, _ job: IosWebDavUpload) throws {
     guard snapshots.isWebDav else { throw IosWebDavFailure.code("snapshot_unavailable") }
-    let file = try snapshots.verifiedURL(job.snapshot, sha256: job.sha256, size: job.size, check: check)
+    let target = try snapshots.uploadTarget(job.snapshot, sha256: job.sha256, size: job.size, check: check)
+    let file = target.url
     let commit: [String: Any] = ["path": try full(path), "mode": "add", "autorename": false, "mute": true, "strict_conflict": true]
     if job.size <= Self.single {
       let reply = try send(Self.content + "upload", mutation: true, headers: ["Dropbox-API-Arg": try Self.arg(commit),
         "Content-Type": "application/octet-stream"], upload: file)
       return try Self.require(reply)
     }
-    let handle = try FileHandle(forReadingFrom: file)
+    let handle: FileHandle
+    if let directFd = target.fd {
+      let dupFd = Darwin.dup(directFd)
+      guard dupFd >= 0, Darwin.lseek(dupFd, 0, SEEK_SET) == 0 else {
+        if dupFd >= 0 { Darwin.close(dupFd) }
+        throw IosWebDavFailure.code("source_unavailable")
+      }
+      handle = FileHandle(fileDescriptor: dupFd, closeOnDealloc: true)
+    } else {
+      handle = try FileHandle(forReadingFrom: file)
+    }
     defer { try? handle.close() }
     var offset: Int64 = 0, session: String?
     while offset < job.size {

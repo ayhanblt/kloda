@@ -186,23 +186,26 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
     try { transfer.status(proof); throw FilesFailure("conflict") }
     catch (error: FilesFailure) { if (error.code != "owner_deleted") throw error }
     journal.markDeleted(prior.id)
-    val staged = synchronized(AndroidSyncJournal.sourceLock) {
-      checkSource(prior)
-      val snapshot = snapshots.stage(prior.treeReference, prior.reference)
-      var retained = false
-      try {
-        if (snapshot.digest.sha256 != prior.sha256 || snapshot.digest.size != prior.size) throw FilesFailure("source_changed")
+    val opened = snapshots.openSourceForUpload(prior.treeReference, prior.reference)
+    var retainStaged = false
+    try {
+      if (opened.digest.sha256 != prior.sha256 || opened.digest.size != prior.size) throw FilesFailure("source_changed")
+      val staged = synchronized(AndroidSyncJournal.sourceLock) {
+        checkSource(prior)
         val file = QueuedSourceFile(prior.reference, prior.name, "", prior.size)
         val latest = journal.version(prior.recordId, prior.sourceId, file, prior.treeReference, prior.sha256, prior.size)
         if (latest != null && latest.id != prior.id && latest.rebackupOf == proof.operationId) return@synchronized latest
-        val job = prior.copy(id = snapshot.id, operationId = null, offset = 0, state = "queued", errorCode = null,
+        val job = prior.copy(id = opened.id, operationId = null, offset = 0, state = "queued", errorCode = null,
           rebackupOf = proof.operationId)
-        journal.insert(job); retained = true
+        journal.insert(job); retainStaged = opened.isStaged
         job
-      } finally { if (!retained) snapshots.discard(snapshot) }
+      }
+      if (staged.state != "completed") sendJob(staged, transfer, freshlyStaged = true, direct = if (staged.id == opened.id) opened else null)
+      return journal.find(staged.id)?.takeIf { it.state == "completed" } ?: throw FilesFailure("outcome_unknown")
+    } finally {
+      if (opened.isStaged && !retainStaged) snapshots.discard(FilesSnapshot(opened.id, opened.digest))
+      opened.close()
     }
-    if (staged.state != "completed") sendJob(staged, transfer)
-    return journal.find(staged.id)?.takeIf { it.state == "completed" } ?: throw FilesFailure("outcome_unknown")
   }
 
   private fun prepare(record: String, transfer: AndroidFilesTransfer) {
@@ -236,7 +239,6 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
           if (files.isEmpty()) break
           for (file in files) {
             after = file.reference
-            var staged: FilesJob? = null
             var completedResource: FilesJob? = null
             var knownDigest: FilesDigest? = null
             var suppressed = false
@@ -245,80 +247,89 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
               if (sources()[source] != tree) throw FilesFailure("source_permission_lost")
               journal.hasCandidateVersion(record, file, tree)
             }
-            if (!hasCandidate) {
-              val snapshot = snapshots.stage(tree, file.reference)
-              knownDigest = snapshot.digest
-              var insertionAttempted = false
-              try {
-                synchronized(AndroidSyncJournal.sourceLock) {
-                  checkPaused()
-                  if (sources()[source] != tree) throw FilesFailure("source_permission_lost")
-                  val existing = journal.version(record, source, file, tree, snapshot.digest.sha256, snapshot.digest.size)
-                  if (existing == null) {
-                    insertionAttempted = true
-                    val job = FilesJob(snapshot.id, record, source, file.reference, tree, file.relativePath.substringAfterLast('/'),
-                      journal.wireSource(record, file, tree), snapshot.digest.sha256, snapshot.digest.size, null, 0, "queued", null)
-                    journal.insert(job)
-                    staged = job
-                  } else {
-                    completedResource = existing.takeIf { it.state == "completed" }
-                    suppressed = journal.deleted(existing.id)
-                  }
-                }
-              } finally { if (!insertionAttempted) snapshots.discard(snapshot) }
-            } else {
-              val isPhotos = AndroidPhotosSources.isPhotos(tree)
-              val canFastResume = isPhotos || AndroidPhotosSources.isReliableRevision(file.revision)
-              val fastPrior = if (canFastResume) journal.completedForUnchangedRevision(record, source, file, tree) else null
-              val current = if (fastPrior != null) FilesDigest(fastPrior.sha256, fastPrior.size)
-                else snapshots.currentDigest(tree, file.reference)
-              knownDigest = current
-              val prior = fastPrior ?: if (isPhotos) manifests.completed(record, file, current, transfer) ?:
-                journal.version(record, source, file, tree, current.sha256, current.size)
-                else journal.version(record, source, file, tree, current.sha256, current.size)
-              if (prior?.state == "completed") {
-                synchronized(AndroidSyncJournal.sourceLock) { track(prior) }
+            val isPhotos = AndroidPhotosSources.isPhotos(tree)
+            val canFastResume = isPhotos || AndroidPhotosSources.isReliableRevision(file.revision)
+            var handledFast = false
+            if (hasCandidate && canFastResume) {
+              val fastPrior = journal.completedForUnchangedRevision(record, source, file, tree)
+              if (fastPrior != null) {
+                handledFast = true
+                knownDigest = FilesDigest(fastPrior.sha256, fastPrior.size)
+                synchronized(AndroidSyncJournal.sourceLock) { track(fastPrior) }
                 checkPaused()
                 try {
-                  if (transfer.status(prior).state != "completed") throw FilesFailure("outcome_unknown")
-                  journal.clearDeleted(prior.id)
-                  if (canFastResume) journal.recordCompletedRevision(prior, file.revision)
-                  completedResource = prior
+                  if (transfer.status(fastPrior).state != "completed") throw FilesFailure("outcome_unknown")
+                  journal.clearDeleted(fastPrior.id)
+                  journal.recordCompletedRevision(fastPrior, file.revision)
+                  completedResource = fastPrior
                 } catch (error: FilesFailure) {
                   if (error.code != "owner_deleted") throw error
-                  journal.markDeleted(prior.id)
+                  journal.markDeleted(fastPrior.id)
                 }
+                suppressed = journal.deleted(fastPrior.id)
               }
-              suppressed = prior != null && journal.deleted(prior.id)
-              if (prior == null) {
-                val snapshot = snapshots.stage(tree, file.reference)
-                knownDigest = snapshot.digest
-                var insertionAttempted = false
-                try {
+            }
+            if (!handledFast) {
+              val prepared = snapshots.openSourceForUpload(tree, file.reference)
+              var retainStaged = false
+              try {
+                knownDigest = prepared.digest
+                val existing = if (hasCandidate && isPhotos) {
+                  manifests.completed(record, file, prepared.digest, transfer)
+                    ?: journal.version(record, source, file, tree, prepared.digest.sha256, prepared.digest.size)
+                } else {
                   synchronized(AndroidSyncJournal.sourceLock) {
                     checkPaused()
                     if (sources()[source] != tree) throw FilesFailure("source_permission_lost")
-                    if (journal.version(record, source, file, tree, snapshot.digest.sha256, snapshot.digest.size) == null) {
-                      insertionAttempted = true
-                      val job = FilesJob(snapshot.id, record, source, file.reference, tree, file.relativePath.substringAfterLast('/'),
-                        journal.wireSource(record, file, tree), snapshot.digest.sha256, snapshot.digest.size, null, 0, "queued", null)
-                      journal.insert(job)
+                    journal.version(record, source, file, tree, prepared.digest.sha256, prepared.digest.size)
+                  }
+                }
+                var staged: FilesJob? = null
+                if (existing == null) {
+                  synchronized(AndroidSyncJournal.sourceLock) {
+                    checkPaused()
+                    if (sources()[source] != tree) throw FilesFailure("source_permission_lost")
+                    val recheck = journal.version(record, source, file, tree, prepared.digest.sha256, prepared.digest.size)
+                    if (recheck == null) {
+                      val job = FilesJob(prepared.id, record, source, file.reference, tree, file.relativePath.substringAfterLast('/'),
+                        journal.wireSource(record, file, tree), prepared.digest.sha256, prepared.digest.size, null, 0, "queued", null)
+                      journal.insert(job); retainStaged = prepared.isStaged
                       staged = job
+                    } else {
+                      completedResource = recheck.takeIf { it.state == "completed" }
+                      suppressed = journal.deleted(recheck.id)
                     }
                   }
-                } finally { if (!insertionAttempted) snapshots.discard(snapshot) }
+                } else if (existing.state == "completed") {
+                  synchronized(AndroidSyncJournal.sourceLock) { track(existing) }
+                  checkPaused()
+                  try {
+                    if (transfer.status(existing).state != "completed") throw FilesFailure("outcome_unknown")
+                    journal.clearDeleted(existing.id)
+                    if (canFastResume) journal.recordCompletedRevision(existing, file.revision)
+                    completedResource = existing
+                  } catch (error: FilesFailure) {
+                    if (error.code != "owner_deleted") throw error
+                    journal.markDeleted(existing.id)
+                  }
+                  suppressed = journal.deleted(existing.id)
+                } else {
+                  suppressed = journal.deleted(existing.id)
+                }
+                staged?.let {
+                  completedResource = sendJob(it, transfer, freshlyStaged = true, direct = prepared)
+                  if (canFastResume && completedResource?.state == "completed") {
+                    journal.recordCompletedRevision(completedResource!!, file.revision)
+                  }
+                  suppressed = journal.deleted(it.id)
+                }
+              } finally {
+                if (prepared.isStaged && !retainStaged) snapshots.discard(FilesSnapshot(prepared.id, prepared.digest))
+                prepared.close()
               }
             }
-            staged?.let {
-              completedResource = sendJob(it, transfer, freshlyStaged = true)
-              val canFastResume = AndroidPhotosSources.isPhotos(tree) || AndroidPhotosSources.isReliableRevision(file.revision)
-              if (canFastResume && completedResource?.state == "completed") {
-                journal.recordCompletedRevision(completedResource!!, file.revision)
-              }
-              suppressed = journal.deleted(it.id)
-            }
-            if (suppressed && !AndroidPhotosSources.isPhotos(tree)) continue
-            if (AndroidPhotosSources.isPhotos(tree)) try {
+            if (suppressed && !isPhotos) continue
+            if (isPhotos) try {
               manifests.publish(record, source, tree, file, transfer, knownDigest = knownDigest, knownResource = completedResource) { resource ->
                 rebackupResource(resource, transfer)
               }
@@ -338,46 +349,68 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
     AndroidScheduleJournal.track(journal.writableDatabase, activeRun ?: throw FilesFailure("queue_unavailable"), job.id, job.recordId)
   }
 
-  private fun sendJob(initial: FilesJob, transfer: AndroidFilesTransfer, freshlyStaged: Boolean = false): FilesJob? {
+  private fun sendJob(initial: FilesJob, transfer: AndroidFilesTransfer, freshlyStaged: Boolean = false,
+    direct: DirectSource? = null): FilesJob? {
+    var ownedResumed: DirectSource? = null
     try {
-    track(initial)
-    var job = initial
-    snapshots.open(job).use { descriptor ->
-      if (!freshlyStaged) {
-        snapshots.validate(FilesDigest(job.sha256, job.size), descriptor)
+      track(initial)
+      var job = initial
+      val expected = FilesDigest(job.sha256, job.size)
+      val activeFd: android.os.ParcelFileDescriptor
+      val useDirect: Boolean
+      val activeStat: SourceFileStat?
+      if (direct != null) {
+        activeFd = direct.descriptor
+        useDirect = !direct.isStaged
+        activeStat = direct.stat
+      } else if (snapshots.exists(job.id)) {
+        activeFd = snapshots.open(job)
+        if (!freshlyStaged) snapshots.validate(expected, activeFd)
+        useDirect = false
+        activeStat = null
+      } else {
+        val resumed = snapshots.openSourceForUpload(job.treeReference, job.reference, preferredId = job.id)
+        ownedResumed = resumed
+        if (resumed.digest != expected) throw FilesFailure("source_changed")
+        activeFd = resumed.descriptor
+        useDirect = !resumed.isStaged
+        activeStat = resumed.stat
       }
-      synchronized(AndroidSyncJournal.sourceLock) {
-        checkSource(job)
-      }
-      var ack = if (job.operationId == null) transfer.create(job) else transfer.status(job)
-      fun retain(value: FilesAck) {
-        if (value.state == "completed") synchronized(AndroidSyncJournal.sourceLock) {
-          checkSource(job)
-          journal.update(job.id, "completed", operation = value.id, offset = value.offset)
+      val closeFd = direct == null && ownedResumed == null
+      try {
+        synchronized(AndroidSyncJournal.sourceLock) { checkSource(job) }
+        var ack = if (job.operationId == null) transfer.create(job) else transfer.status(job)
+        fun retain(value: FilesAck) {
+          if (value.state == "completed") synchronized(AndroidSyncJournal.sourceLock) {
+            checkSource(job)
+            journal.update(job.id, "completed", operation = value.id, offset = value.offset)
+          }
+          val state = when (value.state) { "completed" -> "completed"; "receiving" -> "uploading"; else -> "finalizing" }
+          if (state != "completed") journal.update(job.id, state, operation = value.id, offset = value.offset)
+          job = job.copy(operationId = value.id, offset = value.offset, state = state, errorCode = null)
+          if (state == "completed") snapshots.discard(FilesSnapshot(job.id, expected))
         }
-        val state = when (value.state) { "completed" -> "completed"; "receiving" -> "uploading"; else -> "finalizing" }
-        if (state != "completed") journal.update(job.id, state, operation = value.id, offset = value.offset)
-        job = job.copy(operationId = value.id, offset = value.offset, state = state, errorCode = null)
-        if (state == "completed") snapshots.discard(FilesSnapshot(job.id, FilesDigest(job.sha256, job.size)))
-      }
-      retain(ack)
-      if (ack.state == "completed") return job
-      while (ack.state == "receiving" && job.offset < job.size) {
-        checkPaused()
-        if (sources()[job.sourceId] != job.treeReference) throw FilesFailure("source_permission_lost")
-        ack = transfer.chunk(job, descriptor.fd)
         retain(ack)
+        if (ack.state == "completed") return job
+        while (ack.state == "receiving" && job.offset < job.size) {
+          checkPaused()
+          if (sources()[job.sourceId] != job.treeReference) throw FilesFailure("source_permission_lost")
+          ack = transfer.chunk(job, activeFd.fd, direct = useDirect)
+          retain(ack)
+        }
+        if (ack.state == "completed") return job
+        if (useDirect) snapshots.verifySourceUnchanged(job.treeReference, job.reference, expected, activeStat)
+        synchronized(AndroidSyncJournal.sourceLock) {
+          checkSource(job)
+          journal.update(job.id, "finalizing")
+        }
+        val final = transfer.finalize(job)
+        if (final.state != "completed") throw FilesFailure("outcome_unknown")
+        retain(final)
+        return job
+      } finally {
+        if (closeFd) runCatching { activeFd.close() }
       }
-      if (ack.state == "completed") return job
-      synchronized(AndroidSyncJournal.sourceLock) {
-        checkSource(job)
-        journal.update(job.id, "finalizing")
-      }
-      val final = transfer.finalize(job)
-      if (final.state != "completed") throw FilesFailure("outcome_unknown")
-      retain(final)
-      return job
-    }
     } catch (error: Throwable) {
       val code = failureCode(error)
       if (code == "owner_deleted") { journal.markDeleted(initial.id); return null }
@@ -387,6 +420,11 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
       errorCode = code
       if (!blocked) throw FilesFailure(code)
       return null
+    } finally {
+      ownedResumed?.let {
+        if (it.isStaged) snapshots.discard(FilesSnapshot(it.id, it.digest))
+        it.close()
+      }
     }
   }
 

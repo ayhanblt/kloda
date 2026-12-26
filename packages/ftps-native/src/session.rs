@@ -177,6 +177,7 @@ mod tests {
             size: payload.len().to_string(),
             sha256: Sha256::digest(payload).into(),
             response_timeout_ms: 5000,
+            snapshot_preverified: false,
         };
         let owner = Arc::new(TestOwner {
             events: Mutex::new(Vec::new()),
@@ -245,6 +246,7 @@ mod tests {
             size: payload.len().to_string(),
             sha256: Sha256::digest(payload).into(),
             response_timeout_ms: 5000,
+            snapshot_preverified: false,
         };
         let owner = Arc::new(TestOwner {
             events: Mutex::new(Vec::new()),

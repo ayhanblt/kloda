@@ -80,8 +80,25 @@ internal class AndroidWebDavReview(private val context: Context, private val vis
             } else captured.complete(context, journal, upload)
           } }
         })
-        if (!publication.review(id, action, validation::validate) || journal.find(id)?.phase != "completed") throw FilesFailure("review_required")
-        mapOf("state" to "completed")
+        val directForReview = if (action != "skip" && value.phase == "prepared" && value.kind in setOf("file", "photo_resource") && !snapshots.exists(value.snapshot)) {
+          validation.openDirectForReview(value)
+        } else null
+        try {
+          val ok = if (directForReview != null) {
+            snapshots.withActiveDirect(value.snapshot, directForReview.descriptor) {
+              publication.review(id, action, validation::validate)
+            }
+          } else {
+            publication.review(id, action, validation::validate)
+          }
+          if (!ok || journal.find(id)?.phase != "completed") throw FilesFailure("review_required")
+          mapOf("state" to "completed")
+        } finally {
+          directForReview?.let {
+            if (it.isStaged) snapshots.discard(FilesSnapshot(it.id, it.digest))
+            it.close()
+          }
+        }
       }
     } finally {
       transport?.cancel()

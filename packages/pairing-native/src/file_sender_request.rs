@@ -14,7 +14,9 @@ pub(super) fn build(record: &Record, task: &Task) -> Result<(Request<Body>, usiz
             None,
         ),
         Command::Status { id } => ("GET", format!("/v1/operations/{id}"), Vec::new(), None),
-        Command::Chunk { id, offset, length } => (
+        Command::Chunk {
+            id, offset, length, ..
+        } => (
             "PUT",
             format!("/v1/operations/{id}/bytes"),
             read(task, *offset, *length)?,

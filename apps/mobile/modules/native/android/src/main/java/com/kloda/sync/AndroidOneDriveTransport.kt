@@ -47,8 +47,7 @@ internal class AndroidOneDriveTransport(private val context: Context, private va
   override fun upload(path: String, job: WebDavUpload) {
     if (!snapshots.webdav) throw FilesFailure("snapshot_unavailable")
     val segs = parts(path)
-    snapshots.open(job.snapshot, job.size).use { descriptor ->
-      snapshots.validate(FilesDigest(job.sha256, job.size), descriptor)
+    snapshots.openForUpload(job.snapshot, FilesDigest(job.sha256, job.size)).use { descriptor ->
       if (job.size == 0L) {
         val parentId = ensureFolder(segs.dropLast(1))
         val payload = JSONObject().put("name", segs.last()).put("file", JSONObject())

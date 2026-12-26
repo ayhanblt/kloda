@@ -47,33 +47,45 @@ internal class AndroidWebDavPhotosRunner(private val context: Context, private v
         return
       }
     }
-    val digest = publisher.snapshots.currentDigest(tree, file.reference)
-    if (metadata.name != file.relativePath || digest.size != file.size) throw FilesFailure("source_changed")
-    val path = "Photos/${metadata.name}"
-    val validate = {
-      publisher.check()
-      if (photos.metadata(tree, file.reference, identities) != metadata || publisher.snapshots.currentDigest(tree, file.reference) != digest) throw FilesFailure("source_changed")
-      publisher.check()
+    publisher.snapshots.openSourceForUpload(tree, file.reference).use { prepared ->
+      val digest = prepared.digest
+      if (metadata.name != file.relativePath || digest.size != file.size) {
+        if (prepared.isStaged) publisher.snapshots.discard(FilesSnapshot(prepared.id, digest))
+        throw FilesFailure("source_changed")
+      }
+      val path = "Photos/${metadata.name}"
+      val validate = {
+        publisher.check()
+        if (photos.metadata(tree, file.reference, identities) != metadata) throw FilesFailure("source_changed")
+        publisher.snapshots.verifySourceUnchanged(tree, file.reference, digest, prepared.stat)
+        publisher.check()
+      }
+      var prepareInvoked = false
+      val published = try {
+        publisher.publish(source, path, path, file.revision, digest, "photos:${metadata.sourceDeviceId}:${metadata.assetId}:original",
+          prepare = { prepareInvoked = true; FilesSnapshot(prepared.id, digest) }, validate = validate, kind = "photo_resource",
+          directDescriptor = prepared.descriptor, freshlyPrepared = true)
+      } finally {
+        if (prepared.isStaged && !prepareInvoked) publisher.snapshots.discard(FilesSnapshot(prepared.id, digest))
+      }
+      val resource = WebDavPhotoResource(publisher.journal.publications.read(published), "original", metadata.name, metadata.mimeType, digest.sha256, digest.size)
+      val draft = WebDavPhotoManifest(metadata.sourceDeviceId, metadata.assetId, 1, listOf(resource), metadata.albums, metadata.favorite)
+      val signature = AndroidFilesSnapshots.digest(ByteArrayInputStream(WebDavPhotoManifestCodec.encode(draft))).sha256
+      val revision = publisher.journal.photoRevision("$target:${metadata.assetId}", signature)
+      val manifest = draft.copy(revision = revision)
+      WebDavPhotoManifestCodec.requireReceipts(manifest, target, publisher.journal, source)
+      val bytes = WebDavPhotoManifestCodec.encode(manifest)
+      val hash = AndroidFilesSnapshots.digest(ByteArrayInputStream(bytes))
+      val manifestPath = "Photos/.manifests/${manifest.filename}"
+      val manifestCompleted = publisher.publish(source, manifestPath, manifestPath, revision.toString(), hash, manifestIdentity,
+        { publisher.snapshots.stageMetadata(bytes) }, {
+          validate()
+          WebDavPhotoManifestCodec.requireReceipts(manifest, target, publisher.journal, source)
+          publisher.journal.photoReceipt(target, source, resource.relativePath,
+            "photos:${metadata.sourceDeviceId}:${metadata.assetId}:${resource.role}", resource.sha256, resource.size) ?: throw FilesFailure("manifest_invalid")
+        }, kind = "photo_manifest", freshlyPrepared = true)
+      if (reliable) publisher.journal.recordCompletedRevision(manifestCompleted, revisionKey, cacheReference = file.reference, cacheSize = file.size)
+      onItemDone(file.size)
     }
-    val published = publisher.publish(source, path, path, file.revision, digest, "photos:${metadata.sourceDeviceId}:${metadata.assetId}:original",
-      { publisher.snapshots.stage(tree, file.reference) }, validate, kind = "photo_resource")
-    val resource = WebDavPhotoResource(publisher.journal.publications.read(published), "original", metadata.name, metadata.mimeType, digest.sha256, digest.size)
-    val draft = WebDavPhotoManifest(metadata.sourceDeviceId, metadata.assetId, 1, listOf(resource), metadata.albums, metadata.favorite)
-    val signature = AndroidFilesSnapshots.digest(ByteArrayInputStream(WebDavPhotoManifestCodec.encode(draft))).sha256
-    val revision = publisher.journal.photoRevision("$target:${metadata.assetId}", signature)
-    val manifest = draft.copy(revision = revision)
-    WebDavPhotoManifestCodec.requireReceipts(manifest, target, publisher.journal, source)
-    val bytes = WebDavPhotoManifestCodec.encode(manifest)
-    val hash = AndroidFilesSnapshots.digest(ByteArrayInputStream(bytes))
-    val manifestPath = "Photos/.manifests/${manifest.filename}"
-    val manifestCompleted = publisher.publish(source, manifestPath, manifestPath, revision.toString(), hash, manifestIdentity,
-      { publisher.snapshots.stageMetadata(bytes) }, {
-        validate()
-        WebDavPhotoManifestCodec.requireReceipts(manifest, target, publisher.journal, source)
-        publisher.journal.photoReceipt(target, source, resource.relativePath,
-          "photos:${metadata.sourceDeviceId}:${metadata.assetId}:${resource.role}", resource.sha256, resource.size) ?: throw FilesFailure("manifest_invalid")
-      }, kind = "photo_manifest")
-    if (reliable) publisher.journal.recordCompletedRevision(manifestCompleted, revisionKey, cacheReference = file.reference, cacheSize = file.size)
-    onItemDone(file.size)
   }
 }

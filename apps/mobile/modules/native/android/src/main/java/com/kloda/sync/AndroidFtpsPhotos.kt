@@ -38,51 +38,57 @@ internal class AndroidFtpsPhotos(private val app: Context, private val journal: 
             check(); track(cached); onItemDone(file.size); continue
           }
         }
-        val staged = snapshots.stage(tree, file.reference)
-        if (metadata.name != file.relativePath || staged.digest.size != file.size) throw FtpsFailure("source_changed")
-        val current = {
-          check()
-          if (photos.metadata(tree, file.reference, device, state::identity) != metadata) throw FtpsFailure("source_changed")
-          check(); true
+        snapshots.openSourceForUpload(tree, file.reference).use { prepared ->
+          if (metadata.name != file.relativePath || prepared.digest.size != file.size) {
+            if (prepared.isStaged) snapshots.discard(FilesSnapshot(prepared.id, prepared.digest))
+            throw FtpsFailure("source_changed")
+          }
+          val current = {
+            check()
+            if (photos.metadata(tree, file.reference, device, state::identity) != metadata) throw FtpsFailure("source_changed")
+            check(); true
+          }
+          val validate = {
+            current()
+            snapshots.verifySourceUnchanged(tree, file.reference, prepared.digest, prepared.stat)
+            current()
+          }
+          val path = "Photos/${metadata.name}"
+          val job = FtpsUpload(prepared.id, device, captured.profile.target, captured.context, source, "${metadata.assetId}:original",
+            prepared.digest.sha256, path, prepared.id + ".snapshot", prepared.digest.sha256, prepared.digest.size, "photo_resource",
+            metadata.assetId, metadata.name, "${metadata.assetId}/original", metadata.mimeType)
+          val completed = try {
+            publisher.publish(job, prepared.descriptor, completedSource = validate, currentSource = { !fastCancelled() })
+          } finally {
+            if (prepared.isStaged) snapshots.discard(FilesSnapshot(prepared.id, prepared.digest))
+          }
+          track(completed)
+          val resource = FtpsPhotoResource(completed.relativePath, "original", metadata.name, metadata.mimeType, prepared.digest.sha256, prepared.digest.size)
+          val draft = FtpsPhotoManifest(device, metadata.assetId, 1, listOf(resource), metadata.albums, metadata.favorite)
+          val signature = AndroidFilesSnapshots.digest(ByteArrayInputStream(FtpsPhotoManifestCodec.encode(draft))).sha256
+          val revision = state.revision("${captured.profile.target.archiveId()}:${metadata.assetId}", signature)
+          val manifest = draft.copy(revision = revision)
+          FtpsPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal, source)
+          val bytes = FtpsPhotoManifestCodec.encode(manifest)
+          val snapshot = snapshots.stageMetadata(bytes)
+          try {
+            val manifestJob = FtpsUpload(snapshot.id, device, captured.profile.target, captured.context, source, "${metadata.assetId}:manifest",
+              revision.toString(), "Photos/.manifests/${manifest.filename}", snapshot.id + ".snapshot", snapshot.digest.sha256, snapshot.digest.size,
+              "photo_manifest", metadata.assetId)
+            snapshots.open(snapshot.id, snapshot.digest.size).use { descriptor ->
+              val manifestReceipt = publisher.publish(manifestJob, descriptor, completedSource = {
+                FtpsPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal, source)
+                FtpsPhotoManifestCodec.resourceReceipt(resource, manifest, captured.profile.target, journal, source) ?: throw FtpsFailure("manifest_invalid")
+                validate()
+              }, currentSource = { !fastCancelled() })
+              track(manifestReceipt)
+              if (reliable) journal.recordCompletedRevision(manifestReceipt, revisionKey, cacheReference = file.reference, cacheSize = file.size)
+            }
+            onItemDone(file.size)
+          } finally {
+            snapshots.discard(snapshot)
+          }
         }
-        val validate = {
-          current()
-          if (snapshots.currentDigest(tree, file.reference) != staged.digest) throw FtpsFailure("source_changed")
-          current()
-        }
-        val path = "Photos/${metadata.name}"
-        val job = FtpsUpload(staged.id, device, captured.profile.target, captured.context, source, "${metadata.assetId}:original",
-          staged.digest.sha256, path, staged.id + ".snapshot", staged.digest.sha256, staged.digest.size, "photo_resource",
-          metadata.assetId, metadata.name, "${metadata.assetId}/original", metadata.mimeType)
-        val completed = snapshots.open(staged.id, staged.digest.size).use { descriptor ->
-          snapshots.validate(staged.digest, descriptor)
-          publisher.publish(job, descriptor, completedSource = validate, currentSource = { !fastCancelled() })
-        }
-        track(completed)
-        snapshots.discard(staged)
-        val resource = FtpsPhotoResource(completed.relativePath, "original", metadata.name, metadata.mimeType, staged.digest.sha256, staged.digest.size)
-        val draft = FtpsPhotoManifest(device, metadata.assetId, 1, listOf(resource), metadata.albums, metadata.favorite)
-        val signature = AndroidFilesSnapshots.digest(ByteArrayInputStream(FtpsPhotoManifestCodec.encode(draft))).sha256
-        val revision = state.revision("${captured.profile.target.archiveId()}:${metadata.assetId}", signature)
-        val manifest = draft.copy(revision = revision)
-        FtpsPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal, source)
-        val bytes = FtpsPhotoManifestCodec.encode(manifest)
-        val snapshot = snapshots.stageMetadata(bytes)
-        val manifestJob = FtpsUpload(snapshot.id, device, captured.profile.target, captured.context, source, "${metadata.assetId}:manifest",
-          revision.toString(), "Photos/.manifests/${manifest.filename}", snapshot.id + ".snapshot", snapshot.digest.sha256, snapshot.digest.size,
-          "photo_manifest", metadata.assetId)
-        snapshots.open(snapshot.id, snapshot.digest.size).use { descriptor ->
-          val manifestReceipt = publisher.publish(manifestJob, descriptor, completedSource = {
-            validate()
-            FtpsPhotoManifestCodec.requireReceipts(manifest, captured.profile.target, journal, source)
-            FtpsPhotoManifestCodec.resourceReceipt(resource, manifest, captured.profile.target, journal, source) ?: throw FtpsFailure("manifest_invalid")
-            validate()
-          }, currentSource = { !fastCancelled() })
-          track(manifestReceipt)
-          if (reliable) journal.recordCompletedRevision(manifestReceipt, revisionKey, cacheReference = file.reference, cacheSize = file.size)
-        }
-        onItemDone(file.size)
-        snapshots.discard(snapshot)
       }
     }
   }

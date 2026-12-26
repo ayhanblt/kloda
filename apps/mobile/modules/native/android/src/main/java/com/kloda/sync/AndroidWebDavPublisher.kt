@@ -1,5 +1,6 @@
 package com.kloda.sync
 
+import android.os.ParcelFileDescriptor
 import java.util.UUID
 
 // The destination's transport comes from outside (ADR0028 §5), so DAV and REST providers share one state machine.
@@ -9,12 +10,14 @@ internal class AndroidWebDavPublisher(val target: String, val binding: String,
   fun cancel() { transport.cancel(); snapshots.cancelRead() }
   fun trackCompleted(job: WebDavUpload) { track(job); check() }
   fun publish(source: String, reference: String, path: String, revision: String, digest: FilesDigest, sourceIdentity: String,
-    prepare: () -> FilesSnapshot, validate: () -> Unit, kind: String = "file"): WebDavUpload {
+    prepare: () -> FilesSnapshot, validate: () -> Unit, kind: String = "file",
+    directDescriptor: ParcelFileDescriptor? = null, freshlyPrepared: Boolean = false): WebDavUpload {
     check()
     val rows = journal.candidates(target, source, reference)
     val pending = rows.filter { it.phase != "completed" && !it.skipped }
     if (pending.size > 1) throw FilesFailure("review_required")
     val job: WebDavUpload
+    var justPrepared = false
     if (pending.isNotEmpty()) {
       val old = pending.single()
       if (old.binding != binding || old.sourceIdentity != sourceIdentity || old.relativePath != path || old.sha256 != digest.sha256 || old.size != digest.size) {
@@ -36,17 +39,22 @@ internal class AndroidWebDavPublisher(val target: String, val binding: String,
           revision, prepared.id, digest.sha256, digest.size, kind = kind, sourceIdentity = sourceIdentity)
         // Insertion uncertainty must retain bytes for a possibly durable intent.
         journal.insert(job)
+        justPrepared = true
       }
     }
     track(job)
     try {
-      validate(); check()
+      if (!freshlyPrepared && !justPrepared) validate()
+      check()
       val sender = AndroidWebDavPublication(journal, transport::inspect, transport::upload, transport::move, check,
         { value -> validate(); settle(value) })
-      if (!sender.execute(job.id)) throw FilesFailure("review_required")
+      val executed = if (directDescriptor != null) {
+        snapshots.withActiveDirect(job.snapshot, directDescriptor) { sender.execute(job.id) }
+      } else sender.execute(job.id)
+      if (!executed) throw FilesFailure("review_required")
       val completed = journal.find(job.id) ?: throw FilesFailure("outcome_unknown")
       if (completed.phase != "completed") throw FilesFailure("outcome_unknown")
-      validate(); check()
+      check()
       if (job.phase != "completed") snapshots.discard(FilesSnapshot(job.snapshot, digest))
       return completed
     } catch (error: FilesFailure) {

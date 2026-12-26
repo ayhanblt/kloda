@@ -115,7 +115,7 @@ enum IosFtpsPublication {
       hash.count == 32 else { throw IosFtpsFailure(code: "invalid_request") }
     let request: [String: Any] = ["address": job.target.address, "port": job.target.port, "hostname": job.target.hostname,
       "root": job.target.root, "username": job.target.username, "password": password,
-      "operationId": job.id, "finalPath": job.relativePath, "size": String(job.size), "sha256": hash.map { Int($0) }, "responseTimeoutMs": 5000]
+      "operationId": job.id, "finalPath": job.relativePath, "size": String(job.size), "sha256": hash.map { Int($0) }, "responseTimeoutMs": 5000, "snapshotPreverified": true]
     return try JSONSerialization.data(withJSONObject: request)
   }
   private static func execute(journal: IosFtpsJournal, job: IosFtpsUpload, snapshot: Int32, password: String,
