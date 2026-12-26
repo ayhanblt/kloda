@@ -77,6 +77,12 @@ internal class AndroidSmbJournal(val database: SQLiteDatabase) {
       OR NEW.locator_archive IS NOT OLD.locator_archive OR NEW.locator_installation IS NOT OLD.locator_installation OR NEW.locator_hash IS NOT OLD.locator_hash
       BEGIN SELECT RAISE(ABORT,'smb_binding'); END""")
     database.execSQL("CREATE TRIGGER IF NOT EXISTS retain_smb_upload BEFORE DELETE ON smb_upload BEGIN SELECT RAISE(ABORT,'retained'); END")
+    database.execSQL("CREATE TABLE IF NOT EXISTS smb_review_required(job TEXT PRIMARY KEY,reason TEXT NOT NULL,resolved INTEGER NOT NULL DEFAULT 0 CHECK(resolved IN(0,1)))")
+    database.execSQL("""CREATE TABLE IF NOT EXISTS smb_completed_revision_cache(
+      archive_id TEXT NOT NULL, installation TEXT NOT NULL, source TEXT NOT NULL,
+      reference TEXT NOT NULL, kind TEXT NOT NULL, revision TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL, job_id TEXT NOT NULL,
+      PRIMARY KEY(archive_id, installation, source, reference, kind))""")
   }
   }
   fun installation(): String = database.rawQuery("SELECT value FROM smb_installation WHERE id=1", null).use {
@@ -121,6 +127,39 @@ internal class AndroidSmbJournal(val database: SQLiteDatabase) {
         if (job.installation == installation() && job.target.sameArchive(target)) jobs += job
       }
       SmbCatalogPage(jobs, null)
+    }
+  }
+  fun recordCompletedRevision(job: SmbUpload, revision: String, cacheReference: String = job.reference, cacheSize: Long = job.size) {
+    if (revision.isEmpty()) return
+    val current = state(job)
+    if (!current.completed || current.issue != null) return
+    database.execSQL(
+      """INSERT OR REPLACE INTO smb_completed_revision_cache(archive_id,installation,source,reference,kind,revision,size_bytes,job_id)
+        VALUES(?,?,?,?,?,?,?,?)""",
+      arrayOf(job.target.archiveId(), job.installation, job.source, cacheReference, job.kind, revision, cacheSize, job.id))
+  }
+  fun completedForUnchangedRevision(target: SmbTarget, installation: String, source: String, reference: String,
+    kind: String, revision: String, size: Long? = null, relativePath: String? = null,
+    pendingReferencePrefix: String? = null): SmbUpload? {
+    if (revision.isEmpty()) return null
+    val pendingRefClause = if (pendingReferencePrefix != null)
+      "(p.locator_reference=u.locator_reference OR p.locator_reference=c.reference OR p.locator_reference LIKE ?)"
+    else "(p.locator_reference=u.locator_reference OR p.locator_reference=c.reference)"
+    val where = StringBuilder(
+      "c.archive_id=? AND c.installation=? AND c.source=? AND c.reference=? AND c.kind=? AND c.revision=? " +
+        "AND u.completed=1 AND u.issue IS NULL " +
+        "AND NOT EXISTS(SELECT 1 FROM smb_review_required r WHERE r.job=u.id AND r.resolved=0) " +
+        "AND NOT EXISTS(SELECT 1 FROM smb_upload p WHERE p.completed=0 AND ((p.locator_archive=c.archive_id AND p.locator_installation=c.installation AND p.locator_source=c.source AND $pendingRefClause) OR p.locator_source IS NULL))")
+    val args = mutableListOf(target.archiveId(), installation, source, reference, kind, revision)
+    if (pendingReferencePrefix != null) args.add("$pendingReferencePrefix%")
+    if (size != null) { where.append(" AND c.size_bytes=?"); args.add(size.toString()) }
+    return database.rawQuery(
+      "SELECT u.header FROM smb_completed_revision_cache c JOIN smb_upload u ON u.id=c.job_id WHERE $where LIMIT 1",
+      args.toTypedArray()).use {
+      if (!it.moveToFirst()) return@use null
+      val row = decode(it.getString(0))
+      if (row.installation == installation && row.target.sameArchive(target) && row.kind == kind &&
+        (relativePath == null || row.relativePath == relativePath)) row else null
     }
   }
   fun knownCompleted(wanted: SmbUpload): SmbUpload? = candidate(wanted, true, false)

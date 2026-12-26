@@ -34,6 +34,7 @@ export interface BackupVersion {
   id: string;
   deviceFingerprint: string;
   name: string;
+  displayName?: string;
   size: string;
   sourceRevision: string;
   kind: 'files' | 'photos';

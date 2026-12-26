@@ -45,6 +45,32 @@ final class IosFilesRunner {
         try check()
         seenReferences.insert(source.id + "\u{0}" + file.reference)
         if let selected, selected.reference != file.reference { continue }
+        if selected == nil && IosPhotosSource.isReliableRevision(file.revision) {
+          let expectedWire = IosFilesSource.wireSource(directory: directoryIdentity, reference: file.reference)
+          let expectedName = URL(fileURLWithPath: file.relativePath).lastPathComponent
+          if var cached = try journal.completedForUnchangedRevision(record: record, source: source.id,
+            reference: file.reference, revision: file.revision, size: file.size, name: expectedName,
+            includeOwnerDeleted: true),
+            cached.wireSourceId == expectedWire {
+            seen.insert(cached.id)
+            if cached.state == "owner_deleted" { continue }
+            guard let opId = cached.operationId else { continue }
+            do {
+              let ack = try IosFilesTransfer.ack(connection.send(["kind": "status", "id": opId], -1), job: cached)
+              guard ack.state == "completed" else { throw IosPairingFailure.native("outcome_unknown") }
+              continue
+            } catch {
+              let code = IosFilesQueue.failure(error).code
+              errorCode = code
+              if code == "owner_deleted" {
+                cached.state = "owner_deleted"; cached.errorCode = code; try journal.saveFileJob(cached)
+                continue
+              }
+              if ["cancelled", "candidate_stale", "settings_changed"].contains(code) { throw error }
+              continue
+            }
+          }
+        }
         let fingerprint: (sha256: String, size: Int64, wireSourceId: String)
         do {
           fingerprint = try IosFilesSource.read(bookmark: source.bookmark, file: file,
@@ -113,9 +139,15 @@ final class IosFilesRunner {
           if job.state == "completed" {
             let ack = try IosFilesTransfer.ack(connection.send(["kind": "status", "id": job.operationId!], -1), job: job)
             guard ack.state == "completed" else { throw IosPairingFailure.native("outcome_unknown") }
+            if IosPhotosSource.isReliableRevision(file.revision) {
+              try journal.recordCompletedRevision(job: job, revision: file.revision)
+            }
             continue
           }
           try send(&job, source: source, file: file, journal: journal, snapshots: snapshots)
+          if IosPhotosSource.isReliableRevision(file.revision) && job.state == "completed" {
+            try journal.recordCompletedRevision(job: job, revision: file.revision)
+          }
         } catch {
           let code = IosFilesQueue.failure(error).code
           errorCode = code

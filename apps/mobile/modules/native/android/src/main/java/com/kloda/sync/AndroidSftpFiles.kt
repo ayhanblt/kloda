@@ -36,8 +36,16 @@ internal class AndroidSftpFiles(private val app: Context, private val journal: A
       for (file in scanner.scan(tree, excludedPaths = exclusions)) {
         if (review != null && review.reference != file.reference) continue
         check()
-        val staged = snapshots.stage(tree, file.reference)
         val base = "Files/${file.relativePath}"
+        val reliable = review == null && AndroidPhotosSources.isReliableRevision(file.revision)
+        if (reliable) {
+          val cached = journal.completedForUnchangedRevision(
+            captured.profile.target, installation, source, file.reference, "file", file.revision, file.size, base)
+          if (cached != null) {
+            check(); track(cached); onItemDone(file.size); continue
+          }
+        }
+        val staged = snapshots.stage(tree, file.reference)
         val path = if (review == null) base else AndroidSftpCopyRequests.path(base, staged.digest.sha256, staged.id)
         val job = SftpUpload(staged.id, installation, captured.profile.target, captured.context, source, file.reference,
           staged.digest.sha256, path, staged.id + ".snapshot", staged.digest.sha256,
@@ -52,6 +60,7 @@ internal class AndroidSftpFiles(private val app: Context, private val journal: A
             check(); true
           }) { check(); snapshots.checkAccess(tree, file.reference); true }
           track(completed)
+          if (reliable) journal.recordCompletedRevision(completed, file.revision)
           if (review == null) onItemDone(file.size)
           if (completed.id != job.id || journal.state(job).completed) snapshots.discard(staged)
           if (review != null) return completed

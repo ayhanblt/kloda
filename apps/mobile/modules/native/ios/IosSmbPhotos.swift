@@ -36,6 +36,14 @@ final class IosSmbPhotos {
     let device = try journal.installation()
     let assetId = try journal.photoIdentity("asset", asset.localIdentifier)
     let stamp = try IosPhotosSource.stamp(asset: asset)
+    let stampSignature = try IosPhotosSource.stampSignature(stamp)
+    let cacheRef = "photo-asset:" + asset.localIdentifier
+    if let cached = try journal.completedForUnchangedRevision(
+      target: captured.profile.target, installation: device, source: selection.id,
+      reference: cacheRef, kind: "photo_manifest", revision: stampSignature, size: nil,
+      pendingReferencePrefix: assetId + ":") {
+      try check(); try track(cached); return
+    }
     let albums = try stamp.albums.map { try IosPhotoAlbum(id: journal.photoIdentity("album", $0.localIdentifier), name: $0.title) }
     let validate = { try check(); try IosPhotosSource.validate(stamp: stamp); try check(); return true }
     let exported = try IosPhotosSource.export(asset: asset, check: check, snapshots: snapshots)
@@ -82,6 +90,7 @@ final class IosSmbPhotos {
       return try validate()
     })
     try track(manifestReceipt)
+    try journal.recordCompletedRevision(manifestReceipt, revision: stampSignature, cacheReference: cacheRef, cacheSize: 0)
     try snapshots.discard(snapshot)
   }
 }

@@ -81,6 +81,12 @@ final class IosWebDavJournal {
     try database.execute("CREATE TRIGGER IF NOT EXISTS retain_webdav_upload BEFORE DELETE ON webdav_upload BEGIN SELECT RAISE(ABORT,'retained'); END")
     try database.execute("CREATE INDEX IF NOT EXISTS webdav_upload_locator ON webdav_upload(target,source,reference)")
     try database.execute("CREATE INDEX IF NOT EXISTS webdav_upload_unfinished ON webdav_upload(id) WHERE phase!='completed'")
+    try database.execute("""
+      CREATE TABLE IF NOT EXISTS webdav_completed_revision_cache (
+        target TEXT NOT NULL, source TEXT NOT NULL, reference TEXT NOT NULL,
+        revision TEXT NOT NULL, size_bytes INTEGER NOT NULL, job_id TEXT NOT NULL,
+        PRIMARY KEY (target, source, reference))
+      """)
     try migrateDestinations()
     try createRuns(); try createPlan(); try createPublicationPaths(); try createWebDavRestores(); try createCatalog(); try createImports()
   }
@@ -240,6 +246,35 @@ final class IosWebDavJournal {
         try value.validate(); result.append(value)
       }
     }
+  }
+  func recordCompletedRevision(_ job: IosWebDavUpload, revision: String, cacheReference: String? = nil, cacheSize: Int64? = nil) throws {
+    guard job.phase == "completed", job.issue == nil, !job.skipped, !revision.isEmpty else { return }
+    try database.execute("""
+      INSERT OR REPLACE INTO webdav_completed_revision_cache(target,source,reference,revision,size_bytes,job_id)
+      VALUES (?,?,?,?,?,?)
+      """, values: [job.target, job.source, cacheReference ?? job.reference, revision, cacheSize ?? job.size, job.id])
+  }
+  func completedForUnchangedRevision(target: String, source: String, reference: String, revision: String,
+    size: Int64? = nil, relativePath: String? = nil, sourceIdentity: String? = nil,
+    extraPendingReferences: [String] = []) throws -> IosWebDavUpload? {
+    guard !revision.isEmpty else { return nil }
+    var sql = """
+      SELECT u.payload,u.phase,u.issue,u.skipped FROM webdav_completed_revision_cache c
+      JOIN webdav_upload u ON u.id=c.job_id
+      WHERE c.target=? AND c.source=? AND c.reference=? AND c.revision=? AND u.phase='completed' AND u.issue IS NULL AND u.skipped=0
+        AND NOT EXISTS(SELECT 1 FROM webdav_upload p WHERE p.target=c.target AND p.source=c.source AND p.phase!='completed' AND p.skipped=0 AND (p.reference=u.reference OR p.reference=c.reference))
+      """
+    var values: [Any] = [target, source, reference, revision]
+    if let size { sql += " AND c.size_bytes=?"; values.append(size) }
+    for ref in extraPendingReferences {
+      sql += " AND NOT EXISTS(SELECT 1 FROM webdav_upload p WHERE p.target=? AND p.source=? AND p.reference=? AND p.phase!='completed' AND p.skipped=0)"
+      values.append(target); values.append(source); values.append(ref)
+    }
+    sql += " LIMIT 1"
+    guard let row = try read(sql, values: values).first else { return nil }
+    if let relativePath, row.relativePath != relativePath { return nil }
+    if let sourceIdentity, row.sourceIdentity != sourceIdentity { return nil }
+    return row
   }
   func advance(_ value: IosWebDavUpload, phase: String) throws {
     var next = value; next.phase = phase; try next.validate()

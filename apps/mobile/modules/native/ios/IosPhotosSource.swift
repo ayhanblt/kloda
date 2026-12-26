@@ -1,6 +1,7 @@
 import Foundation
 import Photos
 import UniformTypeIdentifiers
+import CryptoKit
 import Darwin
 
 struct IosPhotosSelection: Equatable {
@@ -111,6 +112,18 @@ enum IosPhotosSource {
       throw failure("review_required")
     }
     return albums.sorted { $0.localIdentifier < $1.localIdentifier }
+  }
+  static func isReliableRevision(_ revision: String) -> Bool {
+    guard let idx = revision.lastIndex(of: ":") else { return false }
+    guard let modified = Int64(revision[revision.index(after: idx)...]) else { return false }
+    return modified > 0
+  }
+  static func stampSignature(_ stamp: IosPhotosAssetStamp) throws -> String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    encoder.dateEncodingStrategy = .millisecondsSince1970
+    let data = try encoder.encode(stamp)
+    return IosFilesTransfer.encode(Data(SHA256.hash(data: data)))
   }
   static func stamp(asset: PHAsset) throws -> IosPhotosAssetStamp {
     try permission()

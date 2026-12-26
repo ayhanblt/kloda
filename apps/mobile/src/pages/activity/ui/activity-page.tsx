@@ -3,7 +3,7 @@ import { useContext, useEffect, useState } from 'react';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { ActivityFilterMenu, ActivityJournalPanel, ActivitySegments } from './activity-journal-panel';
 import { CompactJobsCard } from './compact-activity-rows';
-import { activityNowJobs, type ActivityFilter, type ActivityTab } from '../../../features/file-transfer/model/activity-journal';
+import { activityNowJobs, isPhotoManifestJob, type ActivityFilter, type ActivityTab } from '../../../features/file-transfer/model/activity-journal';
 import { SmbItemsPanel } from './smb-items-panel';
 import { SftpItemsPanel } from './sftp-items-panel';
 import { FtpsItemsPanel } from './ftps-items-panel';
@@ -115,6 +115,9 @@ export function ActivityPage({ onBack, view = 'activity', embedded = false, targ
   const totBytes = BigInt(queue?.totalBytes ?? '0');
   const photoTotal = queue?.photoTotalCount ?? 0;
   const photoDone = queue?.photoCompletedCount ?? 0;
+  const visibleTotalJobs = queue && !queue.hasMore
+    ? String(queue.jobs.filter((job) => !isPhotoManifestJob(job)).length)
+    : queue?.totalJobs;
   const pcPercent = photoTotal > 0 ? Math.round((photoDone / photoTotal) * 100) : (totBytes > 0n ? Number(ackBytes * 100n / totBytes) : 0);
   return (
     <Surface className="flex-1 bg-background">
@@ -150,7 +153,7 @@ export function ActivityPage({ onBack, view = 'activity', embedded = false, targ
                   <Text accessibilityRole="header" className="text-base font-inter-semibold text-primary-text">{t('destinations.pc')}</Text>
                   <Text className="font-sans text-xs text-secondary-text">{t(pcStatusKey)}</Text>
                 </View>
-                {queue && <Text className="font-sans text-xs text-secondary-text">{t('transfer.count', { count: queue.totalJobs })}</Text>}
+                {queue && <Text className="font-sans text-xs text-secondary-text">{t('transfer.count', { count: visibleTotalJobs })}</Text>}
               </View>
               {queue?.running && (
                 <View className="gap-1.5">

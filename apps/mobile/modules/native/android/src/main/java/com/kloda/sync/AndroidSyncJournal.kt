@@ -148,7 +148,7 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
   ).use { it.moveToFirst() }
 
   fun recordCompletedRevision(job: FilesJob, revision: String) {
-    if (job.state != "completed" || revision.isEmpty()) return
+    if (job.state != "completed" || !AndroidPhotosSources.isReliableRevision(revision)) return
     val values = ContentValues().apply {
       put("record_id", job.recordId); put("source_id", job.sourceId); put("reference", job.reference)
       put("tree_reference", job.treeReference); put("revision", revision); put("size_bytes", job.size)
@@ -158,7 +158,7 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
   }
 
   fun completedForUnchangedRevision(record: String, source: String, file: QueuedSourceFile, tree: String): FilesJob? {
-    if (file.revision.isEmpty()) return null
+    if (!AndroidPhotosSources.isReliableRevision(file.revision)) return null
     return readableDatabase.rawQuery(
       """SELECT f.* FROM completed_revision_cache c
         JOIN files_job f ON f.id = c.job_id

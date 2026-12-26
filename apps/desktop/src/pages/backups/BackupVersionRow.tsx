@@ -40,7 +40,7 @@ export function BackupVersionRow({
           />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium text-primary-text">
-              <bdi>{item.name}</bdi>
+              <bdi>{item.displayName ?? item.name}</bdi>
             </span>
             <span className="block text-xs text-secondary-text">
               {t(`backups.kinds.${item.kind}`)} · {t(item.kind === 'photos' ? 'backups.manifestBytes' : 'backups.bytes', { bytes: item.size })}

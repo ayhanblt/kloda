@@ -38,6 +38,40 @@ extension IosSyncJournal {
       """)
   }
 
+  func createCompletedRevisionCache() throws {
+    try execute("""
+      CREATE TABLE IF NOT EXISTS completed_revision_cache (
+        record_id TEXT NOT NULL, source_id TEXT NOT NULL, reference TEXT NOT NULL,
+        revision TEXT NOT NULL, size_bytes INTEGER NOT NULL, job_id TEXT NOT NULL,
+        PRIMARY KEY (record_id, source_id, reference)
+      )
+      """)
+  }
+
+  func recordCompletedRevision(job: IosFilesJob, revision: String, cacheReference: String? = nil, cacheSize: Int64? = nil) throws {
+    guard job.state == "completed", !revision.isEmpty else { return }
+    try execute("""
+      INSERT OR REPLACE INTO completed_revision_cache(record_id,source_id,reference,revision,size_bytes,job_id)
+      VALUES (?,?,?,?,?,?)
+      """, values: [job.recordId, job.sourceId, cacheReference ?? job.reference, revision, cacheSize ?? job.size, job.id])
+  }
+
+  func completedForUnchangedRevision(record: String, source: String, reference: String, revision: String,
+    size: Int64?, name: String? = nil, includeOwnerDeleted: Bool = false) throws -> IosFilesJob? {
+    guard !revision.isEmpty else { return nil }
+    let stateFilter = includeOwnerDeleted ? "f.state IN ('completed','owner_deleted')" : "f.state='completed'"
+    var sql = """
+      SELECT f.* FROM completed_revision_cache c
+      JOIN files_job f ON f.id = c.job_id
+      WHERE c.record_id=? AND c.source_id=? AND c.reference=? AND c.revision=? AND \(stateFilter)
+      """
+    var values: [Any] = [record, source, reference, revision]
+    if let size { sql += " AND c.size_bytes=?"; values.append(size) }
+    if let name { sql += " AND f.name=?"; values.append(name) }
+    sql += " LIMIT 1"
+    return try readFileJobs(sql, values: values).first
+  }
+
   func filesJobs() throws -> [IosFilesJob] {
     try readFileJobs("SELECT * FROM files_job ORDER BY id")
   }

@@ -29,12 +29,22 @@ final class IosWebDavPhotosRunner {
     let journal = publisher.journal
     let database = journal.database
     let stamp = try IosPhotosSource.stamp(asset: asset)
+    let stampSignature = try IosPhotosSource.stampSignature(stamp)
+    let cacheRef = "photo-asset:" + asset.localIdentifier
     let device = try database.photoIdentity("installation", "photos-v1")
     let assetId = try database.photoIdentity("asset", asset.localIdentifier)
+    let manifestIdentity = "photos:" + device + ":" + assetId + ":manifest"
+    let target = publisher.target
+    if let cached = try journal.completedForUnchangedRevision(
+      target: target, source: selection.id, reference: cacheRef,
+      revision: stampSignature, size: nil, sourceIdentity: manifestIdentity,
+      extraPendingReferences: stamp.resources.map { "Photos/resource-\($0.type)/\($0.name)" }) {
+      try publisher.trackCompleted(cached)
+      return
+    }
     let albums = try IosPhotosSource.albums(asset: asset).map { album in
       try IosPhotoAlbum(id: database.photoIdentity("album", album.localIdentifier), name: album.title)
     }
-    let target = publisher.target
     let exported = try IosPhotosSource.export(asset: asset, check: publisher.check, snapshots: publisher.snapshots)
     func path(_ resource: IosPhotosExportedResource) -> String {
       resource.role == "original" ? "Photos/" + resource.name : "Photos/" + resource.role + "/" + resource.name
@@ -70,7 +80,7 @@ final class IosWebDavPhotosRunner {
     let bytes = try IosWebDavPhotoManifestCodec.encode(manifest)
     let hash = IosWebDavClient.encode(Data(SHA256.hash(data: bytes)))
     let remote = "Photos/.manifests/" + manifest.filename
-    try publisher.publish(source: selection.id, reference: remote, path: remote, revision: String(revision), sha256: hash, size: Int64(bytes.count), sourceIdentity: "photos:" + device + ":" + assetId + ":manifest", kind: "photo_manifest", prepare: {
+    let manifestCompleted = try publisher.publish(source: selection.id, reference: remote, path: remote, revision: String(revision), sha256: hash, size: Int64(bytes.count), sourceIdentity: manifestIdentity, kind: "photo_manifest", prepare: {
       let (name, file) = try self.publisher.snapshots.createStaging()
       do {
         try file.write(contentsOf: bytes); try file.synchronize()
@@ -85,5 +95,6 @@ final class IosWebDavPhotosRunner {
           identity: "photos:" + device + ":" + assetId + ":" + resource.role, hash: resource.sha256, size: resource.size) != nil else { throw IosWebDavFailure.code("manifest_invalid") }
       }
     })
+    try journal.recordCompletedRevision(manifestCompleted, revision: stampSignature, cacheReference: cacheRef, cacheSize: 0)
   }
 }

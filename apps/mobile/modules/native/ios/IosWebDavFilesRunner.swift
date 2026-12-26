@@ -9,7 +9,9 @@ final class IosWebDavFilesRunner {
     for source in try IosFilesSelection.current() {
       try publisher.check()
       let files: [IosQueuedSourceFile]
+      let directoryIdentity: String
       do {
+        directoryIdentity = try IosFilesSource.directoryIdentity(bookmark: source.bookmark)
         files = try IosSourceScanner().scanDirectory(
           bookmark: source.bookmark,
           excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id)
@@ -18,7 +20,7 @@ final class IosWebDavFilesRunner {
       catch { errorCode = Self.code(error); continue }
       for file in files {
         try publisher.check()
-        do { try publish(file, source: source) }
+        do { try publish(file, source: source, directoryIdentity: directoryIdentity) }
         catch {
           let code = Self.code(error)
           if ["cancelled", "settings_changed", "connection_unavailable", "storage_failure", "local_storage_full"].contains(code) { throw error }
@@ -27,13 +29,22 @@ final class IosWebDavFilesRunner {
       }
     }
   }
-  private func publish(_ file: IosQueuedSourceFile, source: IosFilesSelection) throws {
+  private func publish(_ file: IosQueuedSourceFile, source: IosFilesSelection, directoryIdentity: String) throws {
+    let path = "Files/" + file.relativePath
+    let expectedIdentity = "files:" + IosFilesSource.wireSource(directory: directoryIdentity, reference: file.reference)
+    let reliable = IosPhotosSource.isReliableRevision(file.revision)
+    if reliable, let cached = try publisher.journal.completedForUnchangedRevision(
+      target: publisher.target, source: source.id, reference: file.reference,
+      revision: file.revision, size: file.size, relativePath: path, sourceIdentity: expectedIdentity) {
+      try publisher.trackCompleted(cached)
+      return
+    }
     let fingerprint = try IosFilesSource.read(bookmark: source.bookmark, file: file, cancelled: cancelled) { fd, _, wire in
       let (hash, size) = try IosFilesSource.hash(fd, maxBytes: file.size, cancelled: self.cancelled)
       guard size == file.size else { throw IosWebDavFailure.code("source_changed") }
       return (hash: hash, size: size, wire: wire)
     }
-    try publisher.publish(source: source.id, reference: file.reference, path: "Files/" + file.relativePath,
+    let completed = try publisher.publish(source: source.id, reference: file.reference, path: path,
       revision: file.revision, sha256: fingerprint.hash, size: fingerprint.size, sourceIdentity: "files:" + fingerprint.wire, prepare: {
         let prepared = try self.publisher.snapshots.prepare(sourceId: source.id, bookmark: source.bookmark, file: file, cancelled: self.cancelled)
         guard prepared.sha256 == fingerprint.hash, prepared.size == fingerprint.size, prepared.wireSourceId == fingerprint.wire else {
@@ -45,6 +56,9 @@ final class IosWebDavFilesRunner {
         try self.publisher.snapshots.validateSource(bookmark: source.bookmark, file: file, sha256: fingerprint.hash, size: fingerprint.size,
           wireSourceId: fingerprint.wire, cancelled: self.cancelled)
       })
+    if reliable {
+      try publisher.journal.recordCompletedRevision(completed, revision: file.revision)
+    }
   }
   private func cancelled() -> Bool { (try? publisher.check()) == nil }
   static func code(_ error: Error) -> String {

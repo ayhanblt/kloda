@@ -33,6 +33,7 @@ pub(super) struct Graph {
     pub(super) dependencies: BTreeMap<String, Vec<String>>,
     pub(super) resources: BTreeSet<String>,
     pub(super) signatures: BTreeMap<String, String>,
+    pub(super) display_names: BTreeMap<String, String>,
 }
 fn opaque(s: &str) -> bool {
     !s.is_empty()
@@ -133,6 +134,7 @@ pub(super) fn graph(store: &Store, items: &BTreeMap<String, Item>) -> Result<Gra
         dependencies: BTreeMap::new(),
         resources: BTreeSet::new(),
         signatures: BTreeMap::new(),
+        display_names: BTreeMap::new(),
     };
     for (id, item) in items {
         if !item.entry.operation.name.starts_with(PREFIX) {
@@ -149,11 +151,21 @@ pub(super) fn graph(store: &Store, items: &BTreeMap<String, Item>) -> Result<Gra
                 crate::qr_base64::fixed::<16>(target).map_err(|_| Error::OutcomeUnknown)?;
                 result.resources.insert(target.clone());
             }
+            if let Some(name) = dependencies
+                .first()
+                .and_then(|d| items.get(d))
+                .map(|t| t.entry.operation.name.clone())
+            {
+                result.display_names.insert(id.clone(), name);
+            }
             result.dependencies.insert(id.clone(), dependencies);
             continue;
         }
         let manifest = parse(&files::content(store, item)?, &item.entry.operation.name)?;
         result.signatures.insert(id.clone(), signature(&manifest)?);
+        result
+            .display_names
+            .insert(id.clone(), manifest.resources[0].name.clone());
         let mut dependencies = Vec::new();
         for resource in manifest.resources {
             let target = items

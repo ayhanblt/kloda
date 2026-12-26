@@ -27,6 +27,17 @@ internal class AndroidFtpsPhotos(private val app: Context, private val journal: 
         check()
         if (!seen.add(file.reference)) continue
         val metadata = photos.metadata(tree, file.reference, device, state::identity)
+        if (metadata.name != file.relativePath) throw FtpsFailure("source_changed")
+        val revisionKey = AndroidPhotosSources.revisionKey(file.revision, metadata)
+        val reliable = AndroidPhotosSources.isReliableRevision(file.revision)
+        if (reliable) {
+          val cached = journal.completedForUnchangedRevision(
+            captured.profile.target, device, source, file.reference, "photo_manifest", revisionKey, file.size,
+            pendingReferencePrefix = "${metadata.assetId}:")
+          if (cached != null) {
+            check(); track(cached); onItemDone(file.size); continue
+          }
+        }
         val staged = snapshots.stage(tree, file.reference)
         if (metadata.name != file.relativePath || staged.digest.size != file.size) throw FtpsFailure("source_changed")
         val current = {
@@ -68,6 +79,7 @@ internal class AndroidFtpsPhotos(private val app: Context, private val journal: 
             validate()
           }, currentSource = current)
           track(manifestReceipt)
+          if (reliable) journal.recordCompletedRevision(manifestReceipt, revisionKey, cacheReference = file.reference, cacheSize = file.size)
         }
         onItemDone(file.size)
         snapshots.discard(snapshot)

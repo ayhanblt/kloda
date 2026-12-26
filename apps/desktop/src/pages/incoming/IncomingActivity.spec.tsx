@@ -123,3 +123,15 @@ it('shows interrupted transfers from revoked pairings without active progress or
   expect(activeStat?.textContent).toContain('0');
   expect(completedStat?.textContent).toContain('1');
 });
+
+it('hides completed technical photo manifest JSON items while keeping real files and interrupted manifests', async () => {
+  fixture(snapshot([
+    { ...partial, id: 'm-done', name: 'kloda-photo-v1-dev-a1-1.json', receivedBytes: '6', state: 'completed' },
+    { ...partial, id: 'm-int', name: 'kloda-photo-v1-dev-a2-1.json', state: 'interrupted' },
+    { ...partial, id: 'p-1', name: 'IMG_0111.HEIC', receivedBytes: '6', state: 'completed' },
+  ]));
+  render(<IncomingActivity />);
+  expect(await screen.findByText('IMG_0111.HEIC')).toBeInTheDocument();
+  expect(screen.getByText('kloda-photo-v1-dev-a2-1.json')).toBeInTheDocument();
+  expect(screen.queryByText('kloda-photo-v1-dev-a1-1.json')).not.toBeInTheDocument();
+});

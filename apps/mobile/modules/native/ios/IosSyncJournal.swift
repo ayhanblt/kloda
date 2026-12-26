@@ -59,6 +59,7 @@ final class IosSyncJournal {
         )
         """)
       try createFilesJobs()
+      try createCompletedRevisionCache()
       try createRestoreIntents()
       try createFilesRuns()
       try createPhotos()

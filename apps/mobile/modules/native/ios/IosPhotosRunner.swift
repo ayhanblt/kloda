@@ -139,22 +139,60 @@ final class IosPhotosRunner {
   private func publish(_ asset: PHAsset, selection: IosPhotosSelection, record: String, selected: IosFilesJob?, allowIcloud: Bool,
     journal: IosSyncJournal, snapshots: IosFilesSnapshot) throws {
     let stamp = try IosPhotosSource.stamp(asset: asset)
+    let stampSignature = try IosPhotosSource.stampSignature(stamp)
+    let manifestRef = IosFilesJob.photosReferencePrefix + asset.localIdentifier + ":manifest"
     let device = try journal.photoIdentity("installation", "photos-v1")
     let assetId = try journal.photoIdentity("asset", asset.localIdentifier)
     let wire = try journal.photoIdentity("wire", assetId + ":manifest")
     if selected == nil {
-      let completedManifests = try journal.readFileJobs(
-        "SELECT * FROM files_job WHERE record_id=? AND wire_source_id=? AND state='completed' ORDER BY rowid DESC LIMIT 1",
-        values: [record, wire])
-      if let manifestJob = completedManifests.first {
-        let allResourcesDone = try stamp.resources.allSatisfy { res in
-          let resWire = try journal.photoIdentity("wire", assetId + ":resource-\(res.type)")
-          let done = try journal.readFileJobs(
-            "SELECT * FROM files_job WHERE record_id=? AND wire_source_id=? AND revision=? AND state='completed' LIMIT 1",
-            values: [record, resWire, manifestJob.revision])
-          return !done.isEmpty
+      if var manifestJob = try journal.completedForUnchangedRevision(record: record, source: selection.id,
+        reference: manifestRef, revision: stampSignature, size: nil, includeOwnerDeleted: true),
+        manifestJob.wireSourceId == wire {
+        if manifestJob.state == "owner_deleted" {
+          visited.insert(manifestJob.id)
+          return
         }
-        if allResourcesDone {
+        var resourceJobs: [IosFilesJob] = []
+        var anyResourceOwnerDeleted = false
+        for res in stamp.resources {
+          let resWire = try journal.photoIdentity("wire", assetId + ":resource-\(res.type)")
+          let rows = try journal.readFileJobs(
+            "SELECT * FROM files_job WHERE record_id=? AND wire_source_id=? AND state IN ('completed','owner_deleted') ORDER BY rowid DESC LIMIT 1",
+            values: [record, resWire])
+          guard let resJob = rows.first else { resourceJobs.removeAll(); break }
+          if resJob.state == "owner_deleted" { anyResourceOwnerDeleted = true }
+          resourceJobs.append(resJob)
+        }
+        if anyResourceOwnerDeleted {
+          visited.insert(manifestJob.id)
+          for r in resourceJobs { visited.insert(r.id) }
+          return
+        }
+        if resourceJobs.count == stamp.resources.count, let opId = manifestJob.operationId {
+          do {
+            let ack = try IosFilesTransfer.ack(connection.send(["kind": "status", "id": opId], -1), job: manifestJob)
+            guard ack.state == "completed" else { throw IosPairingFailure.native("outcome_unknown") }
+          } catch IosPairingFailure.native(let code) where code == "owner_deleted" {
+            manifestJob.state = "owner_deleted"; manifestJob.errorCode = code
+            try journal.saveFileJob(manifestJob)
+            visited.insert(manifestJob.id)
+            return
+          }
+          for var resJob in resourceJobs {
+            guard let resOpId = resJob.operationId else { throw IosPairingFailure.native("outcome_unknown") }
+            do {
+              let resAck = try IosFilesTransfer.ack(connection.send(["kind": "status", "id": resOpId], -1), job: resJob)
+              guard resAck.state == "completed" else { throw IosPairingFailure.native("outcome_unknown") }
+              visited.insert(resJob.id)
+            } catch IosPairingFailure.native(let code) where code == "owner_deleted" {
+              resJob.state = "owner_deleted"; resJob.errorCode = code
+              try journal.saveFileJob(resJob)
+              visited.insert(resJob.id)
+              visited.insert(manifestJob.id)
+              return
+            }
+          }
+          visited.insert(manifestJob.id)
           localCompletedCount += 1
           return
         }
@@ -272,6 +310,7 @@ final class IosPhotosRunner {
         guard current.name == resource.name, current.sha256 == resource.sha256, current.size == resource.size else { throw IosPairingFailure.invalidReply }
       }
     })
+    try journal.recordCompletedRevision(job: publication, revision: stampSignature, cacheReference: manifestRef, cacheSize: 0)
     localCompletedCount += 1
   }
 

@@ -6,7 +6,7 @@ use ring::digest::{digest, SHA256};
 use std::fs;
 use std::path::PathBuf;
 
-fn setup() -> (Directory, Store, Receiver, PathBuf) {
+pub(super) fn setup() -> (Directory, Store, Receiver, PathBuf) {
     let directory = Directory::new();
     let mut store = directory.store(key("pc"));
     store.pc_consume(&[1; 16], &key("phone"), None).unwrap();
@@ -19,7 +19,7 @@ fn setup() -> (Directory, Store, Receiver, PathBuf) {
     let peer = folder.join(crate::qr_base64::encode(&key("phone").fingerprint()));
     (directory, store, Receiver::new(), peer)
 }
-fn upload(request: u8, source: u8, revision: &str, name: &str, bytes: &[u8]) -> Upload {
+pub(super) fn upload(request: u8, source: u8, revision: &str, name: &str, bytes: &[u8]) -> Upload {
     Upload {
         request_id: crate::qr_base64::encode(&[request; 16]),
         source_id: crate::qr_base64::encode(&[source; 16]),
@@ -39,7 +39,12 @@ fn operation(result: Result<Response>) -> Operation {
         _ => panic!("expected operation"),
     }
 }
-fn receive(store: &mut Store, receiver: &mut Receiver, request: Upload, bytes: &[u8]) -> String {
+pub(super) fn receive(
+    store: &mut Store,
+    receiver: &mut Receiver,
+    request: Upload,
+    bytes: &[u8],
+) -> String {
     let id = operation(run(receiver, store, Request::Create(request))).id;
     for (i, chunk) in bytes.chunks(65536).enumerate() {
         run(
@@ -65,10 +70,10 @@ fn receive(store: &mut Store, receiver: &mut Receiver, request: Upload, bytes: &
     }
     id
 }
-fn view(store: &Store, trash: bool) -> serde_json::Value {
+pub(super) fn view(store: &Store, trash: bool) -> serde_json::Value {
     serde_json::from_str(&list(store, None, trash).unwrap()).unwrap()
 }
-fn final_path(peer: &std::path::Path, id: &str) -> PathBuf {
+pub(super) fn final_path(peer: &std::path::Path, id: &str) -> PathBuf {
     peer.join(".kloda")
         .join("objects")
         .join(format!("{id}.media"))

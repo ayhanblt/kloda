@@ -52,7 +52,7 @@ export function IncomingActivity() {
     setCursor(next);
   };
 
-  const items = page?.items ?? [];
+  const items = (page?.items ?? []).filter((item) => !item.name.startsWith('kloda-photo-v1-') || item.state === 'interrupted');
   const completedCount = items.filter((item) => item.state === 'completed').length;
   const activeCount = items.filter((item) => item.state !== 'completed' && item.state !== 'interrupted').length;
 
@@ -100,15 +100,15 @@ export function IncomingActivity() {
 
       {page && (
         <>
-          {!error && page.items.length === 0 && (
+          {!error && items.length === 0 && (
             <div className="pairing-card py-10 text-center text-secondary-text" role="status">
               <FileDown aria-hidden="true" className="mx-auto mb-3 opacity-60" size={32} />
               <p className="text-sm font-medium text-primary-text">{t('incoming.empty')}</p>
             </div>
           )}
-          {page.items.length > 0 && (
+          {items.length > 0 && (
             <ul aria-label={t('incoming.listLabel')} className="pairing-card divide-y divide-border-subtle !p-0">
-              {page.items.map((item) => (
+              {items.map((item) => (
                 <IncomingRow item={item} key={item.id} stale={Boolean(error) || !page.receiverAvailable} />
               ))}
             </ul>

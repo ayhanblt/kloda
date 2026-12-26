@@ -119,6 +119,14 @@ final class IosSftpJournal {
       BEGIN SELECT RAISE(ABORT,'sftp_binding'); END
       """)
     try database.execute("CREATE TRIGGER IF NOT EXISTS retain_sftp_upload BEFORE DELETE ON sftp_upload BEGIN SELECT RAISE(ABORT,'retained'); END")
+    try database.execute("CREATE TABLE IF NOT EXISTS sftp_review_required(job TEXT PRIMARY KEY,reason TEXT NOT NULL,resolved INTEGER NOT NULL DEFAULT 0 CHECK(resolved IN(0,1)))")
+    try database.execute("""
+      CREATE TABLE IF NOT EXISTS sftp_completed_revision_cache(
+        archive_id TEXT NOT NULL, installation TEXT NOT NULL, source TEXT NOT NULL,
+        reference TEXT NOT NULL, kind TEXT NOT NULL, revision TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL, job_id TEXT NOT NULL,
+        PRIMARY KEY(archive_id, installation, source, reference, kind))
+      """)
   }
   func installation() throws -> String {
     try database.statement("SELECT value FROM sftp_installation WHERE id=1") { row in
@@ -266,6 +274,46 @@ final class IosSftpJournal {
     guard try context() == job.context else { throw IosSftpFailure(code: "context_changed") }
     try database.execute("INSERT INTO sftp_upload(id,header,context,size,locator_source,locator_reference,locator_archive,locator_installation,locator_hash) VALUES(?,?,?,?,?,?,?,?,?)",
       values: [job.id, try job.payload(), job.context, job.size, job.source, job.reference, try job.target.archiveId(), job.installation, job.sha256])
+  }
+  func recordCompletedRevision(_ job: IosSftpUpload, revision: String, cacheReference: String? = nil, cacheSize: Int64? = nil) throws {
+    guard !revision.isEmpty else { return }
+    let current = try state(job)
+    guard current.completed, current.issue == nil else { return }
+    try database.execute("""
+      INSERT OR REPLACE INTO sftp_completed_revision_cache(archive_id,installation,source,reference,kind,revision,size_bytes,job_id)
+      VALUES(?,?,?,?,?,?,?,?)
+      """, values: [try job.target.archiveId(), job.installation, job.source, cacheReference ?? job.reference, job.kind, revision, cacheSize ?? job.size, job.id])
+  }
+  func completedForUnchangedRevision(target: IosSftpTarget, installation: String, source: String, reference: String,
+    kind: String, revision: String, size: Int64? = nil, relativePath: String? = nil,
+    pendingReferencePrefix: String? = nil) throws -> IosSftpUpload? {
+    guard !revision.isEmpty else { return nil }
+    let pendingRefClause = pendingReferencePrefix != nil
+      ? "(p.locator_reference=u.locator_reference OR p.locator_reference=c.reference OR p.locator_reference LIKE ?)"
+      : "(p.locator_reference=u.locator_reference OR p.locator_reference=c.reference)"
+    var sql = """
+      SELECT u.header FROM sftp_completed_revision_cache c
+      JOIN sftp_upload u ON u.id=c.job_id
+      WHERE c.archive_id=? AND c.installation=? AND c.source=? AND c.reference=? AND c.kind=? AND c.revision=?
+        AND u.completed=1 AND u.issue IS NULL
+        AND NOT EXISTS(SELECT 1 FROM sftp_review_required r WHERE r.job=u.id AND r.resolved=0)
+        AND NOT EXISTS(SELECT 1 FROM sftp_upload p WHERE p.completed=0 AND ((p.locator_archive=c.archive_id AND p.locator_installation=c.installation AND p.locator_source=c.source AND \(pendingRefClause)) OR p.locator_source IS NULL))
+      """
+    var values: [Any] = [try target.archiveId(), installation, source, reference, kind, revision]
+    if let pendingReferencePrefix { values.append(pendingReferencePrefix + "%") }
+    if let size { sql += " AND c.size_bytes=?"; values.append(size) }
+    sql += " LIMIT 1"
+    let header: String? = try database.statement(sql, values: values) { row in
+      guard sqlite3_step(row) == SQLITE_ROW, let raw = sqlite3_column_text(row, 0) else { return nil }
+      return String(cString: raw)
+    }
+    guard let header else { return nil }
+    let row = try JSONDecoder().decode(IosSftpUpload.self, from: Data(header.utf8))
+    try row.validate()
+    guard try row.payload() == header else { throw IosSftpFailure(code: "binding_changed") }
+    guard row.installation == installation, row.target.sameArchive(target), row.kind == kind,
+      (relativePath == nil || row.relativePath == relativePath) else { return nil }
+    return row
   }
   func state(_ job: IosSftpUpload) throws -> (step: Int, issue: String?, completed: Bool) {
     try database.statement("SELECT header,step,issue,completed FROM sftp_upload WHERE id=?", values: [job.id]) { row in

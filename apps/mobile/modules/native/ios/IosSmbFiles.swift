@@ -35,16 +35,24 @@ final class IosSmbFiles {
     let publisher = IosSmbPublisher(profiles: profiles, snapshots: snapshots, check: check)
     for source in sources.files where review == nil || review?.source == source.id {
       try check()
+      let directoryIdentity = try IosFilesSource.directoryIdentity(bookmark: source.bookmark)
       for file in try IosSourceScanner().scanDirectory(
         bookmark: source.bookmark,
         excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id)
       ) {
         if let review, review.reference != file.reference { continue }
         try check()
+        let base = "Files/" + file.relativePath
+        let cacheRevision = file.revision + ":" + IosFilesSource.wireSource(directory: directoryIdentity, reference: file.reference)
+        let reliable = review == nil && IosPhotosSource.isReliableRevision(file.revision)
+        if reliable, let cached = try profiles.journal.completedForUnchangedRevision(
+          target: captured.profile.target, installation: installation, source: source.id,
+          reference: file.reference, kind: "file", revision: cacheRevision, size: file.size, relativePath: base) {
+          try check(); try track(cached); continue
+        }
         let prepared = try snapshots.prepare(sourceId: source.id, bookmark: source.bookmark, file: file,
           cancelled: { (try? check()) == nil })
         let id = String(prepared.snapshot.dropLast(9))
-        let base = "Files/" + file.relativePath
         let path = try review == nil ? base : IosSmbCopyRequests.path(base, hash: prepared.sha256, id: id)
         let job = IosSmbUpload(id: id, installation: installation, target: captured.profile.target,
           context: captured.context, source: source.id, reference: file.reference, revision: file.revision + ":" + prepared.wireSourceId,
@@ -67,6 +75,7 @@ final class IosSmbFiles {
           try check(); return true
         })
         try track(completed)
+        if reliable { try profiles.journal.recordCompletedRevision(completed, revision: cacheRevision) }
         if try completed.id != job.id || profiles.journal.state(job).completed { try snapshots.discard(prepared.snapshot) }
         if review != nil { return completed }
       }

@@ -65,6 +65,15 @@ impl Receiver {
                 if entry.operation.state == OperationState::Publishing {
                     finalize::publish(store, sid, peer, &directories, &mut entry)?;
                 }
+                if entry.operation.state == OperationState::Completed
+                    && crate::backup_retention::reconcile_external_delete(
+                        store,
+                        &directories,
+                        &entry,
+                    )?
+                {
+                    return Err(Error::OwnerDeleted);
+                }
                 checked_file(
                     &store.conn,
                     &directories,
@@ -88,6 +97,10 @@ impl Receiver {
                 }
                 if offset > entry.operation.size {
                     return Err(Error::InvalidRequest);
+                }
+                if crate::backup_retention::reconcile_external_delete(store, &directories, &entry)?
+                {
+                    return Err(Error::OwnerDeleted);
                 }
                 let mut file = checked_file(&store.conn, &directories, &entry, true, false)?;
                 let length = (entry.operation.size - offset).min(CHUNK_LIMIT as u64) as usize;

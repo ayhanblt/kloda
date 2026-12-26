@@ -268,7 +268,8 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
               } finally { if (!insertionAttempted) snapshots.discard(snapshot) }
             } else {
               val isPhotos = AndroidPhotosSources.isPhotos(tree)
-              val fastPrior = if (isPhotos) journal.completedForUnchangedRevision(record, source, file, tree) else null
+              val canFastResume = isPhotos || AndroidPhotosSources.isReliableRevision(file.revision)
+              val fastPrior = if (canFastResume) journal.completedForUnchangedRevision(record, source, file, tree) else null
               val current = if (fastPrior != null) FilesDigest(fastPrior.sha256, fastPrior.size)
                 else snapshots.currentDigest(tree, file.reference)
               knownDigest = current
@@ -281,7 +282,7 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
                 try {
                   if (transfer.status(prior).state != "completed") throw FilesFailure("outcome_unknown")
                   journal.clearDeleted(prior.id)
-                  if (isPhotos) journal.recordCompletedRevision(prior, file.revision)
+                  if (canFastResume) journal.recordCompletedRevision(prior, file.revision)
                   completedResource = prior
                 } catch (error: FilesFailure) {
                   if (error.code != "owner_deleted") throw error
@@ -310,7 +311,8 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
             }
             staged?.let {
               completedResource = sendJob(it, transfer, freshlyStaged = true)
-              if (AndroidPhotosSources.isPhotos(tree) && completedResource?.state == "completed") {
+              val canFastResume = AndroidPhotosSources.isPhotos(tree) || AndroidPhotosSources.isReliableRevision(file.revision)
+              if (canFastResume && completedResource?.state == "completed") {
                 journal.recordCompletedRevision(completedResource!!, file.revision)
               }
               suppressed = journal.deleted(it.id)

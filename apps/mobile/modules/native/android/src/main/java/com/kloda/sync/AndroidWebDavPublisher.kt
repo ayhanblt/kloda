@@ -7,6 +7,7 @@ internal class AndroidWebDavPublisher(val target: String, val binding: String,
   val journal: AndroidWebDavJournal, val snapshots: AndroidFilesSnapshots, val transport: AndroidBackupTransport, val check: () -> Unit,
   private val settle: (WebDavUpload) -> Unit, private val track: (WebDavUpload) -> Unit) {
   fun cancel() { transport.cancel(); snapshots.cancelRead() }
+  fun trackCompleted(job: WebDavUpload) { track(job); check() }
   fun publish(source: String, reference: String, path: String, revision: String, digest: FilesDigest, sourceIdentity: String,
     prepare: () -> FilesSnapshot, validate: () -> Unit, kind: String = "file"): WebDavUpload {
     check()

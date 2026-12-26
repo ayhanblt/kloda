@@ -30,15 +30,27 @@ internal class AndroidWebDavFilesRunner(private val context: Context, private va
     }
   }
   private fun publish(file: QueuedSourceFile, source: String, tree: String) {
+    val path = "Files/${file.relativePath}"
+    val sourceIdentity = "files:" + AndroidWebDavProfile.encode(java.security.MessageDigest.getInstance("SHA-256").digest(org.json.JSONArray().put(tree).put(file.reference).toString().toByteArray(Charsets.UTF_8)))
+    val reliable = AndroidPhotosSources.isReliableRevision(file.revision)
+    if (reliable) {
+      val cached = publisher.journal.completedForUnchangedRevision(publisher.target, source, file.reference, file.revision, file.size, path, sourceIdentity)
+      if (cached != null) {
+        publisher.trackCompleted(cached)
+        onItemDone(file.size)
+        return
+      }
+    }
     val fingerprint = snapshots.currentDigest(tree, file.reference)
     if (fingerprint.size != file.size) throw FilesFailure("source_changed")
-    publisher.publish(source, file.reference, "Files/${file.relativePath}", file.revision, fingerprint,
-      "files:" + AndroidWebDavProfile.encode(java.security.MessageDigest.getInstance("SHA-256").digest(org.json.JSONArray().put(tree).put(file.reference).toString().toByteArray(Charsets.UTF_8))),
+    val completed = publisher.publish(source, file.reference, path, file.revision, fingerprint,
+      sourceIdentity,
       { snapshots.stage(tree, file.reference) }, {
         check(); snapshots.checkAccess(tree, file.reference)
         if (snapshots.currentDigest(tree, file.reference) != fingerprint) throw FilesFailure("source_changed")
         check()
       })
+    if (reliable) publisher.journal.recordCompletedRevision(completed, file.revision)
     onItemDone(file.size)
   }
 }

@@ -16,6 +16,7 @@ final class IosWebDavPublisher {
     self.target = target; self.binding = binding; self.journal = journal; self.snapshots = snapshots; self.transport = transport
     self.check = check; self.settle = settle; self.track = track
   }
+  func trackCompleted(_ job: IosWebDavUpload) throws { try track(job); try check() }
   @discardableResult func publish(source: String, reference: String, path: String, revision: String,
     sha256: String, size: Int64, sourceIdentity: String, kind: String = "file", prepare: () throws -> String, validate: @escaping () throws -> Void) throws -> IosWebDavUpload {
     try check()

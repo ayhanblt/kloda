@@ -21,6 +21,28 @@ internal class AndroidPhotosSources(private val context: Context) {
     const val library = "photos:library"
     private const val albumPrefix = "photos:album:"
     fun isPhotos(reference: String): Boolean = reference.startsWith("photos:")
+    fun isReliableRevision(revision: String): Boolean =
+      revision.substringAfterLast(':', "").toLongOrNull()?.let { it > 0L } == true
+    fun revisionKey(fileRevision: String, metadata: PhotoSourceMetadata): String {
+      val digest = java.security.MessageDigest.getInstance("SHA-256")
+      fun feed(value: String) {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        digest.update(bytes.size.toString().toByteArray(Charsets.UTF_8))
+        digest.update(':'.code.toByte())
+        digest.update(bytes)
+        digest.update('\n'.code.toByte())
+      }
+      feed(metadata.name)
+      feed(metadata.mimeType)
+      feed(metadata.favorite?.toString() ?: "null")
+      feed(metadata.albums.size.toString())
+      metadata.albums.forEach { album ->
+        feed(album.id)
+        feed(album.name)
+      }
+      val sig = digest.digest().joinToString("") { "%02x".format(it) }
+      return "$fileRevision:$sig"
+    }
     fun requiredPermissions(sdk: Int): Array<String> = buildList {
       if (sdk >= 33) {
         add(Manifest.permission.READ_MEDIA_IMAGES); add(Manifest.permission.READ_MEDIA_VIDEO)

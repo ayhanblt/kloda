@@ -8,12 +8,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "backup_retention_actions.rs"]
 mod actions;
+#[path = "backup_retention_external.rs"]
+mod external;
 #[path = "backup_retention_files.rs"]
 mod files;
 #[path = "backup_retention_photos.rs"]
 mod photos;
 #[path = "backup_retention_protocol.rs"]
 mod protocol;
+pub(crate) use external::{reconcile_all_active, reconcile_external_delete};
 pub(crate) use photos::validate_publication;
 pub(crate) use protocol::{admit_create, live_identity, live_identity_from_connection};
 
@@ -48,6 +51,8 @@ struct View {
     id: String,
     device_fingerprint: String,
     name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    display_name: Option<String>,
     source_revision: String,
     size: String,
     kind: &'static str,
@@ -194,6 +199,7 @@ pub(crate) fn list(store: &Store, after: Option<&str>, trash: bool) -> Result<St
     if let Some(id) = after {
         crate::qr_base64::fixed::<16>(id).map_err(|_| Error::InvalidRequest)?;
     }
+    reconcile_all_active(store)?;
     let items = load(store)?;
     let graph = photos::graph(store, &items);
     let resources = graph
@@ -220,6 +226,10 @@ pub(crate) fn list(store: &Store, after: Option<&str>, trash: bool) -> Result<St
             id: id.clone(),
             device_fingerprint: crate::qr_base64::encode(&item.fingerprint),
             name: item.entry.operation.name.clone(),
+            display_name: graph
+                .as_ref()
+                .ok()
+                .and_then(|g| g.display_names.get(id).cloned()),
             source_revision: item.entry.operation.source_revision.clone(),
             size: item.entry.operation.size.to_string(),
             kind: if photo { "photos" } else { "files" },

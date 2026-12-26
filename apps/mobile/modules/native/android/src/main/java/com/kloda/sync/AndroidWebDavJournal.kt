@@ -48,6 +48,10 @@ internal class AndroidWebDavJournal(private val database: SQLiteDatabase) {
     database.execSQL("CREATE TRIGGER IF NOT EXISTS retain_webdav_upload BEFORE DELETE ON webdav_upload BEGIN SELECT RAISE(ABORT,'retained'); END")
     database.execSQL("CREATE INDEX IF NOT EXISTS webdav_upload_locator ON webdav_upload(target,source,reference)")
     database.execSQL("CREATE INDEX IF NOT EXISTS webdav_upload_unfinished ON webdav_upload(id) WHERE phase!='completed'")
+    database.execSQL("""CREATE TABLE IF NOT EXISTS webdav_completed_revision_cache (
+      target TEXT NOT NULL, source TEXT NOT NULL, reference TEXT NOT NULL,
+      revision TEXT NOT NULL, size_bytes INTEGER NOT NULL, job_id TEXT NOT NULL,
+      PRIMARY KEY (target, source, reference))""")
     migrateDestinations()
     runs = AndroidWebDavRuns(database)
     schedule = AndroidWebDavSchedule(database)
@@ -122,6 +126,32 @@ internal class AndroidWebDavJournal(private val database: SQLiteDatabase) {
   fun enabled(kind: String, id: String, revision: String? = null): Boolean = database.rawQuery(
     "SELECT enabled,revision FROM backup_destination WHERE kind=? AND id=?", arrayOf(kind, id)
   ).use { it.moveToFirst() && it.getInt(0) == 1 && (revision == null || revision == it.getString(1)) }
+  fun recordCompletedRevision(job: WebDavUpload, revision: String, cacheReference: String = job.reference, cacheSize: Long = job.size) {
+    if (job.phase != "completed" || job.issue != null || job.skipped || revision.isEmpty()) return
+    database.insertWithOnConflict("webdav_completed_revision_cache", null, ContentValues().apply {
+      put("target", job.target); put("source", job.source); put("reference", cacheReference)
+      put("revision", revision); put("size_bytes", cacheSize); put("job_id", job.id)
+    }, SQLiteDatabase.CONFLICT_REPLACE)
+  }
+  fun completedForUnchangedRevision(target: String, source: String, reference: String, revision: String,
+    size: Long? = null, relativePath: String? = null, sourceIdentity: String? = null,
+    extraPendingReferences: List<String> = emptyList()): WebDavUpload? {
+    if (revision.isEmpty()) return null
+    val where = StringBuilder(
+      "c.target=? AND c.source=? AND c.reference=? AND c.revision=? AND u.phase='completed' AND u.issue IS NULL AND u.skipped=0 " +
+        "AND NOT EXISTS(SELECT 1 FROM webdav_upload p WHERE p.target=c.target AND p.source=c.source AND p.phase!='completed' AND p.skipped=0 AND (p.reference=u.reference OR p.reference=c.reference))")
+    val args = mutableListOf(target, source, reference, revision)
+    if (size != null) { where.append(" AND c.size_bytes=?"); args.add(size.toString()) }
+    for (ref in extraPendingReferences) {
+      where.append(" AND NOT EXISTS(SELECT 1 FROM webdav_upload p WHERE p.target=? AND p.source=? AND p.reference=? AND p.phase!='completed' AND p.skipped=0)")
+      args.add(target); args.add(source); args.add(ref)
+    }
+    val row = read("SELECT u.payload,u.phase,u.issue,u.skipped FROM webdav_completed_revision_cache c JOIN webdav_upload u ON u.id=c.job_id WHERE $where LIMIT 1",
+      args.toTypedArray()).firstOrNull() ?: return null
+    if (relativePath != null && row.relativePath != relativePath) return null
+    if (sourceIdentity != null && row.sourceIdentity != sourceIdentity) return null
+    return row
+  }
   fun insert(value: WebDavUpload) {
     value.validate()
     if (value.phase != "prepared" || value.issue != null || value.skipped) throw FilesFailure("invalid_request")

@@ -37,3 +37,28 @@ it('keeps skipped jobs out of Now and Past > Done while showing them in Past > A
   expect(ids(activityPastJobs(queue, 'issues'))).toEqual(['j-blocked']);
   expect(ids(activityPastJobs(queue, 'all'))).toEqual(['j-done', 'j-skipped', 'j-blocked']);
 });
+
+it('hides technical photo manifest JSON rows except when blocked or paused', () => {
+  const manifest = (id: string, state: FileJob['state']): FileJob => ({
+    ...job(id, state),
+    name: `kloda-photo-v1-dev-${id}-1.json`,
+  });
+  const queue: FileQueue = {
+    running: true,
+    totalJobs: '7',
+    hasMore: false,
+    jobs: [
+      job('photo-ok', 'completed'),
+      manifest('m-done', 'completed'),
+      manifest('m-up', 'uploading'),
+      manifest('m-del', 'owner_deleted'),
+      manifest('m-skip', 'skipped'),
+      manifest('m-blk', 'blocked'),
+      manifest('m-pause', 'paused'),
+    ],
+  };
+  expect(ids(activityNowJobs(queue))).toEqual(['m-blk', 'm-pause']);
+  expect(ids(activityPastJobs(queue, 'all'))).toEqual(['photo-ok', 'm-blk', 'm-pause']);
+  expect(ids(activityPastJobs(queue, 'done'))).toEqual(['photo-ok']);
+  expect(ids(activityPastJobs(queue, 'issues'))).toEqual(['m-blk', 'm-pause']);
+});
