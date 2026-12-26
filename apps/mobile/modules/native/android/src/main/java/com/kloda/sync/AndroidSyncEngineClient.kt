@@ -9,6 +9,9 @@ import org.json.JSONObject
  */
 internal object AndroidSyncEngineClient {
   const val FAMILY_CLOUD_DAV = "cloud_dav"
+  const val FAMILY_LAN_SFTP = "lan_sftp"
+  const val FAMILY_LAN_SMB = "lan_smb"
+  const val FAMILY_LAN_FTPS = "lan_ftps"
 
   data class ErrorClass(
     val isAccessRetryable: Boolean,
@@ -16,6 +19,32 @@ internal object AndroidSyncEngineClient {
     val isPause: Boolean,
     val isFatalInPool: Boolean,
     val recordsJobIssue: Boolean,
+  )
+
+  data class EngineClock(val now: Long, val elapsed: Long, val boot: String?)
+
+  data class EngineRun(
+    val id: String,
+    val family: String,
+    val target: String,
+    val binding: String,
+    val automatic: Boolean,
+    val occurrence: Long,
+    val phase: String,
+    val attempts: Int,
+    val osAttempts: Int,
+    val error: String?,
+    val retryAt: Long?,
+    val retryElapsed: Long?,
+    val boot: String?,
+  )
+
+  data class EnginePlan(
+    val target: String,
+    val binding: String,
+    val occurrence: Long,
+    val due: Long,
+    val run: String?,
   )
 
   sealed class ScheduleSpec {
@@ -41,6 +70,16 @@ internal object AndroidSyncEngineClient {
     val schedule: ScheduleSpec,
   )
 
+  data class EnginePlanInput(
+    val family: String,
+    val target: String,
+    val binding: String,
+    val existingPlan: EnginePlan?,
+    val existingRun: EngineRun?,
+    val isActiveLease: Boolean,
+    val schedule: ScheduleSpec,
+  )
+
   data class SettledDestination(
     val target: String,
     val planToSave: WebDavPlan?,
@@ -53,6 +92,54 @@ internal object AndroidSyncEngineClient {
     val destinations: List<SettledDestination>,
     val selectedTarget: String?,
     val selectedPlan: WebDavPlan?,
+  )
+
+  data class EngineSettledDestination(
+    val target: String,
+    val planToSave: EnginePlan?,
+    val expectedPlan: EnginePlan?,
+    val runToSave: EngineRun?,
+    val effectivePlan: EnginePlan?,
+  )
+
+  data class EngineSettledPlans(
+    val destinations: List<EngineSettledDestination>,
+    val selectedTarget: String?,
+    val selectedPlan: EnginePlan?,
+  )
+
+  sealed class LanPriorResult {
+    object None : LanPriorResult()
+    data class KnownCompleted(val jobId: String) : LanPriorResult()
+    data class Unresolved(val jobId: String) : LanPriorResult()
+  }
+
+  sealed class LanTransferResult {
+    object Transferred : LanTransferResult()
+    data class NativeFailed(val nativeCode: Int, val hadWireAck: Boolean) : LanTransferResult()
+  }
+
+  data class LanPublishOutcome(
+    val jobId: String,
+    val reusedKnown: Boolean,
+    val retriedOnce: Boolean,
+  )
+
+  class LanEngineFailure(val code: String, val jobId: String? = null, cause: Throwable? = null) :
+    Exception(code, cause)
+
+  class LanPublishHandlers(
+    val checkContext: () -> Unit,
+    val checkPrior: () -> LanPriorResult,
+    val verifyRemoteCompleted: (String) -> Boolean,
+    val validateSource: (String?) -> Unit,
+    val recordVerification: (String, Boolean) -> Unit,
+    val insertJob: () -> Unit,
+    val openSession: () -> Unit,
+    val closeSession: () -> Unit,
+    val executeTransfer: () -> LanTransferResult,
+    val completeJob: () -> Unit,
+    val markIssue: (Int) -> Unit,
   )
 
   internal class Session(private var handle: Long) : AutoCloseable {
@@ -104,6 +191,21 @@ internal object AndroidSyncEngineClient {
         .put("job_id", jobId),
     ).getString("value")
 
+  fun conflictCopyPath(
+    relativePath: String,
+    sha256: String,
+    nonce8: String,
+    utcTimestamp: String = utcTimestampNow(),
+  ): String =
+    evalRaw(
+      JSONObject()
+        .put("op", "conflict_copy_path")
+        .put("relative_path", relativePath)
+        .put("utc_timestamp", utcTimestamp)
+        .put("sha256", sha256)
+        .put("nonce8", nonce8),
+    ).getString("value")
+
   fun classifyError(code: String, family: String = FAMILY_CLOUD_DAV): ErrorClass {
     val obj = evalRaw(
       JSONObject()
@@ -120,56 +222,56 @@ internal object AndroidSyncEngineClient {
     )
   }
 
-  fun runFail(run: WebDavRun, code: String, clock: WebDavRun.Clock): WebDavRun {
-    val value = evalRaw(
-      JSONObject()
-        .put("op", "run_fail")
-        .put("run", runToJson(run))
-        .put("code", code)
-        .put("clock", clockToJson(clock)),
-    ).getJSONObject("value")
-    return runFromJson(value)
-  }
+  fun evalRunFail(run: EngineRun, code: String, clock: EngineClock): EngineRun =
+    engineRunFromJson(
+      evalRaw(
+        JSONObject()
+          .put("op", "run_fail")
+          .put("run", engineRunToJson(run))
+          .put("code", code)
+          .put("clock", engineClockToJson(clock)),
+      ).getJSONObject("value"),
+    )
 
-  fun runEvaluateRetry(run: WebDavRun, clock: WebDavRun.Clock): WebDavRun? {
+  fun evalRunEvaluateRetry(run: EngineRun, clock: EngineClock): EngineRun? {
     val value = evalRaw(
       JSONObject()
         .put("op", "run_evaluate_retry")
-        .put("run", runToJson(run))
-        .put("clock", clockToJson(clock)),
+        .put("run", engineRunToJson(run))
+        .put("clock", engineClockToJson(clock)),
     ).getJSONObject("value")
     return when (value.getString("status")) {
       "not_waiting", "not_due" -> null
-      "rearmed", "ready" -> runFromJson(value.getJSONObject("run"))
+      "rearmed", "ready" -> engineRunFromJson(value.getJSONObject("run"))
       else -> throw FilesFailure("outcome_unknown")
     }
   }
 
-  fun runFinish(run: WebDavRun, countsMatch: Boolean, clock: WebDavRun.Clock): WebDavRun {
-    val value = evalRaw(
-      JSONObject()
-        .put("op", "run_finish")
-        .put("run", runToJson(run))
-        .put("counts_match", countsMatch)
-        .put("clock", clockToJson(clock)),
-    ).getJSONObject("value")
-    return runFromJson(value)
-  }
+  fun evalRunFinish(run: EngineRun, countsMatch: Boolean, clock: EngineClock): EngineRun =
+    engineRunFromJson(
+      evalRaw(
+        JSONObject()
+          .put("op", "run_finish")
+          .put("run", engineRunToJson(run))
+          .put("counts_match", countsMatch)
+          .put("clock", engineClockToJson(clock)),
+      ).getJSONObject("value"),
+    )
 
-  fun runResumeUserPause(run: WebDavRun): WebDavRun {
-    val value = evalRaw(
-      JSONObject()
-        .put("op", "run_resume_user_pause")
-        .put("run", runToJson(run)),
-    ).getJSONObject("value")
-    return runFromJson(value)
-  }
+  fun evalRunResumeUserPause(run: EngineRun): EngineRun =
+    engineRunFromJson(
+      evalRaw(
+        JSONObject()
+          .put("op", "run_resume_user_pause")
+          .put("run", engineRunToJson(run)),
+      ).getJSONObject("value"),
+    )
 
-  fun settlePlans(
-    inputs: List<PlanInput>,
-    clock: WebDavRun.Clock,
+  fun evalSettlePlans(
+    inputs: List<EnginePlanInput>,
+    clock: EngineClock,
     clockChanged: Boolean,
-  ): SettledPlans {
+  ): EngineSettledPlans {
     val arr = JSONArray()
     for (input in inputs) {
       arr.put(
@@ -177,8 +279,8 @@ internal object AndroidSyncEngineClient {
           .put("family", input.family)
           .put("target", input.target)
           .put("binding", input.binding)
-          .put("existing_plan", input.existingPlan?.let(::planToJson) ?: JSONObject.NULL)
-          .put("existing_run", input.existingRun?.let(::runToJson) ?: JSONObject.NULL)
+          .put("existing_plan", input.existingPlan?.let(::enginePlanToJson) ?: JSONObject.NULL)
+          .put("existing_run", input.existingRun?.let(::engineRunToJson) ?: JSONObject.NULL)
           .put("is_active_lease", input.isActiveLease)
           .put("schedule", input.schedule.toJson()),
       )
@@ -187,7 +289,7 @@ internal object AndroidSyncEngineClient {
       JSONObject()
         .put("op", "settle_plans")
         .put("inputs", arr)
-        .put("clock", clockToJson(clock))
+        .put("clock", engineClockToJson(clock))
         .put("clock_changed", clockChanged),
     ).getJSONObject("value")
     val dests = value.getJSONArray("destinations")
@@ -195,19 +297,215 @@ internal object AndroidSyncEngineClient {
       for (i in 0 until dests.length()) {
         val d = dests.getJSONObject(i)
         add(
-          SettledDestination(
+          EngineSettledDestination(
             target = d.getString("target"),
-            planToSave = if (d.isNull("plan_to_save")) null else planFromJson(d.getJSONObject("plan_to_save")),
-            expectedPlan = if (d.isNull("expected_plan")) null else planFromJson(d.getJSONObject("expected_plan")),
-            runToSave = if (d.isNull("run_to_save")) null else runFromJson(d.getJSONObject("run_to_save")),
-            effectivePlan = if (d.isNull("effective_plan")) null else planFromJson(d.getJSONObject("effective_plan")),
+            planToSave = if (d.isNull("plan_to_save")) null else enginePlanFromJson(d.getJSONObject("plan_to_save")),
+            expectedPlan = if (d.isNull("expected_plan")) null else enginePlanFromJson(d.getJSONObject("expected_plan")),
+            runToSave = if (d.isNull("run_to_save")) null else engineRunFromJson(d.getJSONObject("run_to_save")),
+            effectivePlan = if (d.isNull("effective_plan")) null else enginePlanFromJson(d.getJSONObject("effective_plan")),
           ),
         )
       }
     }
     val selectedTarget = if (value.isNull("selected_target")) null else value.getString("selected_target")
-    val selectedPlan = if (value.isNull("selected_plan")) null else planFromJson(value.getJSONObject("selected_plan"))
-    return SettledPlans(settled, selectedTarget, selectedPlan)
+    val selectedPlan = if (value.isNull("selected_plan")) null else enginePlanFromJson(value.getJSONObject("selected_plan"))
+    return EngineSettledPlans(settled, selectedTarget, selectedPlan)
+  }
+
+  fun evalFinishPlan(
+    plan: EnginePlan,
+    result: EngineRun,
+    clock: EngineClock,
+    schedule: ScheduleSpec,
+  ): EnginePlan =
+    enginePlanFromJson(
+      evalRaw(
+        JSONObject()
+          .put("op", "finish_plan")
+          .put("plan", enginePlanToJson(plan))
+          .put("result_run", engineRunToJson(result))
+          .put("clock", engineClockToJson(clock))
+          .put("schedule", schedule.toJson()),
+      ).getJSONObject("value"),
+    )
+
+  fun evalDeferPlan(plan: EnginePlan, nowMs: Long, deferMs: Long): EnginePlan =
+    enginePlanFromJson(
+      evalRaw(
+        JSONObject()
+          .put("op", "defer_plan")
+          .put("plan", enginePlanToJson(plan))
+          .put("now_ms", nowMs)
+          .put("defer_ms", deferMs),
+      ).getJSONObject("value"),
+    )
+
+  fun runLanPublish(
+    family: String,
+    jobId: String,
+    target: String,
+    binding: String,
+    reuseKnown: Boolean,
+    alreadyInserted: Boolean,
+    allowPreAckRetry: Boolean,
+    hasOpenSession: Boolean,
+    errorCode: (Throwable) -> String,
+    handlers: LanPublishHandlers,
+  ): LanPublishOutcome {
+    val config = JSONObject()
+      .put("session", "lan_session_publish")
+      .put("family", family)
+      .put("job_id", jobId)
+      .put("target", target)
+      .put("binding", binding)
+      .put("reuse_known", reuseKnown)
+      .put("already_inserted", alreadyInserted)
+      .put("allow_pre_ack_retry", allowPreAckRetry)
+      .put("has_open_session", hasOpenSession)
+    var lastCause: Throwable? = null
+    openSession(config).use { session ->
+      while (true) {
+        val step = session.nextAction()
+        when (step.getString("status")) {
+          "finished" -> {
+            val res = step.getJSONObject("result")
+            return LanPublishOutcome(
+              jobId = res.getString("job_id"),
+              reusedKnown = res.getBoolean("reused_known"),
+              retriedOnce = res.getBoolean("retried_once"),
+            )
+          }
+          "failed" -> {
+            val code = step.getString("code")
+            val failedJobId = if (step.isNull("job_id")) null else step.getString("job_id")
+            throw LanEngineFailure(code, failedJobId, lastCause)
+          }
+          "command" -> {
+            val commandId = step.getLong("command_id")
+            val cmd = step.getJSONObject("command")
+            val outcome = dispatchLanCommand(cmd, errorCode, handlers) { lastCause = it }
+            session.reportOutcome(commandId, outcome)
+          }
+          else -> throw LanEngineFailure("outcome_unknown", jobId, lastCause)
+        }
+      }
+    }
+  }
+
+  private fun dispatchLanCommand(
+    cmd: JSONObject,
+    errorCode: (Throwable) -> String,
+    handlers: LanPublishHandlers,
+    onCause: (Throwable) -> Unit,
+  ): JSONObject = try {
+    when (cmd.getString("type")) {
+      "check_context" -> {
+        handlers.checkContext()
+        JSONObject().put("type", "ok")
+      }
+      "check_lan_prior_state" -> {
+        val state = when (val prior = handlers.checkPrior()) {
+          LanPriorResult.None -> JSONObject().put("kind", "none")
+          is LanPriorResult.KnownCompleted ->
+            JSONObject().put("kind", "known_completed").put("job_id", prior.jobId)
+          is LanPriorResult.Unresolved ->
+            JSONObject().put("kind", "unresolved").put("job_id", prior.jobId)
+        }
+        JSONObject().put("type", "lan_prior").put("state", state)
+      }
+      "verify_remote_completed" -> {
+        val verified = handlers.verifyRemoteCompleted(cmd.getString("job_id"))
+        JSONObject().put("type", "remote_verified")
+          .put("status", if (verified) "verified" else "hash_mismatch")
+      }
+      "validate_source" -> {
+        val priorId = if (cmd.isNull("job_id")) null else cmd.getString("job_id")
+        handlers.validateSource(priorId)
+        JSONObject().put("type", "ok")
+      }
+      "record_lan_verification" -> {
+        handlers.recordVerification(cmd.getString("job_id"), cmd.getBoolean("mismatch"))
+        JSONObject().put("type", "ok")
+      }
+      "insert_lan_job" -> {
+        handlers.insertJob()
+        JSONObject().put("type", "ok")
+      }
+      "open_lan_session" -> {
+        handlers.openSession()
+        JSONObject().put("type", "ok")
+      }
+      "close_lan_session" -> {
+        handlers.closeSession()
+        JSONObject().put("type", "ok")
+      }
+      "execute_lan_transfer" -> when (val transfer = handlers.executeTransfer()) {
+        LanTransferResult.Transferred -> JSONObject().put("type", "lan_transferred")
+        is LanTransferResult.NativeFailed -> JSONObject()
+          .put("type", "lan_transfer_failed")
+          .put("native_code", transfer.nativeCode)
+          .put("had_wire_ack", transfer.hadWireAck)
+      }
+      "complete_lan_job" -> {
+        handlers.completeJob()
+        JSONObject().put("type", "ok")
+      }
+      "mark_lan_issue" -> {
+        handlers.markIssue(cmd.getInt("native_code"))
+        JSONObject().put("type", "ok")
+      }
+      else -> JSONObject().put("type", "failed").put("code", "invalid_request")
+    }
+  } catch (error: Throwable) {
+    onCause(error)
+    JSONObject().put("type", "failed").put("code", errorCode(error))
+  }
+
+  fun runFail(run: WebDavRun, code: String, clock: WebDavRun.Clock): WebDavRun =
+    fromEngineWebDavRun(evalRunFail(toEngineWebDavRun(run), code, EngineClock(clock.now, clock.elapsed, clock.boot)))
+
+  fun runEvaluateRetry(run: WebDavRun, clock: WebDavRun.Clock): WebDavRun? =
+    evalRunEvaluateRetry(toEngineWebDavRun(run), EngineClock(clock.now, clock.elapsed, clock.boot))?.let(::fromEngineWebDavRun)
+
+  fun runFinish(run: WebDavRun, countsMatch: Boolean, clock: WebDavRun.Clock): WebDavRun =
+    fromEngineWebDavRun(evalRunFinish(toEngineWebDavRun(run), countsMatch, EngineClock(clock.now, clock.elapsed, clock.boot)))
+
+  fun runResumeUserPause(run: WebDavRun): WebDavRun =
+    fromEngineWebDavRun(evalRunResumeUserPause(toEngineWebDavRun(run)))
+
+  fun settlePlans(
+    inputs: List<PlanInput>,
+    clock: WebDavRun.Clock,
+    clockChanged: Boolean,
+  ): SettledPlans {
+    val settled = evalSettlePlans(
+      inputs.map {
+        EnginePlanInput(
+          family = it.family,
+          target = it.target,
+          binding = it.binding,
+          existingPlan = it.existingPlan?.let(::toEnginePlan),
+          existingRun = it.existingRun?.let { r -> toEngineWebDavRun(r, it.family) },
+          isActiveLease = it.isActiveLease,
+          schedule = it.schedule,
+        )
+      },
+      EngineClock(clock.now, clock.elapsed, clock.boot),
+      clockChanged,
+    )
+    return SettledPlans(
+      destinations = settled.destinations.map {
+        SettledDestination(
+          target = it.target,
+          planToSave = it.planToSave?.let(::fromEnginePlan),
+          expectedPlan = it.expectedPlan?.let(::fromEnginePlan),
+          runToSave = it.runToSave?.let(::fromEngineWebDavRun),
+          effectivePlan = it.effectivePlan?.let(::fromEnginePlan),
+        )
+      },
+      selectedTarget = settled.selectedTarget,
+      selectedPlan = settled.selectedPlan?.let(::fromEnginePlan),
+    )
   }
 
   fun finishPlan(
@@ -215,28 +513,12 @@ internal object AndroidSyncEngineClient {
     result: WebDavRun,
     clock: WebDavRun.Clock,
     schedule: ScheduleSpec,
-  ): WebDavPlan {
-    val value = evalRaw(
-      JSONObject()
-        .put("op", "finish_plan")
-        .put("plan", planToJson(plan))
-        .put("result_run", runToJson(result))
-        .put("clock", clockToJson(clock))
-        .put("schedule", schedule.toJson()),
-    ).getJSONObject("value")
-    return planFromJson(value)
-  }
+  ): WebDavPlan = fromEnginePlan(
+    evalFinishPlan(toEnginePlan(plan), toEngineWebDavRun(result), EngineClock(clock.now, clock.elapsed, clock.boot), schedule),
+  )
 
-  fun deferPlan(plan: WebDavPlan, nowMs: Long, deferMs: Long): WebDavPlan {
-    val value = evalRaw(
-      JSONObject()
-        .put("op", "defer_plan")
-        .put("plan", planToJson(plan))
-        .put("now_ms", nowMs)
-        .put("defer_ms", deferMs),
-    ).getJSONObject("value")
-    return planFromJson(value)
-  }
+  fun deferPlan(plan: WebDavPlan, nowMs: Long, deferMs: Long): WebDavPlan =
+    fromEnginePlan(evalDeferPlan(toEnginePlan(plan), nowMs, deferMs))
 
   fun shouldWriteRecoveryCatalog(outcomeError: String?, hasCatalogKeys: Boolean): Boolean =
     evalRaw(
@@ -245,6 +527,19 @@ internal object AndroidSyncEngineClient {
         .put("outcome_error", outcomeError ?: JSONObject.NULL)
         .put("has_catalog_keys", hasCatalogKeys),
     ).getBoolean("value")
+
+  private fun toEngineWebDavRun(run: WebDavRun, family: String = FAMILY_CLOUD_DAV) = EngineRun(
+    run.id, family, run.target, run.binding, run.automatic, run.occurrence,
+    run.phase, run.attempts, run.osAttempts, run.error, run.retryAt, run.retryElapsed, run.boot,
+  )
+
+  private fun fromEngineWebDavRun(run: EngineRun) = WebDavRun(
+    run.id, run.target, run.binding, run.automatic, run.occurrence,
+    run.phase, run.attempts, run.osAttempts, run.error, run.retryAt, run.retryElapsed, run.boot,
+  )
+
+  private fun toEnginePlan(plan: WebDavPlan) = EnginePlan(plan.target, plan.binding, plan.occurrence, plan.due, plan.run)
+  private fun fromEnginePlan(plan: EnginePlan) = WebDavPlan(plan.target, plan.binding, plan.occurrence, plan.due, plan.run)
 
   fun uploadToJson(upload: WebDavUpload): JSONObject = JSONObject()
     .put("id", upload.id)
@@ -281,9 +576,9 @@ internal object AndroidSyncEngineClient {
     sourceIdentity = if (obj.isNull("source_identity")) null else obj.getString("source_identity"),
   )
 
-  fun runToJson(run: WebDavRun, family: String = FAMILY_CLOUD_DAV): JSONObject = JSONObject()
+  fun engineRunToJson(run: EngineRun): JSONObject = JSONObject()
     .put("id", run.id)
-    .put("family", family)
+    .put("family", run.family)
     .put("target", run.target)
     .put("binding", run.binding)
     .put("automatic", run.automatic)
@@ -296,8 +591,9 @@ internal object AndroidSyncEngineClient {
     .put("retry_uptime_ms", run.retryElapsed ?: JSONObject.NULL)
     .put("boot_id", run.boot ?: JSONObject.NULL)
 
-  fun runFromJson(obj: JSONObject): WebDavRun = WebDavRun(
+  fun engineRunFromJson(obj: JSONObject): EngineRun = EngineRun(
     id = obj.getString("id"),
+    family = obj.getString("family"),
     target = obj.getString("target"),
     binding = obj.getString("binding"),
     automatic = obj.getBoolean("automatic"),
@@ -311,14 +607,14 @@ internal object AndroidSyncEngineClient {
     boot = if (obj.isNull("boot_id")) null else obj.getString("boot_id"),
   )
 
-  fun planToJson(plan: WebDavPlan): JSONObject = JSONObject()
+  fun enginePlanToJson(plan: EnginePlan): JSONObject = JSONObject()
     .put("target", plan.target)
     .put("binding", plan.binding)
     .put("occurrence_ms", plan.occurrence)
     .put("due_ms", plan.due)
     .put("run_id", plan.run ?: JSONObject.NULL)
 
-  fun planFromJson(obj: JSONObject): WebDavPlan = WebDavPlan(
+  fun enginePlanFromJson(obj: JSONObject): EnginePlan = EnginePlan(
     target = obj.getString("target"),
     binding = obj.getString("binding"),
     occurrence = obj.getLong("occurrence_ms"),
@@ -326,7 +622,7 @@ internal object AndroidSyncEngineClient {
     run = if (obj.isNull("run_id")) null else obj.getString("run_id"),
   )
 
-  fun clockToJson(clock: WebDavRun.Clock): JSONObject = JSONObject()
+  fun engineClockToJson(clock: EngineClock): JSONObject = JSONObject()
     .put("now_ms", clock.now)
     .put("uptime_ms", clock.elapsed)
     .put("boot_id", clock.boot ?: JSONObject.NULL)

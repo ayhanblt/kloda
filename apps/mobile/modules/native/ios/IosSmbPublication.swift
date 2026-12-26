@@ -74,6 +74,24 @@ enum IosSmbPublication {
   static func closeSession(_ handle: UInt64) {
     if handle > 0 { _ = smbSessionClose(handle) }
   }
+  static func transferSession(handle: UInt64, journal: IosSmbJournal, job: IosSmbUpload, snapshot: Int32,
+    password: String, current: @escaping () throws -> Bool) throws -> (result: Int32, hadWireAck: Bool) {
+    guard !Thread.isMainThread else { throw IosSmbFailure(code: "worker_required") }
+    let data = try request(job: job, password: password)
+    let startGen = journal.mutationGeneration()
+    let transferred = Darwin.dup(snapshot)
+    guard transferred >= 0 else { try? journal.markIssue(job, code: 2); throw IosSmbFailure(code: "snapshot_io_failed") }
+    let owner = IosSmbReceiptOwner(journal: journal, job: job, startGen: startGen, current: current)
+    let context = Unmanaged.passUnretained(owner).toOpaque()
+    let result = withExtendedLifetime(owner) { data.withUnsafeBytes { buffer in
+      let callback: SmbReceiptCallback = { context, event, bytes in
+        guard let context else { return 1 }
+        return Unmanaged<IosSmbReceiptOwner>.fromOpaque(context).takeUnretainedValue().callback(event: event, bytes: bytes)
+      }
+      return smbSessionPublish(handle, buffer.bindMemory(to: UInt8.self).baseAddress!, data.count, transferred, callback, context)
+    } }
+    return (result, owner.hadWireAck)
+  }
   static func runSession(handle: UInt64, journal: IosSmbJournal, job: IosSmbUpload, snapshot: Int32,
     password: String, current: @escaping () throws -> Bool, completed: (() throws -> Bool)? = nil,
     alreadyInserted: Bool = false, allowPreAckRetry: Bool = false) throws -> Bool {

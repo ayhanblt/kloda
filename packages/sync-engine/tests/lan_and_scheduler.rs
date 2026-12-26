@@ -8,16 +8,21 @@ const TARGET: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaA";
 const JOB_ID: &str = "11111111-2222-4333-8444-555555555555";
 const PRIOR_ID: &str = "99999999-8888-4777-8666-555555555555";
 
-fn lan_cfg(reuse_known: bool, allow_pre_ack_retry: bool) -> LanPublishInput {
+fn lan_cfg(
+    family: DestinationFamily,
+    reuse_known: bool,
+    allow_pre_ack_retry: bool,
+    has_open_session: bool,
+) -> LanPublishInput {
     LanPublishInput {
-        family: DestinationFamily::LanSftp,
+        family,
         job_id: JOB_ID.into(),
         target: TARGET.into(),
         binding: "bind-lan".into(),
         reuse_known,
         already_inserted: false,
         allow_pre_ack_retry,
-        has_open_session: true,
+        has_open_session,
     }
 }
 
@@ -44,12 +49,17 @@ fn cmd_of(step: &EngineStep) -> &Command {
 
 #[test]
 fn lan_family_guard_and_pre_ack_single_retry_fence() {
-    let mut bad = lan_cfg(false, true);
-    bad.family = DestinationFamily::CloudDav;
+    let bad = lan_cfg(DestinationFamily::CloudDav, false, true, true);
     assert!(EngineSession::create(SessionConfig::LanSessionPublish(bad)).is_err());
 
-    let mut s =
-        EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(false, true))).unwrap();
+    // SFTP: retries once on native 8 without wire ACK; second failure closes then marks issue 8.
+    let mut s = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
+        DestinationFamily::LanSftp,
+        false,
+        true,
+        true,
+    )))
+    .unwrap();
     assert!(matches!(
         cmd_of(&step_reply(&mut s, Outcome::Ok)),
         Command::InsertLanJob { .. }
@@ -84,14 +94,24 @@ fn lan_family_guard_and_pre_ack_single_retry_fence() {
                 had_wire_ack: false
             }
         )),
+        Command::CloseLanSession
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut s, Outcome::Ok)),
         Command::MarkLanIssue { native_code: 8, .. }
     ));
     assert!(
         matches!(step_reply(&mut s, Outcome::Ok), EngineStep::Failed { code, .. } if code == "native_8")
     );
 
-    let mut s2 =
-        EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(false, true))).unwrap();
+    // SFTP post-ACK failure does NOT retry; closes then marks issue 8.
+    let mut s2 = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
+        DestinationFamily::LanSftp,
+        false,
+        true,
+        true,
+    )))
+    .unwrap();
     step_reply(&mut s2, Outcome::Ok);
     step_reply(&mut s2, Outcome::Ok);
     assert!(matches!(
@@ -102,14 +122,245 @@ fn lan_family_guard_and_pre_ack_single_retry_fence() {
                 had_wire_ack: true
             }
         )),
+        Command::CloseLanSession
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut s2, Outcome::Ok)),
         Command::MarkLanIssue { native_code: 8, .. }
+    ));
+
+    // SFTP does NOT retry on SMB transport code 3.
+    let mut s3 = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
+        DestinationFamily::LanSftp,
+        false,
+        true,
+        true,
+    )))
+    .unwrap();
+    step_reply(&mut s3, Outcome::Ok);
+    step_reply(&mut s3, Outcome::Ok);
+    assert!(matches!(
+        cmd_of(&step_reply(
+            &mut s3,
+            Outcome::LanTransferFailed {
+                native_code: 3,
+                had_wire_ack: false
+            }
+        )),
+        Command::CloseLanSession
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut s3, Outcome::Ok)),
+        Command::MarkLanIssue { native_code: 3, .. }
+    ));
+
+    // SMB retries once on native 3 without wire ACK, and NOT on native 8.
+    let mut smb = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
+        DestinationFamily::LanSmb,
+        false,
+        true,
+        true,
+    )))
+    .unwrap();
+    step_reply(&mut smb, Outcome::Ok);
+    step_reply(&mut smb, Outcome::Ok);
+    assert!(matches!(
+        cmd_of(&step_reply(
+            &mut smb,
+            Outcome::LanTransferFailed {
+                native_code: 3,
+                had_wire_ack: false
+            }
+        )),
+        Command::CloseLanSession
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut smb, Outcome::Ok)),
+        Command::OpenLanSession { .. }
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut smb, Outcome::Ok)),
+        Command::ExecuteLanTransfer { .. }
+    ));
+    assert!(matches!(
+        step_reply(&mut smb, Outcome::LanTransferred),
+        EngineStep::Command { command, .. } if matches!(command.as_ref(), Command::CompleteLanJob { .. })
+    ));
+    assert!(matches!(
+        step_reply(&mut smb, Outcome::Ok),
+        EngineStep::Finished {
+            result: FinishedResult::LanPublished {
+                reused_known: false,
+                retried_once: true,
+                ..
+            }
+        }
+    ));
+
+    let mut smb_no_retry = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
+        DestinationFamily::LanSmb,
+        false,
+        true,
+        true,
+    )))
+    .unwrap();
+    step_reply(&mut smb_no_retry, Outcome::Ok);
+    step_reply(&mut smb_no_retry, Outcome::Ok);
+    assert!(matches!(
+        cmd_of(&step_reply(
+            &mut smb_no_retry,
+            Outcome::LanTransferFailed {
+                native_code: 8,
+                had_wire_ack: false
+            }
+        )),
+        Command::CloseLanSession
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut smb_no_retry, Outcome::Ok)),
+        Command::MarkLanIssue { native_code: 8, .. }
+    ));
+
+    // FTPS retries once on native 8 without wire ACK.
+    let mut ftps = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
+        DestinationFamily::LanFtps,
+        false,
+        true,
+        true,
+    )))
+    .unwrap();
+    step_reply(&mut ftps, Outcome::Ok);
+    step_reply(&mut ftps, Outcome::Ok);
+    assert!(matches!(
+        cmd_of(&step_reply(
+            &mut ftps,
+            Outcome::LanTransferFailed {
+                native_code: 8,
+                had_wire_ack: false
+            }
+        )),
+        Command::CloseLanSession
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut ftps, Outcome::Ok)),
+        Command::OpenLanSession { .. }
+    ));
+}
+
+#[test]
+fn lan_cold_open_before_insert_and_error_cleanup() {
+    // Offline cold open fails before InsertLanJob and without MarkLanIssue.
+    let mut offline = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
+        DestinationFamily::LanSftp,
+        false,
+        false,
+        false,
+    )))
+    .unwrap();
+    assert!(matches!(
+        cmd_of(&step_reply(&mut offline, Outcome::Ok)),
+        Command::OpenLanSession { .. }
+    ));
+    assert!(matches!(
+        step_reply(
+            &mut offline,
+            Outcome::Failed {
+                code: "lan_unavailable".into()
+            }
+        ),
+        EngineStep::Failed { code, job_id } if code == "lan_unavailable" && job_id.as_deref() == Some(JOB_ID)
+    ));
+
+    // Cold open succeeds -> InsertLanJob -> ExecuteLanTransfer -> CompleteLanJob failure closes then marks issue 4.
+    let mut cold = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
+        DestinationFamily::LanFtps,
+        false,
+        false,
+        false,
+    )))
+    .unwrap();
+    assert!(matches!(
+        cmd_of(&step_reply(&mut cold, Outcome::Ok)),
+        Command::OpenLanSession { .. }
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut cold, Outcome::Ok)),
+        Command::InsertLanJob { .. }
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut cold, Outcome::Ok)),
+        Command::ExecuteLanTransfer { .. }
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut cold, Outcome::LanTransferred)),
+        Command::CompleteLanJob { .. }
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(
+            &mut cold,
+            Outcome::Failed {
+                code: "context_changed".into()
+            }
+        )),
+        Command::CloseLanSession
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut cold, Outcome::Ok)),
+        Command::MarkLanIssue { native_code: 4, .. }
+    ));
+    assert!(matches!(
+        step_reply(&mut cold, Outcome::Ok),
+        EngineStep::Failed { code, job_id } if code == "context_changed" && job_id.as_deref() == Some(JOB_ID)
+    ));
+
+    // Reopen failure after InsertLanJob marks transport code (3 for SMB) and returns original failure code.
+    let mut reopen_fail = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
+        DestinationFamily::LanSmb,
+        false,
+        true,
+        true,
+    )))
+    .unwrap();
+    step_reply(&mut reopen_fail, Outcome::Ok);
+    step_reply(&mut reopen_fail, Outcome::Ok);
+    assert!(matches!(
+        cmd_of(&step_reply(
+            &mut reopen_fail,
+            Outcome::LanTransferFailed {
+                native_code: 3,
+                had_wire_ack: false
+            }
+        )),
+        Command::CloseLanSession
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut reopen_fail, Outcome::Ok)),
+        Command::OpenLanSession { .. }
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(
+            &mut reopen_fail,
+            Outcome::Failed {
+                code: "lan_unavailable".into()
+            }
+        )),
+        Command::MarkLanIssue { native_code: 3, .. }
+    ));
+    assert!(matches!(
+        step_reply(&mut reopen_fail, Outcome::Ok),
+        EngineStep::Failed { code, job_id } if code == "lan_unavailable" && job_id.as_deref() == Some(JOB_ID)
     ));
 }
 
 #[test]
 fn lan_known_completed_uses_prior_job_id_and_checks_context() {
-    let mut s =
-        EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(true, false))).unwrap();
+    let mut s = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
+        DestinationFamily::LanSftp,
+        true,
+        false,
+        true,
+    )))
+    .unwrap();
     assert!(matches!(
         cmd_of(&step_reply(&mut s, Outcome::Ok)),
         Command::CheckLanPriorState { .. }
@@ -135,9 +386,72 @@ fn lan_known_completed_uses_prior_job_id_and_checks_context() {
         EngineStep::Finished { result: FinishedResult::LanPublished { job_id, reused_known: true, retried_once: false } } if job_id == PRIOR_ID
     ));
 
+    // Hash mismatch records mismatch and returns native_7 with prior_job_id.
+    let mut mismatch = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
+        DestinationFamily::LanSftp,
+        true,
+        false,
+        true,
+    )))
+    .unwrap();
+    step_reply(&mut mismatch, Outcome::Ok);
+    step_reply(
+        &mut mismatch,
+        Outcome::LanPrior {
+            state: LanPriorState::KnownCompleted {
+                job_id: PRIOR_ID.into(),
+            },
+        },
+    );
+    assert!(matches!(
+        cmd_of(&step_reply(
+            &mut mismatch,
+            Outcome::RemoteVerified {
+                status: RemoteVerifyStatus::HashMismatch
+            }
+        )),
+        Command::RecordLanVerification { job_id, mismatch: true } if job_id == PRIOR_ID
+    ));
+    assert!(matches!(
+        step_reply(&mut mismatch, Outcome::Ok),
+        EngineStep::Failed { code, job_id } if code == "native_7" && job_id.as_deref() == Some(PRIOR_ID)
+    ));
+
+    // VerifyRemote failure returns prior_job_id (not new job_id).
+    let mut dl_err = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
+        DestinationFamily::LanSmb,
+        true,
+        false,
+        true,
+    )))
+    .unwrap();
+    step_reply(&mut dl_err, Outcome::Ok);
+    step_reply(
+        &mut dl_err,
+        Outcome::LanPrior {
+            state: LanPriorState::KnownCompleted {
+                job_id: PRIOR_ID.into(),
+            },
+        },
+    );
+    assert!(matches!(
+        step_reply(
+            &mut dl_err,
+            Outcome::Failed {
+                code: "lan_unavailable".into()
+            }
+        ),
+        EngineStep::Failed { code, job_id } if code == "lan_unavailable" && job_id.as_deref() == Some(PRIOR_ID)
+    ));
+
     // Unresolved returns prior job_id
-    let mut s2 =
-        EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(true, false))).unwrap();
+    let mut s2 = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
+        DestinationFamily::LanSftp,
+        true,
+        false,
+        true,
+    )))
+    .unwrap();
     step_reply(&mut s2, Outcome::Ok);
     assert!(matches!(
         step_reply(&mut s2, Outcome::LanPrior { state: LanPriorState::Unresolved { job_id: PRIOR_ID.into() } }),

@@ -16,6 +16,7 @@ internal object SftpNativeEngine {
 }
 internal interface SftpNativeReceipt { fun onEvent(event: Int, bytes: Long): Int }
 internal data class SessionPublishResult(val hadWireAck: Boolean, val retryNeeded: Boolean = false)
+internal data class LanNativeTransferResult(val nativeCode: Int, val hadWireAck: Boolean, val cause: Exception? = null)
 internal object AndroidSftpPublication {
   fun request(job: SftpUpload, password: String): String {
     job.validate()
@@ -48,6 +49,27 @@ internal object AndroidSftpPublication {
   }
   fun closeSession(handle: Long) {
     if (handle > 0L) runCatching { SftpNativeEngine.closeSession(handle) }
+  }
+  fun transferSession(handle: Long, journal: AndroidSftpJournal, job: SftpUpload, snapshot: ParcelFileDescriptor,
+    password: String, current: () -> Boolean): LanNativeTransferResult {
+    if (Looper.myLooper() == Looper.getMainLooper()) throw SftpFailure("worker_required")
+    val json = request(job, password)
+    val startGen = journal.mutationGeneration()
+    val file = try { ParcelFileDescriptor.dup(snapshot.fileDescriptor).detachFd() }
+      catch (_: Exception) { runCatching { journal.markIssue(job, 2) }; throw SftpFailure("snapshot_io_failed") }
+    var hadWireAck = false
+    val receipt = object : SftpNativeReceipt {
+      override fun onEvent(event: Int, bytes: Long): Int = try {
+        if (event == 0) { if (journal.mutationGeneration() == startGen && current()) 0 else 1 }
+        else { hadWireAck = true; journal.record(job, event, bytes); 0 }
+      } catch (_: Exception) { 1 }
+    }
+    val result = try { SftpNativeEngine.publishSession(handle, json, file, receipt) }
+      catch (_: UnsatisfiedLinkError) {
+        ParcelFileDescriptor.adoptFd(file).close()
+        runCatching { journal.markIssue(job, 8) }; throw SftpFailure("engine_unavailable")
+      }
+    return LanNativeTransferResult(result, hadWireAck)
   }
   fun runSession(handle: Long, journal: AndroidSftpJournal, job: SftpUpload, snapshot: ParcelFileDescriptor,
     password: String, current: () -> Boolean, completed: () -> Boolean = current,

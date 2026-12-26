@@ -39,46 +39,81 @@ internal class AndroidSmbLan(context: Context) : AutoCloseable {
     return true
   }
 
-  fun publish(profiles: AndroidSmbProfiles, job: SmbUpload, snapshot: ParcelFileDescriptor,
-    completedSource: (() -> Boolean)? = null, currentSource: () -> Boolean) {
+  fun hasReusableSession(job: SmbUpload): Boolean {
+    val reused = activeSession ?: return false
+    val ok = reused.target == job.target && reused.context == job.context &&
+      runCatching { routeValid(job.target.address, reused, force = true) }.getOrDefault(false)
+    if (!ok) closeSession()
+    return ok
+  }
+
+  fun openActiveSession(profiles: AndroidSmbProfiles, job: SmbUpload, currentSource: () -> Boolean) {
     if (Looper.myLooper() == Looper.getMainLooper()) throw SmbFailure("worker_required")
     if (Build.VERSION.SDK_INT < 33) throw SmbFailure("lan_unavailable")
     job.validate()
     val captured = profiles.capture() ?: throw SmbFailure("profile_missing")
     if (captured.profile.target != job.target || captured.context != job.context || !currentSource()) throw SmbFailure("context_changed")
-    var alreadyInserted = false
-    val reused = activeSession
-    if (reused != null && reused.target == job.target && reused.context == job.context &&
-      runCatching { routeValid(job.target.address, reused, force = true) }.getOrDefault(false)) {
-      try {
-        val result = profiles.publishSession(reused.handle, job, snapshot,
-          currentSourceAndRoute = { currentSource() && routeValid(job.target.address, reused) },
-          completedSource = { routeValid(job.target.address, reused, force = true) && (completedSource ?: currentSource)() },
-          alreadyInserted = false, allowPreAckRetry = true)
-        if (!result.retryNeeded) return
-        closeSession()
-        alreadyInserted = true
-      } catch (error: SmbFailure) {
-        closeSession()
-        throw error
-      }
-    } else {
-      closeSession()
+    val binding = routes.snapshot(job.target.address)
+    val socket = openBoundSocket(job.target.address, job.target.port, binding, currentSource)
+    val handle = profiles.openSession(job, socket) { currentSource() && routes.snapshot(job.target.address) == binding }
+    activeSession = ActiveSession(handle, job.target, job.context, binding, SystemClock.elapsedRealtime())
+  }
+
+  fun transferActiveSession(profiles: AndroidSmbProfiles, job: SmbUpload, snapshot: ParcelFileDescriptor,
+    currentSource: () -> Boolean): LanNativeTransferResult {
+    val session = activeSession ?: throw SmbFailure("lan_unavailable")
+    return profiles.transferSession(session.handle, job, snapshot) {
+      currentSource() && routeValid(job.target.address, session)
     }
+  }
+
+  fun completeActiveSession(profiles: AndroidSmbProfiles, job: SmbUpload, completedSource: () -> Boolean) {
+    val session = activeSession ?: throw SmbFailure("context_changed")
+    profiles.completeJob(job) { routeValid(job.target.address, session, force = true) && completedSource() }
+  }
+
+  fun publish(profiles: AndroidSmbProfiles, job: SmbUpload, snapshot: ParcelFileDescriptor,
+    completedSource: (() -> Boolean)? = null, currentSource: () -> Boolean) {
+    if (Looper.myLooper() == Looper.getMainLooper()) throw SmbFailure("worker_required")
+    if (Build.VERSION.SDK_INT < 33) throw SmbFailure("lan_unavailable")
+    job.validate()
+    val reusable = hasReusableSession(job)
     try {
-      val binding = routes.snapshot(job.target.address)
-      val socket = openBoundSocket(job.target.address, job.target.port, binding, currentSource)
-      val handle = profiles.openSession(job, socket) { currentSource() && routes.snapshot(job.target.address) == binding }
-      val opened = ActiveSession(handle, job.target, job.context, binding, SystemClock.elapsedRealtime())
-      activeSession = opened
-      profiles.publishSession(handle, job, snapshot,
-        currentSourceAndRoute = { currentSource() && routeValid(job.target.address, opened) },
-        completedSource = { routeValid(job.target.address, opened, force = true) && (completedSource ?: currentSource)() },
-        alreadyInserted = alreadyInserted, allowPreAckRetry = false)
-    } catch (error: Exception) {
-      closeSession()
-      if (alreadyInserted) profiles.markIssue(job, 3)
-      throw error
+      AndroidSyncEngineClient.runLanPublish(
+        family = AndroidSyncEngineClient.FAMILY_LAN_SMB,
+        jobId = job.id,
+        target = job.target.archiveId(),
+        binding = job.context,
+        reuseKnown = false,
+        alreadyInserted = false,
+        allowPreAckRetry = reusable,
+        hasOpenSession = reusable,
+        errorCode = { AndroidSmbQueue.code(it as? Exception ?: RuntimeException(it)) },
+        handlers = AndroidSyncEngineClient.LanPublishHandlers(
+          checkContext = {
+            val captured = profiles.capture() ?: throw SmbFailure("profile_missing")
+            if (captured.profile.target != job.target || captured.context != job.context || !currentSource()) {
+              throw SmbFailure("context_changed")
+            }
+          },
+          checkPrior = { AndroidSyncEngineClient.LanPriorResult.None },
+          verifyRemoteCompleted = { false },
+          validateSource = {},
+          recordVerification = { _, _ -> },
+          insertJob = { profiles.validateAndInsert(job) },
+          openSession = { openActiveSession(profiles, job, currentSource) },
+          closeSession = { closeSession() },
+          executeTransfer = {
+            val res = transferActiveSession(profiles, job, snapshot, currentSource)
+            if (res.nativeCode == 0) AndroidSyncEngineClient.LanTransferResult.Transferred
+            else AndroidSyncEngineClient.LanTransferResult.NativeFailed(res.nativeCode, res.hadWireAck)
+          },
+          completeJob = { completeActiveSession(profiles, job, completedSource ?: currentSource) },
+          markIssue = { code -> profiles.markIssue(job, code) },
+        ),
+      )
+    } catch (error: AndroidSyncEngineClient.LanEngineFailure) {
+      throw SmbFailure(error.code, error.jobId).also { f -> error.cause?.let(f::initCause) }
     }
   }
 

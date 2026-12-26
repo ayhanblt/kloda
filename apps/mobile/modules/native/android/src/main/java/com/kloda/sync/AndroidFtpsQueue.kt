@@ -183,13 +183,12 @@ internal class AndroidFtpsQueue(private val app: Context, val journal: AndroidFt
     try {
       locked {
         if (active?.token != value.token) return@locked
-        var outcome = error
-        if (outcome == null) {
+        val clock = FtpsRun.clock(app)
+        value.run = if (error == null) {
           check(value)
           val counts = runs.counts(value.run.id)
-          if (counts["operations"] != counts["completedOperations"]) outcome = "review_required"
-        }
-        value.run = if (outcome == null) value.run.copy(phase = "finished", error = null) else value.run.failed(outcome, FtpsRun.clock(app))
+          value.run.finished(counts["operations"] == counts["completedOperations"], clock)
+        } else value.run.failed(error, clock)
         runs.save(value.run)
         if (value.run.phase == "waiting" && !value.run.automatic && mayRun(value.run)) arm(value)
         else { active = null; deliver = true }

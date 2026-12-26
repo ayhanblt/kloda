@@ -29,14 +29,13 @@ final class IosSmbCopyRequests {
     try journal.database.execute("INSERT INTO smb_copy_request VALUES(?,?,?)", values: [request.uuidString.lowercased(), original, job.id])
   }
   static func path(_ path: String, hash: String, id: String) throws -> String {
-    let name = (path as NSString).lastPathComponent, ext = (path as NSString).pathExtension
-    let clock = DateFormatter(); clock.locale = Locale(identifier: "en_US_POSIX"); clock.timeZone = TimeZone(secondsFromGMT: 0)
-    clock.calendar = Calendar(identifier: .gregorian); clock.dateFormat = "yyyyMMdd-HHmmss"
-    let suffix = " (Kloda " + clock.string(from: Date()) + " " + hash.prefix(8) + " " + id.prefix(8) + ")" + (ext.isEmpty ? "" : "." + ext)
-    let stem = ext.isEmpty ? name : String(name.dropLast(ext.count + 1))
-    var short = ""
-    for char in stem { if short.utf8.count + String(char).utf8.count > 255 - suffix.utf8.count { break }; short.append(char) }
-    guard !short.isEmpty else { throw IosSmbFailure(code: "review_required") }
-    return (path as NSString).deletingLastPathComponent + "/" + short + suffix
+    do {
+      return try IosSyncEngineClient.conflictCopyPath(
+        relativePath: path, sha256: hash, nonce8: String(id.lowercased().prefix(8))
+      )
+    } catch {
+      if let code = IosSyncEngineClient.extractErrorCode(error) { throw IosSmbFailure(code: code) }
+      throw error
+    }
   }
 }

@@ -31,27 +31,42 @@ struct IosSmbRun: Codable, Equatable {
     if code == "os_interrupted" || code == "credential_locked" { return IosAutomaticPolicy.osDelay }
     return nil
   }
+  func toEngineRun() -> IosSyncEngineClient.EngineRun {
+    IosSyncEngineClient.EngineRun(
+      id: id, family: IosSyncEngineClient.familyLanSmb, target: target, binding: binding,
+      automatic: automatic, occurrence: occurrence, phase: phase, attempts: attempts,
+      osAttempts: osAttempts, error: error, retryAt: retryAt, retryUptime: retryUptime, boot: boot
+    )
+  }
+  private static func mapError(_ error: Error) -> Error {
+    if let err = error as? IosSyncEngineFailure { return IosSmbFailure(code: err.code, jobId: err.jobId) }
+    if let code = IosSyncEngineClient.extractErrorCode(error) { return IosSmbFailure(code: code) }
+    return error
+  }
   func failed(_ code: String, clock: (now: Int64, uptime: Int64, boot: String?)) throws -> IosSmbRun {
-    guard ["running", "waiting"].contains(phase), clock.now >= 0, clock.uptime >= 0 else { throw IosSmbFailure(code: "outcome_unknown") }
-    var next = self; next.error = code; next.retryAt = nil; next.retryUptime = nil; next.boot = nil
-    if ["cancelled", "settings_changed", "user_pause", "target_pause"].contains(code) { next.phase = "paused"; return next }
-    guard let delay = Self.delay(code) else { next.phase = "needs_attention"; return next }
-    guard (code == "lan_unavailable" ? attempts : osAttempts) < 5 else { next.phase = "exhausted"; return next }
-    guard let boot = clock.boot else { next.phase = "exhausted"; next.error = "retry_clock_unavailable"; return next }
-    let wall = clock.now.addingReportingOverflow(delay), uptime = clock.uptime.addingReportingOverflow(delay)
-    guard !wall.overflow, !uptime.overflow else { throw IosSmbFailure(code: "retry_clock_unavailable") }
-    next.phase = "waiting"; next.retryAt = wall.partialValue; next.retryUptime = uptime.partialValue; next.boot = boot
-    try next.validate(); return next
+    do { return IosSmbRun(engine: try IosSyncEngineClient.evalRunFail(toEngineRun(), code: code, clock: clock)) }
+    catch { throw Self.mapError(error) }
   }
   func retried(clock: (now: Int64, uptime: Int64, boot: String?)) throws -> IosSmbRun? {
-    try validate()
-    guard phase == "waiting", let delay = Self.delay(error) else { return nil }
-    if boot != clock.boot || clock.uptime < retryUptime! - delay { return try failed(error!, clock: clock) }
-    guard clock.uptime >= retryUptime! else { return nil }
-    var next = self
-    if error == "lan_unavailable" { next.attempts += 1 } else { next.osAttempts += 1 }
-    next.phase = "running"; next.error = nil; next.retryAt = nil; next.retryUptime = nil; next.boot = nil
-    try next.validate(); return next
+    do { return try IosSyncEngineClient.evalRunEvaluateRetry(toEngineRun(), clock: clock).map(IosSmbRun.init(engine:)) }
+    catch { throw Self.mapError(error) }
+  }
+  func finished(countsMatch: Bool, clock: (now: Int64, uptime: Int64, boot: String?)) throws -> IosSmbRun {
+    do { return IosSmbRun(engine: try IosSyncEngineClient.evalRunFinish(toEngineRun(), countsMatch: countsMatch, clock: clock)) }
+    catch { throw Self.mapError(error) }
+  }
+  func resumedFromUserPause() throws -> IosSmbRun {
+    do { return IosSmbRun(engine: try IosSyncEngineClient.evalRunResumeUserPause(toEngineRun())) }
+    catch { throw Self.mapError(error) }
+  }
+}
+
+extension IosSmbRun {
+  init(engine: IosSyncEngineClient.EngineRun) {
+    self.id = engine.id; self.target = engine.target; self.binding = engine.binding
+    self.automatic = engine.automatic; self.occurrence = engine.occurrence; self.phase = engine.phase
+    self.attempts = engine.attempts; self.osAttempts = engine.osAttempts; self.error = engine.error
+    self.retryAt = engine.retryAt; self.retryUptime = engine.retryUptime; self.boot = engine.boot
   }
 }
 

@@ -38,8 +38,8 @@ Tamamlanan sürüm geçmişi: [CHANGELOG.md](../../CHANGELOG.md) · Kritik saha 
 ### Faz V2-2 — Common Native Backup Engine (`kloda-native-sync`) *(Aktif V2 Fazı — `feat/v2-2-common-sync-engine`)*
 - **Sıra & Branch Stratejisi (Kullanıcı Kararı — 26.12.2026):** `backupSince` `main`'de tamamlandı; **Faz V2-2** ayrı branch'te (`feat/v2-2-common-sync-engine`) geliştirilip doğrulama sonrası `main`'e PR ile alınacak.
 - **Kilitli Mimari:** `packages/sync-engine` (`libkloda_core` içinde) **Sans-IO (`Step/Command`)** deseninde saf Rust durum makinesi (`engine_next_action` → platform I/O → `engine_report_outcome`); callback yok, SQLite şimdilik platform adaptöründe kalacak (sıfır kırıcı migration).
-- **Dilimler:** Dilim 0 (`ADR0030`) ✓ → Dilim 1 (saf Rust çekirdek + testler, `5a70321f`) ✓ → Dilim 2 (WebDAV/bulut pilotu, `26.12.2026`) ✓ → **Dilim 3 (SFTP → SMB → FTPS — sıradaki)** → Dilim 4 (PC Desktop ayrı).
-- **Model Efor Notu:** `ADR0030` + FFI/Step sözleşmesi + Dilim 1 tasarımında `Neon XHigh` kullanıldı; Dilim 2 tamamlandı, **Dilim 3+ uygulama/entegrasyon turlarında** standart **Orchestrator (`Neon High/Medium` + `Helium Medium`)** yeterlidir.
+- **Dilimler:** Dilim 0 (`ADR0030`) ✓ → Dilim 1 (saf Rust çekirdek + testler, `5a70321f`) ✓ → Dilim 2 (WebDAV/bulut pilotu, `8af2e5c8`) ✓ → Dilim 3 (SFTP → SMB → FTPS, `27.12.2026`) ✓ → **Dilim 4 (PC Desktop ayrı — sıradaki)**.
+- **Model Efor Notu:** `ADR0030` + FFI/Step sözleşmesi + Dilim 1 tasarımında `Neon XHigh` kullanıldı; Dilim 2–3 tamamlandı, **Dilim 4 uygulama/entegrasyon turlarında** standart **Orchestrator (`Neon High/Medium` + `Helium Medium`)** yeterlidir.
 
 ### Faz V2-3 — Yeni Sağlayıcılar & Platform Genişlemesi *(eski v1.1 Öncelik 2)*
 - **Google Drive** (OAuth marka doğrulamasıyla).

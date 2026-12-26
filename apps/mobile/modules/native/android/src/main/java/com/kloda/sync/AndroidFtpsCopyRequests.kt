@@ -24,19 +24,10 @@ internal class AndroidFtpsCopyRequests(private val journal: AndroidFtpsJournal) 
     journal.database.execSQL("INSERT INTO ftps_copy_request VALUES(?,?,?)", arrayOf(request.toString(), original, job.id))
   }
   companion object {
-    fun path(path: String, hash: String, id: String): String {
-      val name = path.substringAfterLast('/')
-      val split = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
-      val clock = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
-      val suffix = " (Kloda ${clock.format(java.util.Date())} ${hash.take(8)} ${id.take(8)})" + name.substring(split)
-      val short = StringBuilder()
-      for (point in name.substring(0, split).codePoints().toArray()) {
-        val char = String(Character.toChars(point))
-        if (short.toString().toByteArray().size + char.toByteArray().size > 255 - suffix.toByteArray().size) break
-        short.append(char)
-      }
-      if (short.isEmpty()) throw FtpsFailure("review_required")
-      return path.substringBeforeLast('/') + "/" + short + suffix
+    fun path(path: String, hash: String, id: String): String = try {
+      AndroidSyncEngineClient.conflictCopyPath(path, hash, id.take(8).lowercase(java.util.Locale.ROOT))
+    } catch (error: FilesFailure) {
+      throw FtpsFailure(error.code)
     }
   }
 }
