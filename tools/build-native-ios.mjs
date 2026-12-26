@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, existsSync, readFileSync, writeFileSync, copyFileSync, cpSync, lstatSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { root, crate, targetDirectory, requireFile, rustToolchain } from './native-build-common.mjs';
+import { root, crate, targetDirectory, requireFile, rustToolchain, validateSignalingUrl } from './native-build-common.mjs';
 
 // Source/ABI packaging only. No simulator boot, signing, app install or native owner run.
 if (process.platform !== 'darwin') throw new Error('iOS native build requires the Apple SDK on macOS.');
@@ -26,6 +26,7 @@ function run(command, args, env = {}, capture = false) {
 }
 const debugProfile = process.argv.includes('--debug');
 const profile = debugProfile ? 'debug' : 'release';
+validateSignalingUrl({ required: process.env.KLODA_ALLOW_EMPTY_SIGNALING !== '1' });
 const compiler = requireFile(run('rustup', ['which', '--toolchain', rustToolchain, 'rustc'], {}, true), true);
 const simulator = process.arch === 'arm64' ? 'aarch64-apple-ios-sim' : 'x86_64-apple-ios';
 assert(['arm64', 'x64'].includes(process.arch), 'Unsupported build host architecture');

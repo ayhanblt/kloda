@@ -215,6 +215,14 @@ enum IosPhotosSource {
     return IosPhotosExportedResource(role: "resource-\(resource.type.rawValue)", name: resource.originalFilename,
       mimeType: mime, sha256: hash, size: size, snapshot: name)
   }
+  static func remotePhotoPath(role: String, name: String) -> String {
+    switch role {
+    case "original", "resource-1", "resource-2": return "Photos/" + name
+    case "resource-5", "resource-6": return "Photos/Edited/" + name
+    case "resource-9", "resource-10": return "Photos/Live/" + name
+    default: return "Photos/" + role + "/" + name
+    }
+  }
   private static func validName(_ text: String) -> Bool {
     !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && text.utf16.count <= 255
       && text != "." && text != ".." && !text.unicodeScalars.contains {

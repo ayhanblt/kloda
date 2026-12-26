@@ -53,6 +53,8 @@ jobs:
       - run: rustup toolchain install 1.99.0 --profile minimal --target x86_64-pc-windows-msvc
       - run: npm ci
       - name: Build desktop bundle
+        env:
+          KLODA_REMOTE_SIGNALING_URL: ${{ vars.KLODA_REMOTE_SIGNALING_URL }}
         run: npm run build --workspace @kloda/desktop
       - name: Ensure Inno Setup (ISCC)
         shell: pwsh
@@ -65,6 +67,8 @@ jobs:
             Add-Content -Path $env:GITHUB_PATH -Value $isccDir
           }
       - name: Stage Windows release & Inno Setup installer
+        env:
+          KLODA_REMOTE_SIGNALING_URL: ${{ vars.KLODA_REMOTE_SIGNALING_URL }}
         run: |
           node node_modules/electron/install.js
           node tools/build-desktop-release.mjs

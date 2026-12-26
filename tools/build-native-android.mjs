@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { buildCargo, packageLibrary, requireFile, root, targetDirectory } from './native-build-common.mjs';
+import { buildCargo, packageLibrary, requireFile, root, targetDirectory, validateSignalingUrl } from './native-build-common.mjs';
 
 const ndkVersion = '27.1.12297006';
 const api = 24;
@@ -30,6 +30,7 @@ const targets = [
   ['x86', 'i686-linux-android', 'i686-linux-android'],
 ];
 // Validate every compiler before starting; no placeholder libraries are ever emitted.
+validateSignalingUrl({ required: process.env.KLODA_ALLOW_EMPTY_SIGNALING !== '1' });
 const compilers = targets.map(([abi, target, compiler]) => ({
   abi, target,
   cc: requireFile(join(bin, `${compiler}${api}-clang${clangSuffix}`), true),

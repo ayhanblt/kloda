@@ -2,13 +2,14 @@ import { View, TextInput } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { MobilePanel, MobileSurface } from '../../../widgets/mobile-surface/ui';
 import { Text } from '../../../shared/ui/text';
+import { useThemeColors } from '../../../shared/theme/theme-provider';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
 import { useS3Backup } from '../../../features/backup-setup/model/use-s3-backup';
 import { S3ItemsPanel } from './s3-items-panel';
 import type { S3Form, S3Provider } from '../../../shared/api/s3';
 
 export function S3Page({ provider,onBack }: { provider: S3Provider; onBack: () => void }) {
-  const { t } = useTranslation(), m = useS3Backup(provider), ready = m.status?.supported === true;
+  const { t } = useTranslation(), colors = useThemeColors(), m = useS3Backup(provider), ready = m.status?.supported === true;
   const fields = (provider === 'amazon-s3' ? ['region','bucket','prefix','accessKey','secret','token'] : ['endpoint','region','bucket','prefix','accessKey','secret','token']) as Array<Exclude<keyof S3Form,'pathStyle'>>;
   return <MobileSurface title={t(`ui.providers.${provider}`)} description={t('destinations.s3.scope')} onBack={onBack}>
     <MobilePanel>
@@ -17,7 +18,7 @@ export function S3Page({ provider,onBack }: { provider: S3Provider; onBack: () =
       {!ready && <Text accessibilityRole="alert" className="font-sans text-sm text-secondary-text">{t('ui.integrationUnavailable')}</Text>}
       {fields.map(key => <View className="gap-2" key={key}>
         <Text className="font-inter-medium text-sm text-primary-text">{t(`destinations.s3.fields.${key}`)}</Text>
-        <TextInput accessibilityLabel={t(`destinations.s3.fields.${key}`)} editable={ready && !m.working && !m.status?.running}
+        <TextInput accessibilityLabel={t(`destinations.s3.fields.${key}`)} placeholder={t(`destinations.s3.placeholders.${key}`)} placeholderTextColor={colors['text-tertiary']} editable={ready && !m.working && !m.status?.running}
           secureTextEntry={['accessKey','secret','token'].includes(key)} autoCapitalize="none" autoCorrect={false} autoComplete="off" textContentType="none" importantForAutofill="no"
           className="font-sans min-h-[48px] rounded-xl border border-border-subtle bg-surface-1 p-3 text-base text-primary-text"
           value={m.form[key]} onChangeText={value => m.edit(key,value)} />

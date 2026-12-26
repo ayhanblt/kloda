@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertBinaryHasSignalingUrl } from './native-build-common.mjs';
 
 if (process.platform !== 'darwin') {
   throw new Error('iOS release verification must run on macOS.');
@@ -177,6 +178,16 @@ check('No test/fixture CA markers in release configs', () => {
   assert.equal(hits.length, 0, `Test CA markers found in release configs: ${hits.join(', ')}`);
 });
 
+check('iOS native pairing signaling URL embedded', () => {
+  const deviceLib = join(
+    nativeModulesIosDir,
+    'NativePairing/KlodaPairingNative.xcframework/ios-arm64/libkloda_pairing_native.a',
+  );
+  if (existsSync(deviceLib)) {
+    assertBinaryHasSignalingUrl(deviceLib, 'iOS device libkloda_pairing_native.a');
+  }
+});
+
 if (appPath) {
   check(`Built .app Info.plist (${appPath})`, () => {
     assert(existsSync(appPath), `Built .app not found at ${appPath}`);
@@ -204,6 +215,7 @@ if (appPath) {
       for (const marker of ['Kloda Test CA', 'kloda-test-ca', 'TEST_CA_FIXTURE']) {
         assert(!binBytes.includes(marker), `Built binary contains test CA marker: ${marker}`);
       }
+      assertBinaryHasSignalingUrl(binPath, 'Built iOS app binary');
     }
   });
 }

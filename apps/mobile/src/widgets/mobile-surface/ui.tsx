@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { Text } from '../../shared/ui/text';
 import { BackLink } from '../../shared/ui/rich';
 
@@ -10,6 +11,7 @@ export function MobileSurface({
   onBack,
   backLabel,
   headerTop,
+  footer,
   scrollable = true,
   children,
 }: {
@@ -18,12 +20,20 @@ export function MobileSurface({
   onBack?: () => void;
   backLabel?: string;
   headerTop?: ReactNode;
+  footer?: ReactNode;
   scrollable?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
+  const insets = useContext(SafeAreaInsetsContext);
+  const { fontScale, height } = useWindowDimensions();
+  const scrollChrome = fontScale > 1.3 || height < 600;
+  const pinnedFooter = Boolean(footer) && !scrollChrome;
   const content = (
-    <View className="mx-auto w-full max-w-[440px] gap-4 px-4 pb-36 pt-3">
+    <View
+      className="mx-auto w-full max-w-[440px] gap-4 px-4 pt-3"
+      style={{ paddingBottom: pinnedFooter ? 24 : Math.max((insets?.bottom ?? 0) + 104, 128) }}
+    >
       {onBack && <BackLink label={backLabel ?? t('onboarding.back')} onPress={onBack} />}
       {headerTop}
       <View className="gap-1.5">
@@ -33,15 +43,33 @@ export function MobileSurface({
         {description && <Text className="font-sans text-sm leading-5 text-secondary-text">{description}</Text>}
       </View>
       {children}
+      {footer && scrollChrome ? footer : null}
     </View>
   );
+  const pinned = pinnedFooter ? (
+    <View
+      className="border-t border-border-subtle bg-background px-4 pt-2.5"
+      style={{ paddingBottom: Math.max((insets?.bottom ?? 0) + 84, 96) }}
+    >
+      <View className="mx-auto w-full max-w-[440px]">{footer}</View>
+    </View>
+  ) : null;
+  const behavior = Platform.OS === 'ios' ? 'padding' : 'height';
   if (!scrollable) {
-    return <View className="flex-1 bg-background">{content}</View>;
+    return (
+      <KeyboardAvoidingView className="flex-1 bg-background" behavior={behavior}>
+        <View className="flex-1">{content}</View>
+        {pinned}
+      </KeyboardAvoidingView>
+    );
   }
   return (
-    <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" className="flex-1 bg-background">
-      {content}
-    </ScrollView>
+    <KeyboardAvoidingView className="flex-1 bg-background" behavior={behavior}>
+      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" className="flex-1">
+        {content}
+      </ScrollView>
+      {pinned}
+    </KeyboardAvoidingView>
   );
 }
 

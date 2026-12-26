@@ -34,6 +34,7 @@ final class IosSmbQueue {
     }
   }
   private init() {}
+  func activeRunningContext() -> String? { active?.run.phase == "running" ? active?.captured.context : nil }
   func journal() throws -> IosSmbJournal {
     try IosWebDavContext.synchronized {
       if let database { return database }

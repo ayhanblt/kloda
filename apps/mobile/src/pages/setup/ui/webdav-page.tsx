@@ -2,6 +2,8 @@ import { WebDavBackupPanel } from './webdav-backup-panel';
 import { useTranslation } from 'react-i18next';
 import { Keyboard, TextInput, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
+import { FieldLabel } from '../../../shared/ui/field-info-tooltip';
+import { useThemeColors } from '../../../shared/theme/theme-provider';
 import type { BackupSetupModel } from '../../../features/backup-setup/model/use-backup-setup';
 import type { WebDavDiagnostic } from '../../../shared/api/webdav-diagnostics';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
@@ -17,12 +19,16 @@ function reasonKey(diagnostic: WebDavDiagnostic): string {
 
 export function WebDavPage({ model: m, onBack }: { model: BackupSetupModel; onBack: () => void }) {
   const { t } = useTranslation();
+  const colors = useThemeColors();
   const diagnostic = m.storageDiagnostic;
   return <MobileSurface title={t('onboarding.storageTitle')} description={t('onboarding.webdavScope')} onBack={onBack}>
     <MobilePanel>
-      {(['endpoint','targetPath','username','password'] as const).map((field) => <View className="gap-2" key={field}>
-        <Text className="text-sm font-inter-semibold text-primary-text">{t(`onboarding.${field}`)}</Text>
-        <TextInput accessibilityLabel={t(`onboarding.${field}`)} accessibilityHint={field in hinted ? t(hinted[field as keyof typeof hinted]) : undefined} autoCapitalize="none" secureTextEntry={field === 'password'} className="font-sans min-h-[48px] rounded-xl border border-border-subtle bg-surface-1 p-3 text-base text-primary-text" value={m.storage[field]} onChangeText={(value) => m.editStorage(field,value)} />
+      {(['endpoint','targetPath','username','password'] as const).map((field) => <View className="gap-1.5" key={field}>
+        <FieldLabel label={t(`onboarding.${field}`)} optional={field === 'targetPath'} />
+        <TextInput accessibilityLabel={t(`onboarding.${field}`)} accessibilityHint={field in hinted ? t(hinted[field as keyof typeof hinted]) : undefined}
+          placeholder={t(`onboarding.webdavPlaceholders.${field}`)} placeholderTextColor={colors['text-tertiary']}
+          keyboardType={field === 'endpoint' ? 'url' : 'default'} autoCapitalize="none" autoCorrect={false} secureTextEntry={field === 'password'}
+          className="font-sans min-h-[48px] rounded-xl border border-border-subtle bg-surface-1 p-3 text-base text-primary-text" value={m.storage[field]} onChangeText={(value) => m.editStorage(field,value)} />
         {field in hinted && <Text className="font-sans text-xs leading-5 text-secondary-text">{t(hinted[field as keyof typeof hinted])}</Text>}
       </View>)}
       <Text className="font-sans text-xs leading-5 text-secondary-text">{t('onboarding.webdavHints.security')}</Text>

@@ -8,7 +8,13 @@ enum IosSmbBackups {
     let journal = try IosSmbQueue.shared.journal(); try journal.createReviewEntries()
     guard let target = try IosSmbProfiles(journal: journal).capture()?.profile.target else { throw IosSmbFailure(code: "profile_missing") }
     let page = try issues ? journal.issues(target: target, after: after.isEmpty ? nil : after) : journal.catalog(target: target, after: after.isEmpty ? nil : after)
-    let jobs = page.jobs.filter { issues || $0.kind != "photo_resource" }
+    let activeContext = issues ? IosSmbQueue.shared.activeRunningContext() : nil
+    let jobs = try page.jobs.filter { job in
+      if !issues { return job.kind != "photo_resource" }
+      guard let activeContext, job.context == activeContext else { return true }
+      let state = try journal.state(job)
+      return state.completed || state.issue != nil
+    }
     var result: [String: Any] = ["targetId": try target.archiveId(), "items": try jobs.map { job -> [String: Any] in
       var row: [String: Any] = ["id": job.id, "name": job.name ?? (job.relativePath as NSString).lastPathComponent,
         "path": job.relativePath, "kind": job.kind, "size": String(job.size), "sha256": job.sha256]

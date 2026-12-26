@@ -49,6 +49,24 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
       title={t('ui.sources.title')}
       description={t('ui.sources.subtitle')}
       onBack={onBack}
+      footer={
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('ui.common.next')}
+          onPress={onNext}
+          className="min-h-[64px] w-full flex-row items-center gap-3 rounded-2xl bg-button-brand px-5 py-3 active:opacity-85"
+        >
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text className="text-base font-inter-semibold text-on-brand">{t('ui.common.next')}</Text>
+            <Text className="font-sans text-xs text-on-brand opacity-80">
+              {t('ui.sources.selectedCount', { count: m.sources.length })}
+            </Text>
+          </View>
+          <View className="h-9 w-9 items-center justify-center rounded-full bg-on-action/15">
+            <ArrowRight size={18} color={colors['on-brand']} />
+          </View>
+        </Pressable>
+      }
     >
       <PillSegmented
         accessibilityLabel={t('ui.sources.title')}
@@ -253,23 +271,6 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
       <NoticeBox icon={<ShieldCheck size={18} color={colors['brand-text']} />}>
         <Text className="font-sans text-xs leading-5 text-secondary-text">{t('ui.sources.privacyNote')}</Text>
       </NoticeBox>
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('ui.common.next')}
-        onPress={onNext}
-        className="min-h-[64px] w-full flex-row items-center gap-3 rounded-2xl bg-button-brand px-5 py-3 active:opacity-85"
-      >
-        <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-base font-inter-semibold text-on-brand">{t('ui.common.next')}</Text>
-          <Text className="font-sans text-xs text-on-brand opacity-80">
-            {t('ui.sources.selectedCount', { count: m.sources.length })}
-          </Text>
-        </View>
-        <View className="h-9 w-9 items-center justify-center rounded-full bg-on-action/15">
-          <ArrowRight size={18} color={colors['on-brand']} />
-        </View>
-      </Pressable>
 
       <FilesExplorerModal
         visible={explorerSource !== null}

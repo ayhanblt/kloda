@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { accessSync, constants, copyFileSync, mkdirSync } from 'node:fs';
+import { accessSync, constants, copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,6 +10,52 @@ export const targetDirectory = join(crate, 'target');
 export const rustToolchain = process.platform === 'win32'
   ? `1.99.0-${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-pc-windows-msvc`
   : '1.99.0';
+
+const NON_SIGNALING_HOSTS = new Set([
+  'docs.rs',
+  'android.googlesource.com',
+  'github.com',
+  'www.rust-lang.org',
+  'crates.io',
+]);
+
+export function validateSignalingUrl({ required = false } = {}) {
+  const url = process.env.KLODA_REMOTE_SIGNALING_URL?.trim() ?? '';
+  if (!url) {
+    if (required) {
+      throw new Error(
+        'Missing KLODA_REMOTE_SIGNALING_URL. Run via: doppler run --project kloda --config dev_personal -- <command> '
+        + '(or set KLODA_REMOTE_SIGNALING_URL; pass KLODA_ALLOW_EMPTY_SIGNALING=1 only for offline/LAN-only builds).',
+      );
+    }
+    console.warn('[WARN] KLODA_REMOTE_SIGNALING_URL is not set — Remote PC Access / cellular fallback will be disabled in this build.');
+    return '';
+  }
+  if (!/^https:\/\/[^\s/]+/.test(url)) {
+    throw new Error('Invalid KLODA_REMOTE_SIGNALING_URL: expected an https:// URL.');
+  }
+  return url;
+}
+
+export function assertBinaryHasSignalingUrl(filePath, label = filePath) {
+  if (process.env.KLODA_ALLOW_EMPTY_SIGNALING === '1') return;
+  const bytes = readFileSync(filePath);
+  const expected = process.env.KLODA_REMOTE_SIGNALING_URL?.trim().replace(/\/+$/, '') ?? '';
+  if (expected) {
+    if (!bytes.includes(Buffer.from(expected, 'utf8'))) {
+      throw new Error(`${label} is missing the expected KLODA_REMOTE_SIGNALING_URL.`);
+    }
+    return;
+  }
+  const matches = bytes.toString('latin1').match(/https:\/\/[a-zA-Z0-9._-]+/g) ?? [];
+  const hasSignalingHost = matches.some((match) => {
+    const host = match.slice('https://'.length).toLowerCase();
+    return host.includes('.') && !NON_SIGNALING_HOSTS.has(host);
+  });
+  if (!hasSignalingHost) {
+    throw new Error(`${label} appears to have an empty KLODA_REMOTE_SIGNALING_URL. Rebuild with Doppler.`);
+  }
+}
 
 export function requireFile(path, executable = false) {
   try { accessSync(path, executable ? constants.X_OK : constants.R_OK); }

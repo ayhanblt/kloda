@@ -38,7 +38,12 @@ final class IosWebDavPhotosRunner {
     if let cached = try journal.completedForUnchangedRevision(
       target: target, source: selection.id, reference: cacheRef,
       revision: stampSignature, size: nil, sourceIdentity: manifestIdentity,
-      extraPendingReferences: stamp.resources.map { "Photos/resource-\($0.type)/\($0.name)" }) {
+      extraPendingReferences: stamp.resources.flatMap { resource -> [String] in
+        let role = "resource-\(resource.type)"
+        let current = IosPhotosSource.remotePhotoPath(role: role, name: resource.name)
+        let legacy = "Photos/\(role)/\(resource.name)"
+        return current == legacy ? [current] : [current, legacy]
+      }) {
       try publisher.trackCompleted(cached)
       return
     }
@@ -47,7 +52,7 @@ final class IosWebDavPhotosRunner {
     }
     let exported = try IosPhotosSource.export(asset: asset, check: publisher.check, snapshots: publisher.snapshots)
     func path(_ resource: IosPhotosExportedResource) -> String {
-      resource.role == "original" ? "Photos/" + resource.name : "Photos/" + resource.role + "/" + resource.name
+      IosPhotosSource.remotePhotoPath(role: resource.role, name: resource.name)
     }
     defer {
       for resource in exported {

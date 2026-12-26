@@ -51,7 +51,7 @@ final class IosWebDavSourceValidation {
   private func file(_ value: IosWebDavUpload) throws {
     guard let source = try IosFilesSelection.current().first(where: { $0.id == value.source }),
       let file = try IosSourceScanner().scanDirectory(bookmark: source.bookmark).first(where: { $0.reference == value.reference }),
-      value.relativePath == source.id + "/" + file.relativePath else { throw IosWebDavFailure.code("source_changed") }
+      (value.relativePath == "Files/" + file.relativePath || value.relativePath == source.id + "/" + file.relativePath) else { throw IosWebDavFailure.code("source_changed") }
     let cancelled = { (try? self.check()) == nil }
     try IosFilesSource.read(bookmark: source.bookmark, file: file, cancelled: cancelled) { descriptor, _, wire in
       guard value.sourceIdentity == "files:" + wire else { throw IosWebDavFailure.code("source_identity_unknown") }

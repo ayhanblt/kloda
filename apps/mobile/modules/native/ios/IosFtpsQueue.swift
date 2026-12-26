@@ -34,6 +34,7 @@ final class IosFtpsQueue {
     }
   }
   private init() {}
+  func activeRunningContext() -> String? { active?.run.phase == "running" ? active?.captured.context : nil }
   func journal() throws -> IosFtpsJournal {
     try IosWebDavContext.synchronized {
       if let database { return database }

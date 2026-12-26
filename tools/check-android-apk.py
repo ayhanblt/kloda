@@ -1,7 +1,9 @@
 """Read-only APK ELF/RELRO check; zipalign/signing/runtime are separate gates."""
 import hashlib
 import json
+import os
 from pathlib import Path
+import re
 import runpy
 import struct
 import sys
@@ -10,6 +12,26 @@ import zipfile
 PAGE = 16384
 LOAD = 1
 RELRO = 0x6474e552
+NON_SIGNALING_HOSTS = {
+    b'docs.rs',
+    b'android.googlesource.com',
+    b'github.com',
+    b'www.rust-lang.org',
+    b'crates.io',
+}
+
+
+def has_signaling_url(data: bytes) -> bool:
+    if os.environ.get('KLODA_ALLOW_EMPTY_SIGNALING') == '1':
+        return True
+    expected = os.environ.get('KLODA_REMOTE_SIGNALING_URL', '').strip().rstrip('/')
+    if expected:
+        return expected.encode('utf-8') in data
+    for host in re.findall(rb'https://([a-zA-Z0-9._-]+)', data):
+        lower = host.lower()
+        if b'.' in lower and lower not in NON_SIGNALING_HOSTS:
+            return True
+    return False
 
 
 def relro_safety(segments):
@@ -73,6 +95,8 @@ def inspect(path):
             try:
                 check(data)
                 layout = relro_safety(segments64(data))
+                if name in ('lib/arm64-v8a/libkloda_pairing_native.so', 'lib/x86_64/libkloda_pairing_native.so'):
+                    assert has_signaling_url(data), 'Missing KLODA_REMOTE_SIGNALING_URL in libkloda_pairing_native.so'
                 error = None
             except AssertionError as failure:
                 layout, error = 'UNVERIFIED', str(failure)

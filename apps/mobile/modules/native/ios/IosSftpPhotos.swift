@@ -50,7 +50,7 @@ final class IosSftpPhotos {
     let publisher = IosSftpPublisher(profiles: profiles, snapshots: snapshots, check: check)
     var resources: [IosSftpPhotoResource] = []
     for resource in exported {
-      let path = resource.role == "original" ? "Photos/" + resource.name : "Photos/" + resource.role + "/" + resource.name
+      let path = IosPhotosSource.remotePhotoPath(role: resource.role, name: resource.name)
       let job = IosSftpUpload(id: String(resource.snapshot.dropLast(9)), installation: device, target: captured.profile.target,
         context: captured.context, source: selection.id, reference: assetId + ":" + resource.role, revision: resource.sha256,
         relativePath: path, snapshot: resource.snapshot, sha256: resource.sha256, size: resource.size, kind: "photo_resource", asset: assetId,

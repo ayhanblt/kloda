@@ -36,7 +36,12 @@ export function SchedulePage({ model: m, onBack, onSaved }: { model: BackupSetup
   ];
 
   return (
-    <MobileSurface headerTop={<StepsBar current={2} />} title={t('ui.schedule.title')} onBack={onBack}>
+    <MobileSurface
+      headerTop={<StepsBar current={2} />}
+      title={t('ui.schedule.title')}
+      onBack={onBack}
+      footer={<PairingButton variant="primary" size="lg" label={t('onboarding.saveSchedule')} onPress={() => { void save(); }} />}
+    >
       <Text className="font-sans text-sm leading-5 text-secondary-text">
         {t(m.supportsLive ? (Platform.OS === 'ios' ? 'computer.iosSchedulePreference' : 'computer.androidSchedulePreference') : 'computer.schedulePreference')}
       </Text>
@@ -80,7 +85,6 @@ export function SchedulePage({ model: m, onBack, onSaved }: { model: BackupSetup
           <Text accessibilityRole="alert" className="font-sans text-sm text-danger-text">{m.message}</Text>
         </NoticeBox>
       )}
-      <PairingButton variant="primary" size="lg" label={t('onboarding.saveSchedule')} onPress={() => { void save(); }} />
     </MobileSurface>
   );
 }

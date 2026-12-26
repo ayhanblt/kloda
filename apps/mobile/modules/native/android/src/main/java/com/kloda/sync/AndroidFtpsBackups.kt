@@ -5,7 +5,14 @@ internal object AndroidFtpsBackups {
     AndroidFtpsReviewEntries(queue.journal)
     val target = queue.profiles.capture()?.profile?.target ?: throw FtpsFailure("profile_missing")
     val page = if (issues) queue.journal.issues(target, after.ifEmpty { null }) else queue.journal.catalog(target, after.ifEmpty { null })
-    val jobs = page.jobs.filter { if (issues) true else it.kind != "photo_resource" }
+    val activeContext = if (issues) queue.activeRunningContext() else null
+    val jobs = page.jobs.filter { job ->
+      if (!issues) job.kind != "photo_resource"
+      else if (activeContext != null && job.context == activeContext) {
+        val state = queue.journal.state(job)
+        state.completed || state.issue != null
+      } else true
+    }
     return buildMap {
       put("targetId", target.archiveId())
       put("items", jobs.map { job -> buildMap<String, Any> {

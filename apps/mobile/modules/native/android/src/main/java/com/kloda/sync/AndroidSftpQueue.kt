@@ -11,6 +11,7 @@ internal class AndroidSftpQueue(private val app: Context, val journal: AndroidSf
   val profiles = AndroidSftpProfiles(app, journal)
   val runs = AndroidSftpRuns(journal)
   val schedule = AndroidSftpSchedule(journal.database)
+  fun activeRunningContext(): String? = if (active?.run?.phase == "running") active?.captured?.context else null
   private val handler = Handler(Looper.getMainLooper())
   private var foregroundWork: UUID? = null
   @Volatile private var interruptible: Execution? = null

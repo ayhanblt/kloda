@@ -13,7 +13,8 @@ internal class AndroidWebDavSourceValidation(private val context: Context, priva
       if (AndroidPhotosSources.isPhotos(source)) throw FilesFailure("source_identity_unknown")
       val file = AndroidSafSourceScanner(context.contentResolver).scan(source).firstOrNull { it.reference == value.reference } ?: throw FilesFailure("source_changed")
       val identity = "files:" + AndroidWebDavProfile.encode(java.security.MessageDigest.getInstance("SHA-256").digest(org.json.JSONArray().put(source).put(file.reference).toString().toByteArray(Charsets.UTF_8)))
-      if (identity != value.sourceIdentity || value.relativePath != "${value.source}/${file.relativePath}" ||
+      val validPath = value.relativePath == "Files/${file.relativePath}" || value.relativePath == "${value.source}/${file.relativePath}"
+      if (identity != value.sourceIdentity || !validPath ||
         snapshots.currentDigest(source, file.reference) != FilesDigest(value.sha256, value.size)) throw FilesFailure("source_changed")
       check(); return
     }

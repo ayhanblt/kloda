@@ -11,6 +11,7 @@ internal class AndroidFtpsQueue(private val app: Context, val journal: AndroidFt
   val profiles = AndroidFtpsProfiles(app, journal)
   val runs = AndroidFtpsRuns(journal)
   val schedule = AndroidFtpsSchedule(journal.database)
+  fun activeRunningContext(): String? = if (active?.run?.phase == "running") active?.captured?.context else null
   private val handler = Handler(Looper.getMainLooper())
   private var foregroundWork: UUID? = null
   @Volatile private var interruptible: Execution? = null

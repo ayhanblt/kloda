@@ -11,6 +11,7 @@ internal class AndroidSmbQueue(private val app: Context, val journal: AndroidSmb
   val profiles = AndroidSmbProfiles(app, journal)
   val runs = AndroidSmbRuns(journal)
   val schedule = AndroidSmbSchedule(journal.database)
+  fun activeRunningContext(): String? = if (active?.run?.phase == "running") active?.captured?.context else null
   private val handler = Handler(Looper.getMainLooper())
   private var foregroundWork: UUID? = null
   @Volatile private var interruptible: Execution? = null

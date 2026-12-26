@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertBinaryHasSignalingUrl } from './native-build-common.mjs';
 
 if (process.platform !== 'darwin') {
   throw new Error('macOS release verification must run on macOS.');
@@ -107,6 +108,7 @@ if (existsSync(devApp)) {
   const addonArch = run('/usr/bin/lipo', ['-info', nativeAddon]);
   assert(binArch.includes('arm64') && addonArch.includes('arm64'), `Expected arm64 Mach-O binaries: ${binArch} / ${addonArch}`);
   assertNoTestCaMarkers(nativeAddon);
+  assertBinaryHasSignalingUrl(nativeAddon, 'Developer ID kloda_pairing.node');
 
   const dmgName = readdirSync(macosDir).find((name) => name === `Kloda-${pkg.version}-macos-arm64.dmg`)
     ?? readdirSync(macosDir).find((name) => /^Kloda-.*-macos-arm64\.dmg$/.test(name));
@@ -146,6 +148,7 @@ if (existsSync(masApp)) {
 
   const nativeAddon = join(masApp, 'Contents/Resources/app/dist/native/kloda_pairing.node');
   assertNoTestCaMarkers(nativeAddon);
+  assertBinaryHasSignalingUrl(nativeAddon, 'MAS kloda_pairing.node');
 
   const pkgName = readdirSync(masDir).find((name) => name === `Kloda-${pkg.version}-mas-arm64.pkg`)
     ?? readdirSync(masDir).find((name) => /^Kloda-.*-mas-arm64\.pkg$/.test(name));

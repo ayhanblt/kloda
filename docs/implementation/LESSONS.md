@@ -27,6 +27,7 @@ V2 refactor'larında (`libkloda_core`, `kloda-native-sync`, performans çalışm
 - **Mesh / çapraz alt ağ LAN:** Wi-Fi `httpProxy`, `generation` ve `.1` gateway gevşetmeleri korunmalı (`192.168.1.x` ↔ `192.168.68.x` saha doğrulaması).
 - **Offline PC fast-fail:** STUN/sinyalleşme yanıtı yoksa 20 sn TURN fallback beklenmemeli; UI'da `connecting` ve `retry_wait` durumları aktif `syncing` durumundan ayrı gösterilmeli.
 - **`revoked` / eski kapsam işlemleri:** `receiver_activity.rs` içinde `file_operations` sorgusu `backup_scopes` ile `LEFT JOIN` edilmeli; eşleşmesi veya klasör izni iptal edilmiş cihazların tamamlanmamış kayıtları `"receiving"` / `"Aktif"` değil `"interrupted"` (`Yarım kaldı`) dönmelidir.
+- **`KLODA_REMOTE_SIGNALING_URL` derleme zamanı gömülmesi:** `packages/pairing-native/src/remote_config.rs` signaling adresini `option_env!("KLODA_REMOTE_SIGNALING_URL")` ile derleme zamanında alır; boş kalırsa telefon hücresel/uzak erişimde sessizce `lan_unavailable` döner ve Desktop signaling'e bağlanmaz. Tüm native derlemeler (Android/iOS/macOS yerel: `doppler run --project kloda --config dev_personal -- ...`; Windows CI: `vars.KLODA_REMOTE_SIGNALING_URL`) bu değişkenle yapılmalı ve release gate'ler (`verify-macos-release.mjs`, `verify-ios-release.mjs`, `check-android-apk.py`) gömülü URL doğrulamasından geçmelidir.
 
 ## 5. Çapraz Platform Köprü & Kod Standartları
 - **Expo `AsyncFunction` argüman eşliği:** JS, Kotlin ve Swift arasında argüman sayıları birebir aynı tutulmalı.

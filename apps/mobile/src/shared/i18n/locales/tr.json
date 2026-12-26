@@ -208,7 +208,7 @@
     "storageTitle": "WebDAV depolama alanını bağlayın",
     "storageDescription": "Bağlantıyı doğrulamak için depolama adresinizi ve kimlik bilgilerinizi girin.",
     "endpoint": "WebDAV HTTPS adresi",
-    "targetPath": "Sunucudaki yedek klasörü (isteğe bağlı)",
+    "targetPath": "Sunucudaki yedek klasörü",
     "username": "Kullanıcı adı",
     "password": "Parola",
     "testConnection": "Bağlantıyı test et",
@@ -228,6 +228,12 @@
       "endpoint": "Portu (varsa) ve sunucunun WebDAV kök yolunu içeren tam HTTPS adresini girin. Örnek: https://server.example:8083/webdav/",
       "targetPath": "Yedeklerin kaydedileceği uzak WebDAV klasörü. Modem veya router paylaşımları gibi doğrudan girdiğiniz kök adrese yazmak için boş bırakın; yazdığınız klasör yoksa Kloda oluşturur. Örnek: Kloda → https://server.example:8083/webdav/Kloda/",
       "security": "Yalnızca işletim sisteminin güvendiği sertifikaya sahip HTTPS ve Basic oturum açma desteklenir. Test yalnızca kendi geçici verisini yazar, geri okur ve siler."
+    },
+    "webdavPlaceholders": {
+      "endpoint": "https://nas.ornek.com:8081/webdav/",
+      "targetPath": "Kloda",
+      "username": "kullanici",
+      "password": "••••••••"
     },
     "webdavDiagnostic": {
       "summary": "Başarısız adım: {{stage}}. {{reason}}",
@@ -430,7 +436,9 @@
       "back": "Geri",
       "next": "İleri",
       "skip": "Şimdilik atla",
-      "manage": "Yönet"
+      "manage": "Yönet",
+      "optional": "isteğe bağlı",
+      "fieldInfo": "{{label}} bilgisi"
     },
     "header": {},
     "states": {
@@ -547,6 +555,18 @@
     "conn": {
       "title": "Bağlantılar",
       "subtitle": "Yedeklerin gideceği yerler.",
+      "placeholders": {
+        "server": "https://bulut.ornek.com",
+        "folder": "Kloda",
+        "username": "kullanici@ornek.com",
+        "password": "••••••••"
+      },
+      "hints": {
+        "nextcloudServer": "https:// ile başlayan Nextcloud adresini girin."
+      },
+      "info": {
+        "folder": "Yedeklerin bulut hesabında kaydedileceği klasör adı (ör. Kloda veya Kloda/Telefon; başta / olmadan)."
+      },
       "add": "Bağlantı ekle",
       "addDestinationBody": "WebDAV, SMB, SFTP ve daha fazlası",
       "computers": "Bilgisayarlar",
@@ -739,6 +759,23 @@
     },
     "smb": {
       "scope": "Yerel ağınızda, şifreleme ve imzalama kullanan SMB3. Sayısal LAN IP adresi girin; sunucu adı ve Internet üzerinden bağlantı yoktur.",
+      "placeholders": {
+        "address": "192.168.1.10",
+        "port": "445",
+        "share": "Yedekler",
+        "root": "Telefon/Kloda",
+        "username": "kullanici",
+        "domain": "WORKGROUP",
+        "password": "••••••••"
+      },
+      "hints": {
+        "address": "Yalnızca yerel IP adresi (smb:// veya \\\\ yazmayın)."
+      },
+      "info": {
+        "share": "Paylaşıma açılan kök klasör adı (/ veya \\ olmadan). Örnek: \\\\192.168.1.10\\Yedekler → Yedekler",
+        "root": "Boş bırakıp doğrudan paylaşım köküne yazabilir veya başında / olmadan alt klasör belirtebilirsiniz.",
+        "domain": "Ev ağında genelde boş bırakılır. Yalnız kurumsal Active Directory veya NAS etki alanı kullanıyorsanız doldurun."
+      },
       "enableHint": "Kaydet ve etkinleştir, seçili dosya ve fotoğraf kaynaklarını bu hedefe yedeklemeyi açar. Bağlantı ve yedek durumu çalıştırma sonucunda doğrulanır.",
       "saveEnable": "SMB yedeklerini kaydet ve etkinleştir",
       "run": "Şimdi SMB’ye yedekle",
@@ -765,6 +802,21 @@
     },
     "sftp": {
       "scope": "Yerel ağınızda SFTP. Sayısal LAN IP, port ve mevcut mutlak hedef klasörünü girin.",
+      "placeholders": {
+        "address": "192.168.1.10",
+        "port": "22",
+        "root": "/home/kullanici/kloda",
+        "username": "kullanici",
+        "fingerprint": "SHA256:...",
+        "password": "••••••••"
+      },
+      "hints": {
+        "address": "Yalnızca yerel IP adresi.",
+        "root": "/ ile başlamalı (ör. /kloda veya /)."
+      },
+      "info": {
+        "fingerprint": "Elle yazmanıza gerek yok: Sunucu ve Port girip aşağıdaki butonla sunucudan alabilirsiniz."
+      },
       "enableHint": "Kaydet ve etkinleştir, seçili dosya ve fotoğraf kaynaklarını bu hedefe yedeklemeyi açar. Bağlantı ve yedek durumu çalıştırma sonucunda doğrulanır.",
       "saveEnable": "SFTP yedeklerini kaydet ve etkinleştir",
       "fetchFingerprint": "Sunucudan parmak izini getir",
@@ -806,6 +858,22 @@
     },
     "ftps": {
       "scope": "Yerel ağda explicit FTPS. Sayısal LAN IP adresi, sertifikadaki sunucu adı ve mevcut mutlak hedef klasörü kullanılır.",
+      "placeholders": {
+        "address": "192.168.1.10",
+        "port": "21",
+        "root": "/kloda",
+        "username": "kullanici",
+        "hostname": "nas.ornek.com",
+        "password": "••••••••"
+      },
+      "hints": {
+        "address": "Yalnızca yerel IP adresi.",
+        "root": "/ ile başlamalı (ör. /kloda veya /).",
+        "hostname": "TLS sertifikasındaki alan adı (IP değil)."
+      },
+      "info": {
+        "hostname": "Sunucunun TLS sertifikasında yazan Common Name / SAN alan adıdır (SNI doğrulaması için kullanılır)."
+      },
       "enableHint": "Kaydet ve etkinleştir, seçili dosya ve fotoğraf kaynaklarını bu hedefe yedeklemeyi açar. Bağlantı ve yedek durumu çalıştırma sonucunda doğrulanır.",
       "saveEnable": "FTPS yedeklerini kaydet ve etkinleştir",
       "run": "Şimdi FTPS’ye yedekle",
@@ -843,6 +911,15 @@
     },
     "s3": {
       "scope": "Amazon S3 ve S3 uyumlu hedefler ayrı yapılandırılır.",
+      "placeholders": {
+        "endpoint": "https://s3.ornek.com",
+        "region": "eu-central-1",
+        "bucket": "kloda-backups",
+        "prefix": "telefon/",
+        "accessKey": "AKIA...",
+        "secret": "••••••••",
+        "token": "••••••••"
+      },
       "custody": "Gizli alanlar cihazın güvenli kasasında tutulur; kayıtlı değerleri bu ekrana geri gönderilmez.",
       "saveHint": "Kaydetmek bağlantıyı doğrulamaz veya yedeklemeyi açmaz. Mevcut bucket ve ayrı test prefix’i kullanın.",
       "save": "Güvenli kaydet",
@@ -911,7 +988,10 @@
     "open": "kloda.app’i aç",
     "shareMessage": "Kloda Desktop (macOS & Windows): {{url}}",
     "settingsTitle": "Kloda Desktop’ı indir",
-    "settingsSubtitle": "kloda.app · macOS ve Windows"
+    "settingsSubtitle": "kloda.app · macOS ve Windows",
+    "inlinePrompt": "Bilgisayarda Kloda yok mu?",
+    "inlineDownload": "İndir",
+    "inlineShare": "Paylaş"
   },
   "statusUi": {
     "title": "Durum",

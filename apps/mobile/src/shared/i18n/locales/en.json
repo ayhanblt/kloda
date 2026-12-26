@@ -208,7 +208,7 @@
     "storageTitle": "Connect WebDAV storage",
     "storageDescription": "Enter your storage address and credentials to verify the connection.",
     "endpoint": "WebDAV HTTPS address",
-    "targetPath": "Server backup folder (optional)",
+    "targetPath": "Server backup folder",
     "username": "Username",
     "password": "Password",
     "testConnection": "Test connection",
@@ -228,6 +228,12 @@
       "endpoint": "Enter the full HTTPS address including the port (if any) and the server's WebDAV root. Example: https://server.example:8083/webdav/",
       "targetPath": "Remote WebDAV subfolder where backups will be stored. Leave empty to write directly to the root URL above (e.g. router/modem shares); if a subfolder is missing, Kloda creates it. Example: Kloda → https://server.example:8083/webdav/Kloda/",
       "security": "Only HTTPS with a certificate trusted by the operating system and Basic sign-in is supported. The test writes, reads back and deletes its own temporary data only."
+    },
+    "webdavPlaceholders": {
+      "endpoint": "https://nas.example.com:8081/webdav/",
+      "targetPath": "Kloda",
+      "username": "username",
+      "password": "••••••••"
     },
     "webdavDiagnostic": {
       "summary": "Failed step: {{stage}}. {{reason}}",
@@ -430,7 +436,9 @@
       "back": "Back",
       "next": "Next",
       "skip": "Skip for now",
-      "manage": "Manage"
+      "manage": "Manage",
+      "optional": "optional",
+      "fieldInfo": "Info about {{label}}"
     },
     "header": {},
     "states": {
@@ -547,6 +555,18 @@
     "conn": {
       "title": "Connections",
       "subtitle": "Where your backups go.",
+      "placeholders": {
+        "server": "https://cloud.example.com",
+        "folder": "Kloda",
+        "username": "user@example.com",
+        "password": "••••••••"
+      },
+      "hints": {
+        "nextcloudServer": "Enter your Nextcloud address starting with https://."
+      },
+      "info": {
+        "folder": "Folder name in your cloud account where backups are stored (e.g. Kloda or Kloda/Phone; without a leading /)."
+      },
       "add": "Add connection",
       "addDestinationBody": "WebDAV, SMB, SFTP and more",
       "computers": "Computers",
@@ -739,6 +759,23 @@
     },
     "smb": {
       "scope": "SMB3 on your local network, with encryption and signing. Enter a numeric LAN IP; server names and Internet fallback are unavailable.",
+      "placeholders": {
+        "address": "192.168.1.10",
+        "port": "445",
+        "share": "Backups",
+        "root": "Phone/Kloda",
+        "username": "username",
+        "domain": "WORKGROUP",
+        "password": "••••••••"
+      },
+      "hints": {
+        "address": "Numeric local IP only (do not include smb:// or \\\\)."
+      },
+      "info": {
+        "share": "Shared root folder name without / or \\. Example: \\\\192.168.1.10\\Backups → Backups",
+        "root": "Leave empty to use the share root, or enter a subfolder without a leading /.",
+        "domain": "Usually left blank on home networks. Fill only for corporate Active Directory or NAS domains."
+      },
       "enableHint": "Save and enable explicitly selects this destination for backups of your selected Files and Photos. Saving is not proof of a successful connection or backup.",
       "saveEnable": "Save and enable SMB backups",
       "run": "Back up to SMB now",
@@ -765,6 +802,21 @@
     },
     "sftp": {
       "scope": "SFTP on your local network. Enter a numeric LAN IP, port and existing absolute destination folder.",
+      "placeholders": {
+        "address": "192.168.1.10",
+        "port": "22",
+        "root": "/home/username/kloda",
+        "username": "username",
+        "fingerprint": "SHA256:...",
+        "password": "••••••••"
+      },
+      "hints": {
+        "address": "Numeric local IP only.",
+        "root": "Must start with / (e.g. /kloda or /)."
+      },
+      "info": {
+        "fingerprint": "No need to type manually: enter Server and Port, then use the button below to fetch it."
+      },
       "enableHint": "Save and enable explicitly selects this destination for backups of your selected Files and Photos. Saving is not proof of a successful connection or backup.",
       "saveEnable": "Save and enable SFTP backups",
       "fetchFingerprint": "Fetch fingerprint from server",
@@ -806,6 +858,22 @@
     },
     "ftps": {
       "scope": "Explicit FTPS on your local network. Use a numeric LAN IP, the certificate hostname and an existing absolute destination folder.",
+      "placeholders": {
+        "address": "192.168.1.10",
+        "port": "21",
+        "root": "/kloda",
+        "username": "username",
+        "hostname": "nas.example.com",
+        "password": "••••••••"
+      },
+      "hints": {
+        "address": "Numeric local IP only.",
+        "root": "Must start with / (e.g. /kloda or /).",
+        "hostname": "Domain name from the TLS certificate (not an IP)."
+      },
+      "info": {
+        "hostname": "Common Name / SAN domain listed on the server’s TLS certificate (used for SNI verification)."
+      },
       "enableHint": "Save and enable explicitly selects this destination for backups of your selected Files and Photos. Saving is not proof of a successful connection or backup.",
       "saveEnable": "Save and enable FTPS backups",
       "run": "Back up to FTPS now",
@@ -843,6 +911,15 @@
     },
     "s3": {
       "scope": "Amazon S3 and S3-compatible destinations have separate configurations.",
+      "placeholders": {
+        "endpoint": "https://s3.example.com",
+        "region": "eu-central-1",
+        "bucket": "kloda-backups",
+        "prefix": "phone/",
+        "accessKey": "AKIA...",
+        "secret": "••••••••",
+        "token": "••••••••"
+      },
       "custody": "Secret fields stay in the device secure store; saved values are never returned to this screen.",
       "saveHint": "Saving does not verify the connection or enable backup. Use an existing bucket and a separate test prefix.",
       "save": "Save securely",
@@ -911,7 +988,10 @@
     "open": "Open kloda.app",
     "shareMessage": "Kloda Desktop (macOS & Windows): {{url}}",
     "settingsTitle": "Download Kloda Desktop",
-    "settingsSubtitle": "kloda.app · macOS & Windows"
+    "settingsSubtitle": "kloda.app · macOS & Windows",
+    "inlinePrompt": "Don’t have Kloda on your computer?",
+    "inlineDownload": "Download",
+    "inlineShare": "Share"
   },
   "statusUi": {
     "title": "Status",

@@ -1,5 +1,5 @@
 import { join, resolve } from 'node:path';
-import { buildCargo, packageLibrary, root, targetDirectory } from './native-build-common.mjs';
+import { buildCargo, packageLibrary, root, targetDirectory, validateSignalingUrl } from './native-build-common.mjs';
 
 const args = process.argv.slice(2);
 const production = args.includes('--production');
@@ -35,6 +35,7 @@ const features = production ? 'desktop-node,desktop-production' : 'desktop-node'
 const destination = outPath
   ? resolve(outPath)
   : join(root, 'apps/desktop/dist/native/kloda_pairing.node');
+validateSignalingUrl({ required: production && process.env.KLODA_ALLOW_EMPTY_SIGNALING !== '1' });
 buildCargo(['--features', features, '--target', target]);
 packageLibrary(
   join(targetDirectory, target, 'release', library),

@@ -1,28 +1,40 @@
 import { Alert, Keyboard, View, TextInput } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { MobilePanel, MobileSurface } from '../../../widgets/mobile-surface/ui';
+import { FieldLabel } from '../../../shared/ui/field-info-tooltip';
+import { useThemeColors } from '../../../shared/theme/theme-provider';
 import { Text } from '../../../shared/ui/text';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
 import { useSftpBackup } from '../../../features/backup-setup/model/use-sftp-backup';
 
 export function SftpPage({ onBack }: { onBack: () => void }) {
-  const { t } = useTranslation(), m = useSftpBackup();
+  const { t } = useTranslation(), m = useSftpBackup(), colors = useThemeColors();
   const ready = m.status?.supported === true;
   const fields = { address:'server',port:'port',root:'folder',username:'username',fingerprint:'fingerprint',password:'password' } as const;
+  const infoKeys: Partial<Record<keyof typeof fields, string>> = { fingerprint: 'destinations.sftp.info.fingerprint' };
+  const hintKeys: Partial<Record<keyof typeof fields, string>> = { address: 'destinations.sftp.hints.address', root: 'destinations.sftp.hints.root' };
   return <MobileSurface title={t('ui.providers.sftp')} description={t('destinations.sftp.scope')} onBack={onBack}>
     <MobilePanel>
       <Text className="font-sans text-sm text-secondary-text">{t('destinations.sftp.pinHint')}</Text>
       {!ready && <Text accessibilityRole="alert" className="font-sans text-sm text-secondary-text">{t('ui.integrationUnavailable')}</Text>}
-      {Object.entries(fields).map(([key,label]) => <View className="gap-2" key={key}>
-        <Text className="text-sm font-inter-medium text-primary-text">{t(label === 'password' ? 'onboarding.password' : `ui.providerFields.${label}`)}</Text>
-        <TextInput accessibilityLabel={t(label === 'password' ? 'onboarding.password' : `ui.providerFields.${label}`)} editable={ready && !m.working && !(key === 'fingerprint' && m.probing)} secureTextEntry={key === 'password'} autoCapitalize="none" autoCorrect={false}
-          className="font-sans min-h-[48px] rounded-xl border border-border-subtle bg-surface-1 p-3 text-base text-primary-text"
-          value={m.form[key as keyof typeof fields]} onChangeText={value => m.edit(key as keyof typeof fields,value)} />
-        {key === 'fingerprint' && <>
-          <PairingButton variant="secondary" disabled={!ready || m.working || m.probing} label={t(m.probing ? 'destinations.sftp.fetchingFingerprint' : 'destinations.sftp.fetchFingerprint')} onPress={() => { Keyboard.dismiss(); void m.probeFingerprint(); }} />
-          {m.probed && <Text accessibilityLiveRegion="polite" className="font-sans text-xs leading-5 text-secondary-text">{t('destinations.sftp.fingerprintFetched')}</Text>}
-        </>}
-      </View>)}
+      {Object.entries(fields).map(([key,label]) => {
+        const fieldKey = key as keyof typeof fields;
+        const fieldLabel = t(label === 'password' ? 'onboarding.password' : `ui.providerFields.${label}`);
+        const info = infoKeys[fieldKey];
+        const hint = hintKeys[fieldKey];
+        return <View className="gap-1.5" key={key}>
+          <FieldLabel label={fieldLabel} info={info ? t(info) : undefined} />
+          <TextInput accessibilityLabel={fieldLabel} placeholder={t(`destinations.sftp.placeholders.${key}`)} placeholderTextColor={colors['text-tertiary']}
+            keyboardType={key === 'port' ? 'number-pad' : 'default'} editable={ready && !m.working && !(key === 'fingerprint' && m.probing)} secureTextEntry={key === 'password'} autoCapitalize="none" autoCorrect={false}
+            className="font-sans min-h-[48px] rounded-xl border border-border-subtle bg-surface-1 p-3 text-base text-primary-text"
+            value={m.form[fieldKey]} onChangeText={value => m.edit(fieldKey,value)} />
+          {hint && <Text className="font-sans text-xs leading-4 text-brand-text">{t(hint)}</Text>}
+          {key === 'fingerprint' && <>
+            <PairingButton variant="secondary" disabled={!ready || m.working || m.probing} label={t(m.probing ? 'destinations.sftp.fetchingFingerprint' : 'destinations.sftp.fetchFingerprint')} onPress={() => { Keyboard.dismiss(); void m.probeFingerprint(); }} />
+            {m.probed && <Text accessibilityLiveRegion="polite" className="font-sans text-xs leading-5 text-secondary-text">{t('destinations.sftp.fingerprintFetched')}</Text>}
+          </>}
+        </View>;
+      })}
       <Text className="font-sans text-sm text-secondary-text">{t('destinations.sftp.enableHint')}</Text>
       <PairingButton disabled={!ready || m.working || m.probing} label={t('destinations.sftp.saveEnable')} onPress={() => { Keyboard.dismiss(); void m.action('save'); }} />
       {m.status?.configured && <>

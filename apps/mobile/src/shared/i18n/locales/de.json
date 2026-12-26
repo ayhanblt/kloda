@@ -208,7 +208,7 @@
     "storageTitle": "WebDAV-Speicher verbinden",
     "storageDescription": "Gib Speicheradresse und Zugangsdaten ein, um die Verbindung zu prüfen.",
     "endpoint": "WebDAV-HTTPS-Adresse",
-    "targetPath": "Sicherungsordner auf dem Server (optional)",
+    "targetPath": "Sicherungsordner auf dem Server",
     "username": "Benutzername",
     "password": "Passwort",
     "testConnection": "Verbindung testen",
@@ -228,6 +228,12 @@
       "endpoint": "Gib die vollständige HTTPS-Adresse einschließlich Port (falls vorhanden) und WebDAV-Stammpfad des Servers ein. Beispiel: https://server.example:8083/webdav/",
       "targetPath": "Entfernter WebDAV-Unterordner für Backups. Leer lassen, um direkt in die obige Stamm-URL zu schreiben (z. B. Router-/Modem-Freigaben); fehlt ein Unterordner, legt Kloda ihn an. Beispiel: Kloda → https://server.example:8083/webdav/Kloda/",
       "security": "Unterstützt werden nur HTTPS mit einem vom Betriebssystem als vertrauenswürdig eingestuften Zertifikat und Basic-Anmeldung. Der Test schreibt, liest zurück und löscht ausschließlich seine eigenen temporären Daten."
+    },
+    "webdavPlaceholders": {
+      "endpoint": "https://nas.beispiel.de:8081/webdav/",
+      "targetPath": "Kloda",
+      "username": "benutzer",
+      "password": "••••••••"
     },
     "webdavDiagnostic": {
       "summary": "Fehlgeschlagener Schritt: {{stage}}. {{reason}}",
@@ -430,7 +436,9 @@
       "back": "Zurück",
       "next": "Weiter",
       "skip": "Vorerst überspringen",
-      "manage": "Verwalten"
+      "manage": "Verwalten",
+      "optional": "optional",
+      "fieldInfo": "Info zu {{label}}"
     },
     "header": {},
     "states": {
@@ -547,6 +555,18 @@
     "conn": {
       "title": "Verbindungen",
       "subtitle": "Wohin deine Sicherungen gehen.",
+      "placeholders": {
+        "server": "https://cloud.beispiel.de",
+        "folder": "Kloda",
+        "username": "benutzer@beispiel.de",
+        "password": "••••••••"
+      },
+      "hints": {
+        "nextcloudServer": "Gib deine Nextcloud-Adresse beginnend mit https:// ein."
+      },
+      "info": {
+        "folder": "Ordnername in deinem Cloud-Konto für Backups (z. B. Kloda oder Kloda/Telefon; ohne führendes /)."
+      },
       "add": "Verbindung hinzufügen",
       "addDestinationBody": "WebDAV, SMB, SFTP und mehr",
       "computers": "Computer",
@@ -739,6 +759,23 @@
     },
     "smb": {
       "scope": "SMB3 im lokalen Netzwerk mit Verschlüsselung und Signierung. Eine numerische LAN-IP eingeben; Servernamen und Internet-Fallback sind nicht verfügbar.",
+      "placeholders": {
+        "address": "192.168.1.10",
+        "port": "445",
+        "share": "Backups",
+        "root": "Telefon/Kloda",
+        "username": "benutzer",
+        "domain": "WORKGROUP",
+        "password": "••••••••"
+      },
+      "hints": {
+        "address": "Nur numerische lokale IP (ohne smb:// oder \\\\)."
+      },
+      "info": {
+        "share": "Freigegebener Stammordnername ohne / oder \\. Beispiel: \\\\192.168.1.10\\Backups → Backups",
+        "root": "Leer lassen für das Stammverzeichnis oder Unterordner ohne führendes / eingeben.",
+        "domain": "Im Heimnetz meist leer lassen. Nur bei Active Directory oder NAS-Domäne ausfüllen."
+      },
       "enableHint": "Speichern und aktivieren wählt dieses Ziel ausdrücklich für Backups der ausgewählten Dateien und Fotos. Speichern bestätigt keine erfolgreiche Verbindung oder Sicherung.",
       "saveEnable": "SMB-Backups speichern und aktivieren",
       "run": "Jetzt auf SMB sichern",
@@ -765,6 +802,21 @@
     },
     "sftp": {
       "scope": "SFTP in Ihrem lokalen Netzwerk. Geben Sie eine numerische LAN-IP, den Port und einen bestehenden absoluten Zielordner ein.",
+      "placeholders": {
+        "address": "192.168.1.10",
+        "port": "22",
+        "root": "/home/benutzer/kloda",
+        "username": "benutzer",
+        "fingerprint": "SHA256:...",
+        "password": "••••••••"
+      },
+      "hints": {
+        "address": "Nur numerische lokale IP.",
+        "root": "Muss mit / beginnen (z. B. /kloda oder /)."
+      },
+      "info": {
+        "fingerprint": "Nicht manuell tippen: Server und Port eingeben und unten vom Server abrufen."
+      },
       "enableHint": "Speichern und aktivieren wählt dieses Ziel ausdrücklich für Backups der ausgewählten Dateien und Fotos. Speichern bestätigt keine erfolgreiche Verbindung oder Sicherung.",
       "saveEnable": "SFTP-Backups speichern und aktivieren",
       "fetchFingerprint": "Fingerabdruck vom Server abrufen",
@@ -806,6 +858,22 @@
     },
     "ftps": {
       "scope": "Explizites FTPS im lokalen Netzwerk. Verwenden Sie eine numerische LAN-IP, den Hostnamen des Zertifikats und einen vorhandenen absoluten Zielordner.",
+      "placeholders": {
+        "address": "192.168.1.10",
+        "port": "21",
+        "root": "/kloda",
+        "username": "benutzer",
+        "hostname": "nas.beispiel.de",
+        "password": "••••••••"
+      },
+      "hints": {
+        "address": "Nur numerische lokale IP.",
+        "root": "Muss mit / beginnen (z. B. /kloda oder /).",
+        "hostname": "Domainname aus dem TLS-Zertifikat (keine IP)."
+      },
+      "info": {
+        "hostname": "Common Name / SAN-Domain des Server-TLS-Zertifikats (für SNI-Prüfung)."
+      },
       "enableHint": "Speichern und aktivieren wählt dieses Ziel ausdrücklich für Backups der ausgewählten Dateien und Fotos. Speichern bestätigt keine erfolgreiche Verbindung oder Sicherung.",
       "saveEnable": "FTPS-Backups speichern und aktivieren",
       "run": "Jetzt auf FTPS sichern",
@@ -843,6 +911,15 @@
     },
     "s3": {
       "scope": "Amazon S3 und S3-kompatible Ziele werden getrennt konfiguriert.",
+      "placeholders": {
+        "endpoint": "https://s3.beispiel.de",
+        "region": "eu-central-1",
+        "bucket": "kloda-backups",
+        "prefix": "telefon/",
+        "accessKey": "AKIA...",
+        "secret": "••••••••",
+        "token": "••••••••"
+      },
       "custody": "Geheime Felder bleiben im sicheren Gerätespeicher; gespeicherte Werte werden nie an diesen Bildschirm zurückgegeben.",
       "saveHint": "Speichern prüft die Verbindung nicht und aktiviert kein Backup. Verwenden Sie einen bestehenden Bucket und ein separates Testpräfix.",
       "save": "Sicher speichern",
@@ -911,7 +988,10 @@
     "open": "kloda.app öffnen",
     "shareMessage": "Kloda Desktop (macOS & Windows): {{url}}",
     "settingsTitle": "Kloda Desktop herunterladen",
-    "settingsSubtitle": "kloda.app · macOS & Windows"
+    "settingsSubtitle": "kloda.app · macOS & Windows",
+    "inlinePrompt": "Kloda noch nicht auf dem Computer?",
+    "inlineDownload": "Laden",
+    "inlineShare": "Teilen"
   },
   "statusUi": {
     "title": "Status",
