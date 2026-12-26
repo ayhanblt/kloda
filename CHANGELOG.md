@@ -7,6 +7,10 @@ Aktif yol haritası: [CURRENT.md](docs/implementation/CURRENT.md) · Kritik tekn
 
 ## Mobil (`apps/mobile`)
 
+### Unreleased *(2026-12-26)*
+- **Parça D — Ortak Rust Cargo Workspace + `libkloda_core` + SFTP/SMB/FTPS Hız İyileştirme (`d3913e1b`):** Kök `Cargo.toml` + tek `Cargo.lock` oluşturuldu; ayrı mobil native kütüphaneler `libkloda_core` altında birleştirildi (`arm64-v8a` ~26M→13M, `ios-arm64` 133M→30M, `ios-arm64-simulator` 133M→19M). Android ve iOS’ta SFTP/SMB/FTPS için oturum yeniden kullanımı, read/write pipelining, `mutationGeneration()` + 2s throttle’lı rota kontrolü ve güvenli pre-ACK retry-once eklendi. WebDAV `(i)` tooltip’leri ve klavye açıldığında alt tab bar gizleme / `KeyboardAvoidingView` çakışma düzeltmesi tamamlandı.
+- **Parça A — Fast Resume Yaygınlaştırma & UX/Güvenlik Sadeleştirmeleri (`5e4dd1d7`, `92c639d0`):** `completed_revision_cache` iOS PC, Android PC Files, WebDAV/bulut ve SMB/SFTP/FTPS hedeflerine taşındı; `kloda-photo-v1-*.json` teknik manifest satırları UI’dan gizlendi, iOS uzak `Photos/` yapısı Android/PC ile eşitlendi, protokol formlarına placeholder + floating `(i)` tooltip eklendi ve `KLODA_REMOTE_SIGNALING_URL` derleme/release-gate koruması devreye alındı.
+
 ### `v1.0.2` — Android `versionCode 3` / iOS `1.0.2 (1)` *(2026-12-22 — 2026-12-25)*
 - **Kloda İçi Dosya & Fotoğraf Gezgini:** Breadcrumb, Liste/Izgara görünümü, Ad/Tarih/Boyut sıralama, klasör içi arama, klasör/dosya bazında dahil etme/hariç tutma, Android SAF hızlı kısayolları ve 2 sütunlu kapak görselli albüm grid'i.
 - **4 Adımlı SVG Onboarding Intro** (`58a3fb5c`, `bc679dd0`).
@@ -26,6 +30,9 @@ Aktif yol haritası: [CURRENT.md](docs/implementation/CURRENT.md) · Kritik tekn
 ---
 
 ## Desktop (`apps/desktop`)
+
+### Unreleased *(2026-12-26)*
+- **Harici Silme Uzlaştırması (`owner_deleted`) & UI Sadeleştirme (`5e4dd1d7`, `92c639d0`):** Doğrulanmış yedek kökü çevrimiçiyken Explorer/Finder’dan silinen yayınlanmış dosyalar `owner_deleted` olarak işaretlenip `.kloda/objects/` hardlink’leri temizleniyor; `kloda-photo-v1-*.json` manifest satırları gizlenip Yedekler’de gerçek fotoğraf adı (`displayName`) gösteriliyor ve `KLODA_REMOTE_SIGNALING_URL` release-gate koruması eklendi.
 
 ### `v1.0.5` — MSIX `1.0.5.0` / MAS `Kloda-1.0.5-mas-arm64.pkg` *(2026-12-20)*
 - **4 Adımlı SVG Intro Onboarding Preview** (`bc7ba058`).
