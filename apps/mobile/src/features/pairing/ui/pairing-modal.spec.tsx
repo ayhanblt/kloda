@@ -110,4 +110,23 @@ describe('PairingModal', () => {
     expect(surface.queryByText(/pairing\.\w/)).toBeNull();
     await surface.unmount();
   });
+
+  it.each(['tr', 'en', 'de'])('shows progress copy and hides refresh while removing pairing in %s', async (locale) => {
+    await i18n.changeLanguage(locale);
+    const snapshot: PairingSnapshot = {
+      status: { phase: 'complete', recordId: 'rec-1', peerName: 'Ayhan Mac mini', peerFingerprint: fullFingerprint },
+      error: null,
+      action: 'remove',
+      uncertain: false,
+      scanLocked: true,
+    };
+    const surface = await render(<PairingModal snapshot={snapshot} {...baseHandlers()} />);
+    expect(surface.getByText(i18n.t('pairing.unpairWorking.title'))).toBeTruthy();
+    expect(surface.getByText(i18n.t('pairing.unpairWorking.description'))).toBeTruthy();
+    expect(surface.queryByText(i18n.t('pairing.unpair.title'))).toBeNull();
+    expect(surface.getByLabelText(i18n.t('pairing.working'))).toBeTruthy();
+    expect(surface.queryByText(i18n.t('pairing.refresh'))).toBeNull();
+    expect(surface.queryByText(/pairing\.\w/)).toBeNull();
+    await surface.unmount();
+  });
 });

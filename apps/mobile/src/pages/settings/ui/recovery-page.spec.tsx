@@ -1,5 +1,4 @@
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
-import { Alert, type AlertButton } from 'react-native';
 import { RecoveryPage } from './recovery-page';
 import { cloudDestinations, type CloudDestination } from '../../../shared/api/cloud-destinations';
 import { recoveryCode } from '../../../shared/api/recovery-code';
@@ -24,19 +23,21 @@ beforeEach(() => {
 
 it('renews only after the warning, confirms the new code and keeps the old one when cancelled', async () => {
   recovery.status.mockResolvedValue('confirmed');
-  const alert = jest.spyOn(Alert, 'alert');
   const view = await render(<RecoveryPage onBack={jest.fn()} />);
   await waitFor(() => expect(view.getByRole('button', { name: i18n.t('recovery.renew') })).toBeTruthy());
   await fireEvent.press(view.getByRole('button', { name: i18n.t('recovery.renew') }));
-  expect(alert.mock.calls[0]?.[1]).toContain(i18n.t('recovery.renewLimit'));
+  expect(view.getByText(i18n.t('recovery.renewTitle'))).toBeTruthy();
   expect(recovery.renew).not.toHaveBeenCalled();
-  const accept = () => (alert.mock.calls.at(-1)?.[2] as AlertButton[])[1]!.onPress!();
-  await waitFor(() => accept());
+  const accept = async () => {
+    const buttons = view.getAllByRole('button', { name: i18n.t('recovery.renew') });
+    await fireEvent.press(buttons[buttons.length - 1]!);
+  };
+  await accept();
   await waitFor(() => expect(view.getByText(i18n.t('recovery.renewTitleShown'))).toBeTruthy());
   await fireEvent.press(view.getByRole('button', { name: i18n.t('recovery.renewCancel') }));
   expect(view.queryByText(i18n.t('recovery.renewTitleShown'))).toBeNull();
   await fireEvent.press(view.getByRole('button', { name: i18n.t('recovery.renew') }));
-  await waitFor(() => accept());
+  await accept();
   recovery.renew.mockResolvedValueOnce(groups);
   await fireEvent.press(view.getByRole('button', { name: i18n.t('recovery.show') }));
   expect(recovery.renew).toHaveBeenCalledWith(i18n.t('recovery.promptTitle'), i18n.t('recovery.renewPromptReason'));

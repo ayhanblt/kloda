@@ -27,7 +27,7 @@ internal class AndroidFilesRunWorker(private val runs: AndroidFilesRunJournal,
         } catch (error: Throwable) {
           val code = failureCode(error)
           val cls = AndroidSyncEngineClient.classifyError(code, AndroidSyncEngineClient.FAMILY_PC_DESKTOP)
-          val isResumablePause = cls.isPause && code != "settings_changed"
+          val isResumablePause = cls.isPause && code != "settings_changed" && code != "cancelled"
           reportError(code)
           journal.interrupt(retained.record, code)
           if (isResumablePause) throw error
@@ -38,7 +38,7 @@ internal class AndroidFilesRunWorker(private val runs: AndroidFilesRunJournal,
     } catch (error: Throwable) {
       val code = failureCode(error)
       val cls = AndroidSyncEngineClient.classifyError(code, AndroidSyncEngineClient.FAMILY_PC_DESKTOP)
-      val isResumablePause = cls.isPause && code != "settings_changed"
+      val isResumablePause = cls.isPause && code != "settings_changed" && code != "cancelled"
       reportError(code)
       runCatching { runs.finish(retained, if (isResumablePause) "paused" else "failed", code) }
     } finally {

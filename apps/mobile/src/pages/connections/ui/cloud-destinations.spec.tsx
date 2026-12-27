@@ -31,7 +31,7 @@ it('switches a DAV destination, keeps OAuth unsupported and removes only after c
   api.list.mockResolvedValue([original, dav, oauth]);
   api.setEnabled.mockResolvedValue([original, { ...dav, enabled: true }, oauth]);
   api.remove.mockResolvedValue([original, dav]);
-  const alert = jest.spyOn(Alert, 'alert');
+  jest.spyOn(Alert, 'alert');
   const view = await render(<List />);
   // An OAuth card never shows the account ID; it waits for the display label (ADR0028).
   await waitFor(() => expect(view.getByText(i18n.t('ui.conn.accountPending'))).toBeTruthy());
@@ -44,8 +44,9 @@ it('switches a DAV destination, keeps OAuth unsupported and removes only after c
   expect(api.setEnabled).toHaveBeenCalledWith(dav.targetId, true);
   await fireEvent.press(view.getAllByRole('button', { name: i18n.t('ui.conn.remove') })[1]);
   expect(api.remove).not.toHaveBeenCalled();
-  const buttons = alert.mock.calls[0][2] ?? [];
-  buttons.find((item) => item.style === 'destructive')?.onPress?.();
+  expect(view.getByText(i18n.t('ui.conn.removeTitle'))).toBeTruthy();
+  const removeButtons = view.getAllByRole('button', { name: i18n.t('ui.conn.remove') });
+  await fireEvent.press(removeButtons[removeButtons.length - 1]!);
   await waitFor(() => expect(view.queryByText(i18n.t('ui.conn.accountPending'))).toBeNull());
   expect(api.remove).toHaveBeenCalledWith(oauth.targetId);
   await view.unmount();

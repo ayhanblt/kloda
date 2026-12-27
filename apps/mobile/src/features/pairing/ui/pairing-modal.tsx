@@ -43,7 +43,7 @@ export function PairingModal({ snapshot, onCancel, onResume, onRefresh, onLeave,
   const deciding = repair && (action === 'approve' || action === 'deny');
   const canResetLocal = uncertain && !operationId && !action && !!onResetLocal
     && (error === 'continuity_lost' || error === 'identity_unavailable' || error === 'storage_failure');
-  const copy = action === 'remove' ? 'pairing.unpair' : deciding ? 'pairing.repairWorking' : null;
+  const copy = action === 'remove' ? 'pairing.unpairWorking' : deciding ? 'pairing.repairWorking' : null;
   const isWaitingApproval = !repair && !uncertain && !error && action !== 'remove'
     && ['connecting', 'reserved', 'pending', 'consumed_pending_ack'].includes(phase);
 
@@ -162,7 +162,9 @@ export function PairingModal({ snapshot, onCancel, onResume, onRefresh, onLeave,
               {!repair && status?.recordId && ['pending', 'consumed_pending_ack'].includes(phase) && (
                 <PairingButton label={t('pairing.resume')} disabled={!!action || uncertain} onPress={onResume} />
               )}
-              <PairingButton label={t('pairing.refresh')} variant="secondary" disabled={action === 'cancel'} onPress={onRefresh} />
+              {action !== 'remove' && (
+                <PairingButton label={t('pairing.refresh')} variant="secondary" disabled={action === 'cancel'} onPress={onRefresh} />
+              )}
               {action !== 'remove' && (
                 <>
                   <Text className="font-sans text-sm leading-5 text-secondary-text">{t('pairing.cancelConsequences')}</Text>

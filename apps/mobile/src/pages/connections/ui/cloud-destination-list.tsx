@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
+import { ConfirmModal } from '../../../shared/ui/confirm-modal';
 import { useTranslation } from 'react-i18next';
 import { KeyRound } from 'lucide-react-native';
 import { Text } from '../../../shared/ui/text';
@@ -31,10 +32,8 @@ function DestinationCard({ destination, busy, onToggle, onRemove, onRun, onPause
   const run = destination.run;
   const running = run?.state === 'running';
   const account = destinationAccount(destination);
-  const confirm = () => Alert.alert(t('ui.conn.removeTitle'), t('ui.conn.removeBody'), [
-    { text: t('ui.conn.cancel'), style: 'cancel' },
-    { text: t('ui.conn.remove'), style: 'destructive', onPress: onRemove },
-  ], { cancelable: true });
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const confirm = () => setConfirmRemove(true);
   return <RichCard className="gap-3 p-4">
     <View className="flex-row items-center gap-3">
       <IconTile tone={destination.enabled ? 'brand' : 'neutral'}>
@@ -61,6 +60,10 @@ function DestinationCard({ destination, busy, onToggle, onRemove, onRun, onPause
     {enableable && <PairingButton variant="secondary" disabled={busy} label={t(destination.enabled ? 'destinations.disable' : 'destinations.enableSaved')} onPress={onToggle} />}
     {enableable && <PairingButton variant="secondary" disabled={busy} icon={<KeyRound size={18} />} label={t('recovery.importEntry')} onPress={onImport} />}
     <PairingButton variant="destructive" disabled={busy} label={t('ui.conn.remove')} onPress={confirm} />
+    <ConfirmModal visible={confirmRemove} tone="danger" title={t('ui.conn.removeTitle')} description={t('ui.conn.removeBody')} onClose={() => setConfirmRemove(false)} actions={[
+      { label: t('ui.conn.remove'), variant: 'destructive', onPress: () => { setConfirmRemove(false); onRemove(); } },
+      { label: t('ui.conn.cancel'), variant: 'secondary', onPress: () => setConfirmRemove(false) },
+    ]} />
   </RichCard>;
 }
 

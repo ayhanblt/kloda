@@ -105,6 +105,10 @@ internal class AndroidFilesSnapshots(private val context: Context, val webdav: B
     }
   }
 
+  fun resetCancel() {
+    cancelled = false
+  }
+
   fun cancelRead() {
     cancelled = true
     signals.forEach { runCatching { it.cancel() } }

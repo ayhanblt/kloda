@@ -2,10 +2,11 @@ import { usePcDestination } from '../../../features/backup-setup/model/use-pc-de
 import { CheckCircle2, FolderSync, Monitor, ScanQrCode, ShieldCheck } from 'lucide-react-native';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Alert, BackHandler, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { toast } from 'sonner-native';
 import { Text } from '../../../shared/ui/text';
+import { ConfirmModal, type ConfirmModalProps } from '../../../shared/ui/confirm-modal';
 import { DesktopDownloadCard } from '../../../shared/ui/desktop-download-card';
 import { NativeSafeArea } from '../../../shared/ui/native-safe-area';
 import { BackLink, IconTile, RichCard } from '../../../shared/ui/rich';
@@ -30,6 +31,7 @@ export function ComputerPage({ onBack, onActivity, embedded = false }: {
   const [scanning, setScanning] = useState(false);
   const [pcScope, setPcScope] = useState<PcScopeStatus | null>(null);
   const [folderModalDismissed, setFolderModalDismissed] = useState(false);
+  const [confirmState, setConfirmState] = useState<Omit<ConfirmModalProps, 'visible' | 'onClose'> | null>(null);
   const completed = useRef<string | null>(null);
   const freshPairingRef = useRef(false);
   const scopeEpoch = useRef(0);
@@ -132,18 +134,28 @@ export function ComputerPage({ onBack, onActivity, embedded = false }: {
   const confirmRemoval = () => {
     const recordId = status?.recordId;
     if (!recordId || !paired || protectedDecision) return;
-    Alert.alert(t('pairing.unpair.title'), t('pairing.unpair.confirmBody'), [
-      { text: t('pairing.unpair.cancel'), style: 'cancel' },
-      { text: t('pairing.unpair.button'), style: 'destructive', onPress: () => { void unpair(recordId); } },
-    ], { cancelable: true });
+    setConfirmState({
+      tone: 'danger',
+      title: t('pairing.unpair.title'),
+      description: t('pairing.unpair.confirmBody'),
+      actions: [
+        { label: t('pairing.unpair.button'), variant: 'destructive', onPress: () => { setConfirmState(null); void unpair(recordId); } },
+        { label: t('pairing.unpair.cancel'), variant: 'secondary', onPress: () => setConfirmState(null) },
+      ],
+    });
   };
 
   const confirmLocalReset = () => {
     if (!resetLocalPairing) return;
-    Alert.alert(t('pairing.resetLocal.title'), t('pairing.resetLocal.confirmBody'), [
-      { text: t('pairing.unpair.cancel'), style: 'cancel' },
-      { text: t('pairing.resetLocal.button'), style: 'destructive', onPress: () => { void resetLocalPairing(); } },
-    ], { cancelable: true });
+    setConfirmState({
+      tone: 'danger',
+      title: t('pairing.resetLocal.title'),
+      description: t('pairing.resetLocal.confirmBody'),
+      actions: [
+        { label: t('pairing.resetLocal.button'), variant: 'destructive', onPress: () => { setConfirmState(null); void resetLocalPairing(); } },
+        { label: t('pairing.unpair.cancel'), variant: 'secondary', onPress: () => setConfirmState(null) },
+      ],
+    });
   };
 
   return (
@@ -291,6 +303,14 @@ export function ComputerPage({ onBack, onActivity, embedded = false }: {
           onDismiss={() => setFolderModalDismissed(true)}
         />
       )}
+      <ConfirmModal
+        visible={confirmState !== null}
+        title={confirmState?.title ?? ''}
+        description={confirmState?.description ?? ''}
+        tone={confirmState?.tone}
+        actions={confirmState?.actions ?? []}
+        onClose={() => setConfirmState(null)}
+      />
     </Surface>
   );
 }

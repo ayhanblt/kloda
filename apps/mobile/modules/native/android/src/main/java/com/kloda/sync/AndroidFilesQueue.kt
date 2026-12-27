@@ -33,7 +33,7 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
       runs.begin(record, rebackup, snapshot.binding).also { activeContext = snapshot }
     }
     activeRun = run.id
-    stopped.set(false); pauseCode = "paused"; errorCode = null; transportMode = null; activeRecord = record
+    stopped.set(false); snapshots.resetCancel(); pauseCode = "paused"; errorCode = null; transportMode = null; activeRecord = record
     if (rebackup == null) runCatching { AndroidBackupScheduler.clearExecutionError(context) }
     val observed = status()
     worker = Thread({ AndroidFilesRunWorker(runs, journal, ::checkPaused, ::failureCode,

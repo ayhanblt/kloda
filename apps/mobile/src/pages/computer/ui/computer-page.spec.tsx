@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { Alert, AppState, type AppStateStatus } from 'react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 import { ComputerPage } from './computer-page';
 import { PairingError, pairing } from '../../../shared/api/pairing';
 import { i18n } from '../../../shared/i18n';
@@ -106,17 +106,16 @@ it('rejects incomplete evidence and renders across all three locales', async () 
 });
 
 it('allows removing access and resetting local pairing when status fails with continuity_lost', async () => {
-  const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
-    buttons?.find((b) => b.style === 'destructive')?.onPress?.();
-  });
   jest.mocked(pairing.status).mockRejectedValue(new PairingError('continuity_lost'));
   jest.mocked(pairing.resetLocalPairing!).mockResolvedValue({ phase: 'idle' });
   const view = await render(<ComputerPage {...callbacks} />);
   const resetButton = await view.findByText(i18n.t('pairing.resetLocal.button'));
-  fireEvent.press(resetButton);
+  await fireEvent.press(resetButton);
+  expect(view.getByText(i18n.t('pairing.resetLocal.title'))).toBeTruthy();
+  const confirmButtons = view.getAllByRole('button', { name: i18n.t('pairing.resetLocal.button') });
+  await fireEvent.press(confirmButtons[confirmButtons.length - 1]!);
   await waitFor(() => expect(pairing.resetLocalPairing).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(view.getByText(i18n.t('computer.pairTitle'))).toBeTruthy());
-  expect(alert).toHaveBeenCalledTimes(1);
   await view.unmount();
 });
 

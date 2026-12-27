@@ -260,6 +260,14 @@
     "loginNotApplied": "Açık tercihiniz işletim sisteminde etkin görünmüyor. Sistem başlangıç ayarlarını kontrol edin.",
     "notNow": "Şimdi değil",
     "quit": "Kloda’dan çık",
+    "quitModal": {
+      "title": "Kloda’dan çık",
+      "message": "Kloda’dan çıkarsanız bu bilgisayara yedekleme yapılamaz. Yedeklemelerin devam etmesi için Kloda’yı yeniden açmanız gerekir.",
+      "detailActive": "Etkin aktarım veya devam eden yedekleme işlemi kesilecek. Tamamlanmamış işler tamamlandı gösterilmeyecek; kurtarma kayıtları korunacak.",
+      "detailIdle": "Tamamlanmamış işler ve kurtarma kayıtları korunur. Bilgisayar uyurken veya kapalıyken aktarım garantisi yoktur.",
+      "cancel": "Vazgeç",
+      "confirm": "Çık"
+    },
     "loginReasons": {
       "unpackaged": "Geliştirme sürümünde otomatik başlatma ayarlanmaz; kurulu Kloda paketi gerekir.",
       "unsupported": "Bu ortam veya paket türü otomatik başlatmayı desteklemiyor.",

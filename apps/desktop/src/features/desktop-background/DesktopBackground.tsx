@@ -6,6 +6,7 @@ import { getDesktopBridge, type BackgroundStatus } from '../../shared/api/deskto
 import { Notice, StatusPill } from '../../shared/ui/Kit';
 import { DesktopReceiverSummary, DesktopTraySection, SettingsQuitButton } from './DesktopBackgroundViews';
 import { LegalSection } from './LegalSection';
+import { QuitConfirmDialog } from './QuitConfirmDialog';
 
 export interface ReceiverSummary {
   devicesTotal: number | null;
@@ -42,6 +43,7 @@ export function DesktopBackground({
   const [status, setStatus] = useState<BackgroundStatus | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [quitPrompt, setQuitPrompt] = useState<{ active: boolean } | null>(null);
   const settingsVersion = useRef(0);
   const settingPending = useRef(false);
   const bridge = window.kloda?.background;
@@ -79,6 +81,16 @@ export function DesktopBackground({
       window.clearInterval(timer);
     };
   }, [bridge]);
+
+  useEffect(() => {
+    if (!bridge?.onQuitPrompt) return;
+    return bridge.onQuitPrompt((payload) => setQuitPrompt({ active: Boolean(payload?.active) }));
+  }, [bridge]);
+
+  const answerQuit = (confirmed: boolean) => {
+    setQuitPrompt(null);
+    void bridge?.confirmQuit?.(confirmed).catch(() => setFailed(true));
+  };
 
   const changeAutostart = async (enabled: boolean) => {
     if (settingPending.current || !bridge) return;
@@ -122,17 +134,22 @@ export function DesktopBackground({
 
   const unknown = failed || !bridge;
 
-  if (activeMode === 'silent') return null;
+  if (activeMode === 'silent') {
+    return <QuitConfirmDialog open={quitPrompt !== null} active={Boolean(quitPrompt?.active)} onCancel={() => answerQuit(false)} onConfirm={() => answerQuit(true)} />;
+  }
 
   if (activeMode === 'tray') {
     return (
-      <DesktopTraySection
-        onOpen={() => onOpen?.()}
-        onQuit={() => void quit()}
-        quitDisabled={!bridge}
-        status={status}
-        unknown={unknown}
-      />
+      <>
+        <DesktopTraySection
+          onOpen={() => onOpen?.()}
+          onQuit={() => void quit()}
+          quitDisabled={!bridge}
+          status={status}
+          unknown={unknown}
+        />
+        <QuitConfirmDialog open={quitPrompt !== null} active={Boolean(quitPrompt?.active)} onCancel={() => answerQuit(false)} onConfirm={() => answerQuit(true)} />
+      </>
     );
   }
 
@@ -142,13 +159,16 @@ export function DesktopBackground({
 
   if (activeMode === 'receiver') {
     return (
-      <DesktopReceiverSummary
-        receiverActive={receiverActive}
-        receiverSummary={receiverSummary}
-        receiverTone={receiverTone}
-        status={status}
-        unknown={unknown}
-      />
+      <>
+        <DesktopReceiverSummary
+          receiverActive={receiverActive}
+          receiverSummary={receiverSummary}
+          receiverTone={receiverTone}
+          status={status}
+          unknown={unknown}
+        />
+        <QuitConfirmDialog open={quitPrompt !== null} active={Boolean(quitPrompt?.active)} onCancel={() => answerQuit(false)} onConfirm={() => answerQuit(true)} />
+      </>
     );
   }
 
@@ -283,6 +303,7 @@ export function DesktopBackground({
       <div className="settings-quit">
         <SettingsQuitButton disabled={!bridge} onQuit={() => void quit()} />
       </div>
+      <QuitConfirmDialog open={quitPrompt !== null} active={Boolean(quitPrompt?.active)} onCancel={() => answerQuit(false)} onConfirm={() => answerQuit(true)} />
     </>
   );
 }

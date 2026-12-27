@@ -1,8 +1,9 @@
 import { Info, ScanQrCode, ShieldCheck } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Alert, BackHandler, ScrollView, View } from 'react-native';
+import { ActivityIndicator, BackHandler, ScrollView, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
+import { ConfirmModal, type ConfirmModalProps } from '../../../shared/ui/confirm-modal';
 import { DesktopDownloadCard } from '../../../shared/ui/desktop-download-card';
 import { NativeSafeArea } from '../../../shared/ui/native-safe-area';
 import { toast } from 'sonner-native';
@@ -22,6 +23,7 @@ export function PairingPage({ onBack, onContinue }: { onBack: () => void; onCont
   const { snapshot, foreground, armScan, scan, stopScanning, cancel, resume, refresh, decide, removePairing, resetLocalPairing } = usePairing();
   const [scanning, setScanning] = useState(false);
   const [help, setHelp] = useState(false);
+  const [confirmState, setConfirmState] = useState<Omit<ConfirmModalProps, 'visible' | 'onClose'> | null>(null);
   const completed = useRef<string | null>(null);
   const { status, error, action, uncertain, scanLocked } = snapshot;
   const protectedDecision = !!action || (uncertain && error !== 'native_unsupported') || !!status && ['connecting', 'reserved', 'pending', 'consumed_pending_ack'].includes(status.phase);
@@ -57,19 +59,29 @@ export function PairingPage({ onBack, onContinue }: { onBack: () => void; onCont
   const confirmRemoval = () => {
     const recordId = status?.recordId;
     if (!recordId || status.phase !== 'complete' || protectedDecision) return;
-    Alert.alert(t('pairing.unpair.title'), t('pairing.unpair.description'), [
-      { text: t('pairing.unpair.cancel'), style: 'cancel' },
-      { text: t('pairing.unpair.online'), onPress: () => { void removePairing(recordId, true); } },
-      { text: t('pairing.unpair.offline'), style: 'destructive', onPress: () => { void removePairing(recordId, false); } },
-    ], { cancelable: true });
+    setConfirmState({
+      tone: 'danger',
+      title: t('pairing.unpair.title'),
+      description: t('pairing.unpair.description'),
+      actions: [
+        { label: t('pairing.unpair.online'), variant: 'primary', onPress: () => { setConfirmState(null); void removePairing(recordId, true); } },
+        { label: t('pairing.unpair.offline'), variant: 'destructive', onPress: () => { setConfirmState(null); void removePairing(recordId, false); } },
+        { label: t('pairing.unpair.cancel'), variant: 'secondary', onPress: () => setConfirmState(null) },
+      ],
+    });
   };
 
   const confirmLocalReset = () => {
     if (!resetLocalPairing) return;
-    Alert.alert(t('pairing.resetLocal.title'), t('pairing.resetLocal.confirmBody'), [
-      { text: t('pairing.unpair.cancel'), style: 'cancel' },
-      { text: t('pairing.resetLocal.button'), style: 'destructive', onPress: () => { void resetLocalPairing(); } },
-    ], { cancelable: true });
+    setConfirmState({
+      tone: 'danger',
+      title: t('pairing.resetLocal.title'),
+      description: t('pairing.resetLocal.confirmBody'),
+      actions: [
+        { label: t('pairing.resetLocal.button'), variant: 'destructive', onPress: () => { setConfirmState(null); void resetLocalPairing(); } },
+        { label: t('pairing.unpair.cancel'), variant: 'secondary', onPress: () => setConfirmState(null) },
+      ],
+    });
   };
 
   return (
@@ -124,6 +136,14 @@ export function PairingPage({ onBack, onContinue }: { onBack: () => void; onCont
           onDecide={(decision, operationId, generation) => { void decide(decision, operationId, generation); }}
         />
       )}
+      <ConfirmModal
+        visible={confirmState !== null}
+        title={confirmState?.title ?? ''}
+        description={confirmState?.description ?? ''}
+        tone={confirmState?.tone}
+        actions={confirmState?.actions ?? []}
+        onClose={() => setConfirmState(null)}
+      />
     </NativeSafeArea>
   );
 }

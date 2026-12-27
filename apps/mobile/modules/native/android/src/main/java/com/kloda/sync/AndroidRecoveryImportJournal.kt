@@ -64,13 +64,14 @@ internal class AndroidRecoveryImportJournal(private val database: SQLiteDatabase
     while (cursor.moveToNext()) {
       val path = cursor.getString(2)
       val source = cursor.getString(7)
-      if (runCatching { UUID.fromString(source).toString() == source }.getOrDefault(false).not() || cursor.isNull(6)) continue
+      if (!SOURCE_IDENTIFIER.matches(source) || cursor.isNull(6)) continue
       add(WebDavUpload(cursor.getString(0), cursor.getString(1), BINDING, source, path, path, BINDING, "", cursor.getString(3), cursor.getLong(4),
         "completed", null, false, cursor.getString(5), cursor.getString(6)))
     }
   } }
   companion object {
     const val BINDING = "imported"
+    private val SOURCE_IDENTIFIER = Regex("^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$")
     private const val COLUMNS = "r.id,r.target,r.path,r.sha256,r.size,r.kind,r.identity,r.source"
   }
 }

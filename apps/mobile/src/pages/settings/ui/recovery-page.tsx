@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Cloud, RefreshCw } from 'lucide-react-native';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
+import { ConfirmModal } from '../../../shared/ui/confirm-modal';
 import { Text } from '../../../shared/ui/text';
 import { destinationAccount, providerLabel } from '../../../shared/api/cloud-destinations';
 import { useCloudDestinations } from '../../../features/cloud-destination/model/use-cloud-destinations';
@@ -22,11 +23,9 @@ export function RecoveryPage({ onBack }: { onBack: () => void }) {
   const state = useRecoveryStatus(refresh);
   const [renewing, setRenewing] = useState(false);
   const [renewed, setRenewed] = useState(false);
+  const [confirmRenew, setConfirmRenew] = useState(false);
   const enabled = (cloud.destinations ?? []).some((item) => item.enabled);
-  const askRenew = () => Alert.alert(t('recovery.renewTitle'), `${t('recovery.renewBody')}\n\n${t('recovery.renewLimit')}`, [
-    { text: t('ui.conn.cancel'), style: 'cancel' },
-    { text: t('recovery.renew'), onPress: () => { setRenewed(false); setRenewing(true); } },
-  ], { cancelable: true });
+  const askRenew = () => setConfirmRenew(true);
   return <MobileSurface title={t('recovery.settingsEntry')} onBack={onBack}>
     {state === 'confirmed' ? <>
       <MobilePanel>
@@ -48,5 +47,9 @@ export function RecoveryPage({ onBack }: { onBack: () => void }) {
       </>}
     </> : state && (enabled ? <RecoveryLegacyPanel onConfirmed={() => setRefresh((value) => value + 1)} />
       : <MobilePanel><Text className="font-sans text-sm text-secondary-text">{t('recovery.coversNone')}</Text></MobilePanel>)}
+    <ConfirmModal visible={confirmRenew} tone="attention" title={t('recovery.renewTitle')} description={`${t('recovery.renewBody')}\n\n${t('recovery.renewLimit')}`} onClose={() => setConfirmRenew(false)} actions={[
+      { label: t('recovery.renew'), variant: 'primary', onPress: () => { setConfirmRenew(false); setRenewed(false); setRenewing(true); } },
+      { label: t('ui.conn.cancel'), variant: 'secondary', onPress: () => setConfirmRenew(false) },
+    ]} />
   </MobileSurface>;
 }

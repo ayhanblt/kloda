@@ -67,7 +67,7 @@ it('shows Retry and Skip on Android blocked jobs, calls retry directly, and conf
     ...blockedQueue,
     jobs: [{ ...blockedJob, state: 'skipped' }],
   });
-  const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
 
   const surface = await render(<ActivityPage onBack={() => undefined} />);
   await waitFor(() => expect(surface.getByText('blocked.jpg')).toBeTruthy());
@@ -77,15 +77,9 @@ it('shows Retry and Skip on Android blocked jobs, calls retry directly, and conf
   await waitFor(() => expect(fileTransfer.retryBlocked).toHaveBeenCalledWith('AAAAAAAAAAAAAAAAAAAAAA', blockedJob.id));
 
   await fireEvent.press(surface.getByRole('button', { name: i18n.t('transfer.skipBlocked') }));
-  expect(alertSpy).toHaveBeenCalledWith(
-    i18n.t('transfer.skipBlockedConfirmTitle'),
-    i18n.t('transfer.skipBlockedConfirmBody'),
-    expect.any(Array),
-    { cancelable: true },
-  );
-  const buttons = alertSpy.mock.calls[0]?.[2];
-  const confirmButton = buttons?.find((b) => b.text === i18n.t('transfer.skipBlocked'));
-  confirmButton?.onPress?.();
+  expect(surface.getByText(i18n.t('transfer.skipBlockedConfirmTitle'))).toBeTruthy();
+  const confirmButtons = surface.getAllByRole('button', { name: i18n.t('transfer.skipBlocked') });
+  await fireEvent.press(confirmButtons[confirmButtons.length - 1]!);
   await waitFor(() => expect(fileTransfer.skipBlocked).toHaveBeenCalledWith(blockedJob.id));
 
   await surface.unmount();

@@ -247,11 +247,12 @@ impl Actor {
             .remote_phone
             .as_ref()
             .ok_or(PairingError::RemoteUnavailable)?
-            .connect(
+            .connect_bounded(
                 record,
                 self.installation.identity.spki(),
                 &self.installation.identity.signing_key(),
                 &self.installation.certified_key,
+                Duration::from_secs(6),
                 check_policy,
             )?;
         self.file_transport.runtime().block_on(async {

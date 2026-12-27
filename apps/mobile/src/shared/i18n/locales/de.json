@@ -32,7 +32,9 @@
     },
     "pause": "Pausieren",
     "syncNow": "Jetzt sichern",
+    "syncPcNow": "Auf PC sichern",
     "backups": {
+      "photoItem": "Foto-/Videosicherung",
       "title": "Deine abgeschlossenen PC-Backups",
       "description": "Es werden nur abgeschlossene Sicherungen dieses Telefons auf dem aktuell gekoppelten PC angezeigt. Dateien werden an einem neuen gewählten Ort auf dem Telefon gespeichert; vorhandene Dateien und Photos-Originale werden nicht ersetzt oder gelöscht.",
       "photosOpen": "Verifizierte Photos-Manifeste können Medien in die Fotomediathek des Telefons zurückladen. Dateisicherungen werden weiter als neues Dokument gespeichert. Vorhandene Medien werden nicht überschrieben; unklare oder nicht unterstützte Importe warten auf Prüfung.",
@@ -323,6 +325,10 @@
       "pc_confirmed": "Verbindung zum Computer getrennt. Vorhandene Sicherungen bleiben erhalten.",
       "local_only": "Auf diesem Telefon entfernt. Zum erneuten Verbinden einen neuen QR-Code am Computer scannen.",
       "pc_unconfirmed": "Computer konnte nicht erreicht werden."
+    },
+    "unpairWorking": {
+      "title": "Kopplung wird entfernt…",
+      "description": "Verbindung zu diesem Computer wird getrennt. Vorhandene Sicherungen werden nicht gelöscht."
     },
     "resetLocal": {
       "title": "Fehlerhafte Kopplung zurücksetzen?",
@@ -732,6 +738,10 @@
     "disablePc": "Sicherungen auf diesem PC deaktivieren",
     "pauseRun": "Diesen WebDAV-Lauf pausieren",
     "review": {
+      "errors": {
+        "conflict": "Der entfernte Eintrag stimmt nicht mit dieser Quelle überein. Die vorhandene Datei wurde geschützt; automatisches Überschreiben wurde blockiert.",
+        "not_found": "Der entfernte Eintrag wurde nicht gefunden. Er wird nicht stillschweigend ersetzt."
+      },
       "title": "Ausstehende WebDAV-Veröffentlichungen",
       "hint": "Bei unbekanntem Ergebnis beweisen gleiche Bytes allein kein Eigentum. Beide behalten veröffentlicht eine bekannte hochgeladene temporäre Datei unter neuem Namen und erhält die vorhandene Datei.",
       "stale": "Die Liste konnte nicht geprüft werden; Aktionen sind pausiert.",

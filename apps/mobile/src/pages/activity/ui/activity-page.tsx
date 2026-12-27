@@ -62,7 +62,7 @@ export function ActivityPage({ onBack, view = 'activity', embedded = false, targ
             : <PairingButton size="sm" label={t('transfer.pause')} variant="secondary" disabled={working || !(queue?.running || queue?.automaticPaused === false)} icon={<Pause color={colors['text-primary']} size={16} />} onPress={() => { void pause(); }} />}
         </View>
         <View className="flex-1">
-          <PairingButton size="sm" variant="primary" label={t('transfer.syncNow')} disabled={working} icon={<FolderSync size={16} />} onPress={() => { void run(); }} />
+          <PairingButton size="sm" variant="primary" label={t(webdav.status?.configured ? 'transfer.syncPcNow' : 'transfer.syncNow')} disabled={working} icon={<FolderSync size={16} />} onPress={() => { void run(); }} />
         </View>
       </View>}
     </View>

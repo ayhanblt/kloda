@@ -1,4 +1,4 @@
-import { Alert, AppState, Platform, type AppStateStatus } from 'react-native';
+import { AppState, Platform, type AppStateStatus } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { ActivityPage } from './activity-page';
 import { fileTransfer, photoManifestPrefix } from '../../../shared/api/file-transfer';
@@ -85,20 +85,17 @@ it('requires explicit confirmation and uses current paired authority for an old-
     state: 'owner_deleted' as const, acknowledgedBytes: '4', totalBytes: '4', errorCode: 'owner_deleted' };
   jest.mocked(fileTransfer.status).mockResolvedValue({ running: false, jobs: [job], totalJobs: '1', hasMore: false });
   jest.mocked(fileTransfer.rebackup).mockResolvedValue({ running: true, jobs: [job], totalJobs: '1', hasMore: false });
-  const confirmation = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-  try {
-    const surface = await render(<ActivityPage onBack={() => undefined} />);
-    await waitFor(() => expect(surface.getByText(i18n.t('transfer.states.owner_deleted'))).toBeTruthy());
-    expect(surface.queryByText(i18n.t('transfer.states.completed'))).toBeNull();
-    jest.mocked(fileTransfer.rebackup).mockClear();
-    await fireEvent.press(surface.getByText(i18n.t('transfer.rebackup')));
-    expect(fileTransfer.rebackup).not.toHaveBeenCalled();
-    const buttons = confirmation.mock.calls[0]?.[2];
-    expect(buttons?.[0]?.style).toBe('cancel');
-    await act(async () => { buttons?.[1]?.onPress?.(); });
-    await waitFor(() => expect(fileTransfer.rebackup).toHaveBeenCalledWith('AAAAAAAAAAAAAAAAAAAAAA', job.id));
-    await surface.unmount();
-  } finally { confirmation.mockRestore(); }
+  const surface = await render(<ActivityPage onBack={() => undefined} />);
+  await waitFor(() => expect(surface.getByText(i18n.t('transfer.states.owner_deleted'))).toBeTruthy());
+  expect(surface.queryByText(i18n.t('transfer.states.completed'))).toBeNull();
+  jest.mocked(fileTransfer.rebackup).mockClear();
+  await fireEvent.press(surface.getByText(i18n.t('transfer.rebackup')));
+  expect(fileTransfer.rebackup).not.toHaveBeenCalled();
+  expect(surface.getByText(i18n.t('transfer.rebackupConfirm'))).toBeTruthy();
+  const buttons = surface.getAllByRole('button', { name: i18n.t('transfer.rebackup') });
+  await fireEvent.press(buttons[buttons.length - 1]!);
+  await waitFor(() => expect(fileTransfer.rebackup).toHaveBeenCalledWith('AAAAAAAAAAAAAAAAAAAAAA', job.id));
+  await surface.unmount();
 });
 it('shows an interrupted retained retry as paused, with its budget and no invented completion', async () => {
   jest.mocked(fileTransfer.status).mockResolvedValue({ running: false, jobs: [], totalJobs: '0', hasMore: false,

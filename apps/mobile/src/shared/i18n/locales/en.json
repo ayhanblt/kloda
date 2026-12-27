@@ -32,7 +32,9 @@
     },
     "pause": "Pause",
     "syncNow": "Sync Now",
+    "syncPcNow": "Back up to PC",
     "backups": {
+      "photoItem": "Photo/video backup",
       "title": "Your completed PC backups",
       "description": "Only this phone’s completed backups on the currently paired PC are listed. Files restore to a new location you choose on your phone; existing files and Photos originals are never replaced or deleted.",
       "photosOpen": "Verified Photos manifests can restore media into the phone’s Photos library. File backups still save to a new document. Existing media is not overwritten; ambiguous or unsupported imports wait for review.",
@@ -323,6 +325,10 @@
       "pc_confirmed": "Disconnected from this computer. Existing backups were preserved.",
       "local_only": "Removed on this phone. Scan a new QR code on your computer to reconnect.",
       "pc_unconfirmed": "Could not reach the computer."
+    },
+    "unpairWorking": {
+      "title": "Removing pairing…",
+      "description": "Disconnecting from this computer. Existing backups are not deleted."
     },
     "resetLocal": {
       "title": "Reset broken pairing?",
@@ -732,6 +738,10 @@
     "disablePc": "Disable backups to this PC",
     "pauseRun": "Pause this WebDAV run",
     "review": {
+      "errors": {
+        "conflict": "The remote item does not match this source. The existing file was preserved; automatic overwrite was blocked.",
+        "not_found": "The remote entry could not be found. It will not be replaced silently."
+      },
       "title": "Pending WebDAV publications",
       "hint": "When the result is unknown, equal bytes alone do not prove ownership. Keep both publishes a known uploaded temporary file under a new name and preserves the existing file.",
       "stale": "The list could not be verified; actions are paused.",
