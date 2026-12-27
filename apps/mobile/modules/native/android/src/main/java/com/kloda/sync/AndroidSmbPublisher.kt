@@ -22,7 +22,7 @@ internal class AndroidSmbPublisher(private val app: Context, private val journal
         alreadyInserted = false,
         allowPreAckRetry = reusable,
         hasOpenSession = reusable,
-        errorCode = { AndroidSmbQueue.code(it as? Exception ?: RuntimeException(it)) },
+        errorCode = { (it as? SmbFailure)?.code ?: AndroidSmbQueue.code(it as? Exception ?: RuntimeException(it)) },
         handlers = AndroidSyncEngineClient.LanPublishHandlers(
           checkContext = {
             check()

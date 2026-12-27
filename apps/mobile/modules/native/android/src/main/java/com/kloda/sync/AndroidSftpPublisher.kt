@@ -22,7 +22,7 @@ internal class AndroidSftpPublisher(private val app: Context, private val journa
         alreadyInserted = false,
         allowPreAckRetry = reusable,
         hasOpenSession = reusable,
-        errorCode = { AndroidSftpQueue.code(it as? Exception ?: RuntimeException(it)) },
+        errorCode = { (it as? SftpFailure)?.code ?: AndroidSftpQueue.code(it as? Exception ?: RuntimeException(it)) },
         handlers = AndroidSyncEngineClient.LanPublishHandlers(
           checkContext = {
             check()

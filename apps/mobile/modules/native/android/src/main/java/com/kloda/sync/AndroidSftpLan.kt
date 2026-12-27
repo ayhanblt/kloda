@@ -88,7 +88,7 @@ internal class AndroidSftpLan(context: Context) : AutoCloseable {
         alreadyInserted = false,
         allowPreAckRetry = reusable,
         hasOpenSession = reusable,
-        errorCode = { AndroidSftpQueue.code(it as? Exception ?: RuntimeException(it)) },
+        errorCode = { (it as? SftpFailure)?.code ?: AndroidSftpQueue.code(it as? Exception ?: RuntimeException(it)) },
         handlers = AndroidSyncEngineClient.LanPublishHandlers(
           checkContext = {
             val captured = profiles.capture() ?: throw SftpFailure("profile_missing")

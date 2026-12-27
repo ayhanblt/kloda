@@ -417,6 +417,68 @@ fn lan_known_completed_uses_prior_job_id_and_checks_context() {
         EngineStep::Failed { code, job_id } if code == "native_7" && job_id.as_deref() == Some(PRIOR_ID)
     ));
 
+    // RecordMismatch DB failure propagates original code (e.g. storage_failure) with prior_job_id.
+    let mut mismatch_err = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
+        DestinationFamily::LanSmb,
+        true,
+        false,
+        true,
+    )))
+    .unwrap();
+    step_reply(&mut mismatch_err, Outcome::Ok);
+    step_reply(
+        &mut mismatch_err,
+        Outcome::LanPrior {
+            state: LanPriorState::KnownCompleted {
+                job_id: PRIOR_ID.into(),
+            },
+        },
+    );
+    assert!(matches!(
+        cmd_of(&step_reply(
+            &mut mismatch_err,
+            Outcome::RemoteVerified {
+                status: RemoteVerifyStatus::HashMismatch
+            }
+        )),
+        Command::RecordLanVerification { job_id, mismatch: true } if job_id == PRIOR_ID
+    ));
+    assert!(matches!(
+        step_reply(
+            &mut mismatch_err,
+            Outcome::Failed {
+                code: "storage_failure".into()
+            }
+        ),
+        EngineStep::Failed { code, job_id } if code == "storage_failure" && job_id.as_deref() == Some(PRIOR_ID)
+    ));
+
+    // InsertLanJob failure while has_open_session == true closes session and fails without MarkLanIssue.
+    let mut insert_fail = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
+        DestinationFamily::LanFtps,
+        false,
+        false,
+        true,
+    )))
+    .unwrap();
+    assert!(matches!(
+        cmd_of(&step_reply(&mut insert_fail, Outcome::Ok)),
+        Command::InsertLanJob { job_id } if job_id == JOB_ID
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(
+            &mut insert_fail,
+            Outcome::Failed {
+                code: "storage_failure".into()
+            }
+        )),
+        Command::CloseLanSession
+    ));
+    assert!(matches!(
+        step_reply(&mut insert_fail, Outcome::Ok),
+        EngineStep::Failed { code, job_id } if code == "storage_failure" && job_id.as_deref() == Some(JOB_ID)
+    ));
+
     // VerifyRemote failure returns prior_job_id (not new job_id).
     let mut dl_err = EngineSession::create(SessionConfig::LanSessionPublish(lan_cfg(
         DestinationFamily::LanSmb,

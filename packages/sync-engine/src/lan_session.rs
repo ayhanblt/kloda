@@ -169,14 +169,15 @@ impl LanPublishSession {
                     retried_once: false,
                 }));
             }
-            (LanStage::RecordMismatch { prior }, Outcome::Ok | Outcome::Failed { .. }) => {
+            (LanStage::RecordMismatch { prior }, Outcome::Ok) => {
                 return Ok(self.fail("native_7".into(), prior.clone()));
             }
             (
                 LanStage::VerifyRemote { prior }
                 | LanStage::ValidateAfterVerify { prior }
                 | LanStage::CheckAfterVerify { prior }
-                | LanStage::RecordVerified { prior },
+                | LanStage::RecordVerified { prior }
+                | LanStage::RecordMismatch { prior },
                 Outcome::Failed { code },
             ) => return Ok(self.fail(code, prior.clone())),
             (LanStage::OpenSession, Outcome::Ok) => {

@@ -23,7 +23,7 @@ internal class AndroidFtpsPublisher(private val app: Context, private val journa
         alreadyInserted = false,
         allowPreAckRetry = reusable,
         hasOpenSession = reusable,
-        errorCode = { AndroidFtpsQueue.code(it as? Exception ?: RuntimeException(it)) },
+        errorCode = { (it as? FtpsFailure)?.code ?: AndroidFtpsQueue.code(it as? Exception ?: RuntimeException(it)) },
         handlers = AndroidSyncEngineClient.LanPublishHandlers(
           checkContext = {
             check()

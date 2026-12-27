@@ -93,7 +93,7 @@ internal class AndroidFtpsLan(context: Context) : AutoCloseable {
         alreadyInserted = false,
         allowPreAckRetry = reusable,
         hasOpenSession = reusable,
-        errorCode = { AndroidFtpsQueue.code(it as? Exception ?: RuntimeException(it)) },
+        errorCode = { (it as? FtpsFailure)?.code ?: AndroidFtpsQueue.code(it as? Exception ?: RuntimeException(it)) },
         handlers = AndroidSyncEngineClient.LanPublishHandlers(
           checkContext = {
             val captured = profiles.capture() ?: throw FtpsFailure("profile_missing")

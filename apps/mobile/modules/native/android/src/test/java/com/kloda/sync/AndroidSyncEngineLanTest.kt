@@ -28,6 +28,7 @@ class AndroidSyncEngineLanTest {
     onVerifyRemote: (String) -> Boolean = { true },
     onValidateSource: (String?) -> Unit = {},
     onRecordVerification: (String, Boolean) -> Unit = { _, _ -> },
+    onInsert: () -> Unit = {},
     onOpen: () -> Unit = {},
     onTransfer: (Int) -> AndroidSyncEngineClient.LanTransferResult = { AndroidSyncEngineClient.LanTransferResult.Transferred },
     onComplete: () -> Unit = {},
@@ -50,7 +51,7 @@ class AndroidSyncEngineLanTest {
         verifyRemoteCompleted = { id -> events.add("verify:$id"); onVerifyRemote(id) },
         validateSource = { id -> events.add("validate:${id ?: "none"}"); onValidateSource(id) },
         recordVerification = { id, mismatch -> events.add("record:$id:$mismatch"); onRecordVerification(id, mismatch) },
-        insertJob = { events.add("insert") },
+        insertJob = { events.add("insert"); onInsert() },
         openSession = { events.add("open"); onOpen() },
         closeSession = { events.add("close") },
         executeTransfer = {
@@ -265,6 +266,42 @@ class AndroidSyncEngineLanTest {
       assertEquals(priorId, e.jobId)
     }
     assertEquals(listOf("check", "prior", "verify:$priorId", "record:$priorId:true"), mismatchEvents)
+
+    // RecordMismatch DB failure propagates original error code with priorId
+    val mismatchDbFailEvents = mutableListOf<String>()
+    try {
+      runLan(
+        family = AndroidSyncEngineClient.FAMILY_LAN_SMB,
+        jobId = newId,
+        reuseKnown = true,
+        events = mismatchDbFailEvents,
+        onCheckPrior = { AndroidSyncEngineClient.LanPriorResult.KnownCompleted(priorId) },
+        onVerifyRemote = { false },
+        onRecordVerification = { _, _ -> throw FilesFailure("storage_failure") },
+      )
+      fail("expected storage_failure")
+    } catch (e: AndroidSyncEngineClient.LanEngineFailure) {
+      assertEquals("storage_failure", e.code)
+      assertEquals(priorId, e.jobId)
+    }
+    assertEquals(listOf("check", "prior", "verify:$priorId", "record:$priorId:true"), mismatchDbFailEvents)
+
+    // InsertLanJob failure with open session closes session without markIssue
+    val insertFailEvents = mutableListOf<String>()
+    try {
+      runLan(
+        family = AndroidSyncEngineClient.FAMILY_LAN_FTPS,
+        jobId = newId,
+        hasOpenSession = true,
+        events = insertFailEvents,
+        onInsert = { throw FilesFailure("storage_failure") },
+      )
+      fail("expected storage_failure")
+    } catch (e: AndroidSyncEngineClient.LanEngineFailure) {
+      assertEquals("storage_failure", e.code)
+      assertEquals(newId, e.jobId)
+    }
+    assertEquals(listOf("check", "insert", "close"), insertFailEvents)
 
     try {
       runLan(

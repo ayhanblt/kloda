@@ -51,6 +51,8 @@ import Foundation
     log: EventLog,
     checkPrior: @escaping () throws -> IosSyncEngineClient.LanPriorResult = { .none },
     verifyRemote: @escaping (String) throws -> Bool = { _ in true },
+    onRecord: @escaping (String, Bool) throws -> Void = { _, _ in },
+    onInsert: @escaping () throws -> Void = {},
     onOpen: @escaping () throws -> Void = {},
     onTransfer: @escaping (Int) throws -> IosSyncEngineClient.LanTransferResult = { _ in .transferred },
     onComplete: @escaping () throws -> Void = {},
@@ -72,8 +74,8 @@ import Foundation
         checkPrior: { log.items.append("prior"); return try checkPrior() },
         verifyRemoteCompleted: { id in log.items.append("verify:" + id); return try verifyRemote(id) },
         validateSource: { id in log.items.append("validate:" + (id ?? "none")) },
-        recordVerification: { id, mismatch in log.items.append("record:" + id + ":" + String(mismatch)) },
-        insertJob: { log.items.append("insert") },
+        recordVerification: { id, mismatch in log.items.append("record:" + id + ":" + String(mismatch)); try onRecord(id, mismatch) },
+        insertJob: { log.items.append("insert"); try onInsert() },
         openSession: { log.items.append("open"); try onOpen() },
         closeSession: { log.items.append("close") },
         executeTransfer: {
@@ -179,6 +181,33 @@ import Foundation
     for p in [sftpCopy, smbCopy, ftpsCopy] {
       precondition(p.hasPrefix("Files/doc (Kloda ") && p.hasSuffix(".pdf"))
     }
+
+    // 4. Audit edge cases: RecordMismatch DB error propagation, InsertLanJob failure with open session, extractErrorCode
+    let priorId = UUID().uuidString.lowercased()
+    let newId = UUID().uuidString.lowercased()
+    let mismatchErrLog = EventLog()
+    do {
+      _ = try runCase(family: IosSyncEngineClient.familyLanSmb, jobId: newId, reuseKnown: true, log: mismatchErrLog,
+        checkPrior: { .knownCompleted(priorId) },
+        verifyRemote: { _ in false },
+        onRecord: { _, _ in throw IosSyncEngineFailure(code: "storage_failure") })
+      fatalError("expected storage_failure")
+    } catch let err as IosSyncEngineFailure {
+      precondition(err.code == "storage_failure" && err.jobId == priorId)
+    }
+    precondition(mismatchErrLog.items == ["check", "prior", "verify:" + priorId, "record:" + priorId + ":true"])
+
+    let insertFailLog = EventLog()
+    do {
+      _ = try runCase(family: IosSyncEngineClient.familyLanFtps, jobId: newId, hasOpenSession: true, log: insertFailLog,
+        onInsert: { throw IosSyncEngineFailure(code: "storage_failure") })
+      fatalError("expected storage_failure")
+    } catch let err as IosSyncEngineFailure {
+      precondition(err.code == "storage_failure" && err.jobId == newId)
+    }
+    precondition(insertFailLog.items == ["check", "insert", "close"])
+
+    precondition(IosSyncEngineClient.extractErrorCode(IosSyncEngineFailure(code: "retry_clock_unavailable")) == "retry_clock_unavailable")
     print("PASS IosSyncEngineClient LAN SFTP/SMB/FTPS contracts")
   }
 }

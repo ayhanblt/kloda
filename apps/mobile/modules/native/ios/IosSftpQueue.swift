@@ -277,6 +277,8 @@ final class IosSftpQueue {
       return result
     }
   }
-  static func code(_ error: Error) -> String { (error as? IosSftpFailure)?.code ?? IosFilesQueue.failure(error).code }
+  static func code(_ error: Error) -> String {
+    (error as? IosSftpFailure)?.code ?? IosSyncEngineClient.extractErrorCode(error) ?? IosFilesQueue.failure(error).code
+  }
 }
 #endif
