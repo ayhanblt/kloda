@@ -97,6 +97,7 @@ describe('desktop pairing behavior', () => {
     const { bridge } = nativeStatus({ ...reserved, qr: 'private-invitation-must-not-be-visible' });
     render(<PairingPage />);
     const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog).getByRole('heading')).toHaveFocus());
     fireEvent.click(dialog.parentElement!);
     fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.keyDown(document, { key: 'Enter' });

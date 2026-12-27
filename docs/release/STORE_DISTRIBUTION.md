@@ -49,7 +49,7 @@ Mac App Store **App Sandbox (`com.apple.security.app-sandbox`)** zorunlu kılar.
    ```
    - Çıktı: `apps/desktop/dist/release/mas/Kloda-1.X.X-mas-arm64.pkg`
    - Yükleme: **Transporter** veya `xcrun altool --upload-app -f <pkg_path> -t macos ...`
-   - *(Önerilen)* Yerel git-dışı `release.local.json` yapılandırması ile bu değişkenleri tanımlayıp `npm run release -- --targets macos --bump patch` çalıştırabilirsiniz.
+   - *(Önerilen)* Yerel git-dışı `release.local.json` yapılandırması ile bu değişkenleri tanımlayıp `npm run release -- --targets macos --bump patch` çalıştırabilirsiniz. İsteğe bağlı olarak Developer ID imzalı ve notarize edilmiş `.dmg` çıktısı da eklemek için sonuna `--with-dmg` bayrağını ekleyin (`KLODA_MAC_*` + `KLODA_NOTARY_PROFILE`).
 
 ---
 
@@ -101,6 +101,9 @@ npm run release -- --targets android,windows --bump patch --push
 
 # Yalnızca JS/UI değiştiyse native Rust derlemesini atla:
 npm run release -- --targets android --bump none --skip-native
+
+# macOS MAS (.pkg) yanına Developer ID imzalı + notarize edilmiş .dmg de üret:
+npm run release -- --targets macos --bump none --with-dmg
 ```
 
 - `--push` verilmeden `windows` hedefi çalıştırılırsa `tools/release.mjs`, `apps/desktop/package.json` üzerinde commit/push edilmemiş değişiklik olup olmadığını kontrol eder ve eski sürümden MSIX basılmasını otomatik engeller.

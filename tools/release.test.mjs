@@ -118,3 +118,18 @@ test('planCommands inserts release-git step before gh dispatch when --push and b
   const noBump = planCommands({ targets: ['windows'], bump: 'none', push: true });
   assert(!noBump.some((s) => s.kind === 'release-git'));
 });
+
+test('planCommands adds Developer ID notarized DMG steps only when --with-dmg is set', () => {
+  const masOnly = planCommands({ targets: ['macos'], desktopVersion: '1.0.6' });
+  assert.equal(masOnly.length, 2);
+  assert(masOnly[0].args.includes('package:mas'));
+  assert(masOnly[1].args.includes('tools/verify-macos-release.mjs'));
+
+  const withDmg = planCommands({ targets: ['macos'], desktopVersion: '1.0.6', withDmg: true });
+  assert(withDmg.some((s) => s.args.includes('package:release')));
+  assert(withDmg.some((s) => s.cmd === 'sh' && s.args[1].includes('notarytool') && s.args[1].includes('Kloda.app')));
+  assert(withDmg.some((s) => s.args.includes('package:dmg')));
+  assert(withDmg.some((s) => s.cmd === 'sh' && s.args[1].includes('Kloda-1.0.6-macos-arm64.dmg')));
+  assert(withDmg.some((s) => s.args.includes('package:mas')));
+  assert(withDmg.at(-1).args.includes('tools/verify-macos-release.mjs'));
+});

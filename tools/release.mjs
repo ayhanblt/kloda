@@ -95,7 +95,7 @@ export function applyVersionUpdates(files, { targets, bump = 'none', mobileVersi
 }
 
 export function planCommands({
-  targets, desktopVersion, mobileVersion, bump = 'none', push = false, withApk = false,
+  targets, desktopVersion, mobileVersion, bump = 'none', push = false, withApk = false, withDmg = false,
   skipNative = false, watch = false, publishStore = false, noWait = false, archivePath = '/tmp/Kloda-iOS.xcarchive',
 }) {
   const steps = [];
@@ -127,6 +127,13 @@ export function planCommands({
     steps.push({ target: 'ios', cmd: 'node', args: ['tools/verify-ios-release.mjs', '--app', `${archivePath}/Products/Applications/KlodaSecurePhotosSync.app`] });
   }
   if (targets.includes('macos')) {
+    if (withDmg) {
+      const dmgPath = `apps/desktop/dist/release/macos/Kloda-${desktopVersion ?? '1.0.0'}-macos-arm64.dmg`;
+      steps.push({ target: 'macos', cmd: DOPPLER_PREFIX[0], args: [...DOPPLER_PREFIX.slice(1), 'npm', 'run', 'package:release', '--workspace', '@kloda/desktop', '--', '--skip-dmg'] });
+      steps.push({ target: 'macos', cmd: 'sh', args: ['-c', 'rm -f /tmp/Kloda-app-notary.zip && ditto -c -k --keepParent apps/desktop/dist/release/macos/Kloda.app /tmp/Kloda-app-notary.zip && xcrun notarytool submit /tmp/Kloda-app-notary.zip --keychain-profile "${KLODA_NOTARY_PROFILE:-kloda-notary}" --wait && xcrun stapler staple apps/desktop/dist/release/macos/Kloda.app && rm -f /tmp/Kloda-app-notary.zip'] });
+      steps.push({ target: 'macos', cmd: 'npm', args: ['run', 'package:dmg', '--workspace', '@kloda/desktop'] });
+      steps.push({ target: 'macos', cmd: 'sh', args: ['-c', `xcrun notarytool submit "${dmgPath}" --keychain-profile "\${KLODA_NOTARY_PROFILE:-kloda-notary}" --wait && xcrun stapler staple "${dmgPath}"`] });
+    }
     steps.push({ target: 'macos', cmd: DOPPLER_PREFIX[0], args: [...DOPPLER_PREFIX.slice(1), 'npm', 'run', 'package:mas', '--workspace', '@kloda/desktop'] });
     steps.push({ target: 'macos', cmd: 'node', args: ['tools/verify-macos-release.mjs'] });
   }
@@ -146,7 +153,7 @@ export function planCommands({
 }
 
 function parseArgs(argv) {
-  const opts = { bump: 'none', push: false, withApk: false, skipNative: false, watch: false, publishStore: false, noWait: false, dryRun: false };
+  const opts = { bump: 'none', push: false, withApk: false, withDmg: false, skipNative: false, watch: false, publishStore: false, noWait: false, dryRun: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--targets') opts.targetsRaw = argv[++i];
@@ -155,6 +162,7 @@ function parseArgs(argv) {
     else if (arg === '--desktop-version') opts.desktopVersion = argv[++i];
     else if (arg === '--push') opts.push = true;
     else if (arg === '--with-apk') opts.withApk = true;
+    else if (arg === '--with-dmg') opts.withDmg = true;
     else if (arg === '--skip-native') opts.skipNative = true;
     else if (arg === '--watch') opts.watch = true;
     else if (arg === '--publish-store') opts.publishStore = true;
@@ -243,7 +251,7 @@ async function main() {
   const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
   const rawOpts = await promptIfNeeded(parseArgs(process.argv.slice(2)));
   if (rawOpts.help || !rawOpts.targetsRaw) {
-    console.log('Usage: npm run release -- --targets <android,ios,macos,windows|mobile|desktop|all> [--bump none|patch|minor|major] [--mobile-version X.Y.Z] [--desktop-version X.Y.Z] [--push] [--with-apk] [--skip-native] [--publish-store] [--watch] [--no-wait] [--dry-run]');
+    console.log('Usage: npm run release -- --targets <android,ios,macos,windows|mobile|desktop|all> [--bump none|patch|minor|major] [--mobile-version X.Y.Z] [--desktop-version X.Y.Z] [--push] [--with-apk] [--with-dmg] [--skip-native] [--publish-store] [--watch] [--no-wait] [--dry-run]');
     process.exit(rawOpts.help ? 0 : 1);
   }
   const targets = parseTargets(rawOpts.targetsRaw);
@@ -260,7 +268,7 @@ async function main() {
   const archivePath = '/tmp/Kloda-iOS.xcarchive';
   const steps = planCommands({
     targets, desktopVersion: summary.desktop?.to, mobileVersion: summary.mobile?.to, bump: rawOpts.bump, push: rawOpts.push,
-    withApk: rawOpts.withApk, skipNative: rawOpts.skipNative, watch: rawOpts.watch, publishStore: rawOpts.publishStore, noWait: rawOpts.noWait, archivePath,
+    withApk: rawOpts.withApk, withDmg: rawOpts.withDmg, skipNative: rawOpts.skipNative, watch: rawOpts.watch, publishStore: rawOpts.publishStore, noWait: rawOpts.noWait, archivePath,
   });
 
   console.log(`\nKloda Release Plan — targets: ${targets.join(', ')}${rawOpts.dryRun ? ' (DRY RUN)' : ''}`);
@@ -297,7 +305,10 @@ async function main() {
     if (rawOpts.withApk) copyIfExists(join(root, 'apps/mobile/android/app/build/outputs/apk/release/app-release.apk'), `Kloda-${summary.mobile.to}-android.apk`);
   }
   if (targets.includes('ios')) console.log(`  iOS archive: ${archivePath} (distribute via Xcode Organizer / Transporter)`);
-  if (targets.includes('macos')) copyIfExists(join(root, `apps/desktop/dist/release/mas/Kloda-${summary.desktop.to}-mas-arm64.pkg`), `Kloda-${summary.desktop.to}-mas-arm64.pkg`);
+  if (targets.includes('macos')) {
+    copyIfExists(join(root, `apps/desktop/dist/release/mas/Kloda-${summary.desktop.to}-mas-arm64.pkg`), `Kloda-${summary.desktop.to}-mas-arm64.pkg`);
+    if (rawOpts.withDmg) copyIfExists(join(root, `apps/desktop/dist/release/macos/Kloda-${summary.desktop.to}-macos-arm64.dmg`), `Kloda-${summary.desktop.to}-macos-arm64.dmg`);
+  }
   if (targets.includes('windows')) console.log(`  Windows MSIX: ${rawOpts.publishStore ? `dispatched (${summary.desktop.msix}) -> direct Partner Center Draft` : `downloaded to ${outDir} (GitHub artifact purged)`}`);
 }
 
