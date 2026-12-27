@@ -15,7 +15,8 @@ node_modules/
 
 
 
-# .DS_STORE
+# .DS_Store
+.DS_Store
 .DS_STORE
 
 # IDE / personal
@@ -27,11 +28,7 @@ node_modules/
 
 # Local-only evidence archives and retired OpenCode harness
 /.local-evidence/
-/docs/implementation/evidence/
 /.opencode/
-
-# Serena generated/runtime data
-.serena/cache/
 
 # Expo
 apps/mobile/.expo/
@@ -71,12 +68,7 @@ apps/mobile/modules/native/ios/NativeCore/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-tools/android-keystore-tls-poc/
 apps/mobile/.expo/dev/logs/export.log
-
-# Reviewed public Step12 evidence only; private/runtime logs stay ignored
-# Retired raw-log tracking exception (kept as history):
-# !/docs/implementation/evidence/lovable-step12-2026-10-28/**/*.log
 
 # Context simplification — raw output only, user-approved 2026-10-31
 /apps/mobile/.expo/dev/logs/
@@ -85,7 +77,6 @@ apps/mobile/.expo/dev/logs/export.log
 !**/fixtures/**
 !**/snapshot/**
 !**/snapshots/**
-!/docs/ui/lovable-reference/**
 
 apps/mobile/modules/native/ios/NativeStorage/
 
@@ -98,7 +89,6 @@ apps/mobile/modules/native/ios/NativeStorage/
 # Reproducible native outputs and downloaded preflight candidate archives.
 /apps/mobile/modules/native/ios/NativeFtps/
 /apps/mobile/modules/native/android/src/androidTest/assets/kloda-ftps16/libkloda_ftps_native.so
-/docs/implementation/evidence/s3-step17-preflight-2026-11-03/**/*.crate
 
 # Python bytecode
 __pycache__/

@@ -1,10 +1,10 @@
-name: Windows Release (Setup EXE + Store MSIX)
+name: Windows Store MSIX Release
 
 on:
   workflow_dispatch:
     inputs:
       version_msix:
-        description: '4-part MSIX version (e.g. 1.0.0.0)'
+        description: '4-part MSIX version (e.g. 1.X.X.0)'
         required: true
         default: '1.0.0.0'
         type: string
@@ -13,23 +13,23 @@ on:
         required: true
         default: 'Kloda'
         type: string
-      submit_signpath:
-        description: 'Submit unsigned setup EXE to SignPath Foundation'
-        required: false
-        default: false
-        type: boolean
-      publish_release:
-        description: 'Upload Windows setup EXE and update SHA256SUMS.txt on GitHub Release'
-        required: false
-        default: false
-        type: boolean
-      release_tag:
-        description: 'Target GitHub Release tag (e.g. v1.0.0)'
-        required: true
-        default: 'v1.0.0'
-        type: string
       run_msix_smoke:
         description: 'Install and smoke-test the Store MSIX package on a clean Windows runner'
+        required: false
+        default: true
+        type: boolean
+      publish_store:
+        description: 'Optional: upload unsigned MSIX as Draft to Microsoft Partner Center via msstore CLI (requires Entra ID)'
+        required: false
+        default: false
+        type: boolean
+      commit_submission:
+        description: 'Submit the uploaded draft for Microsoft Store certification immediately (keep false for manual review)'
+        required: false
+        default: false
+        type: boolean
+      upload_artifact:
+        description: 'Upload MSIX as short-lived (1-day) GitHub Actions artifact for local download & immediate deletion'
         required: false
         default: true
         type: boolean
@@ -41,8 +41,8 @@ permissions:
   contents: read
 
 jobs:
-  build-windows:
-    name: Build Windows Setup EXE & Store MSIX
+  build-and-publish-msix:
+    name: Build, Smoke Test & Upload Store MSIX
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v5
@@ -52,74 +52,71 @@ jobs:
           cache: npm
       - run: rustup toolchain install 1.99.0 --profile minimal --target x86_64-pc-windows-msvc
       - run: npm ci
+      - name: Resolve MSIX version
+        shell: pwsh
+        run: |
+          $ver = "${{ inputs.version_msix }}".Trim()
+          if (-not $ver -and "${{ github.ref }}".StartsWith("refs/tags/windows-v")) {
+            $tagVer = "${{ github.ref_name }}".Substring("windows-v".Length)
+            if ($tagVer -match '^\d+\.\d+\.\d+$') {
+              $ver = "$tagVer.0"
+            } elseif ($tagVer -match '^\d+\.\d+\.\d+\.\d+$') {
+              $ver = $tagVer
+            } else {
+              throw "Unsupported tag version format: $tagVer (expected X.Y.Z or X.Y.Z.0)"
+            }
+          }
+          if (-not $ver) { $ver = "1.0.0.0" }
+          if ($ver -notmatch '^\d+\.\d+\.\d+\.\d+$') {
+            throw "Invalid MSIX version '$ver' (expected X.Y.Z.0)"
+          }
+          "MSIX_VERSION=$ver" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Output "Resolved MSIX_VERSION=$ver"
       - name: Build desktop bundle
         env:
           KLODA_REMOTE_SIGNALING_URL: ${{ vars.KLODA_REMOTE_SIGNALING_URL }}
         run: npm run build --workspace @kloda/desktop
-      - name: Ensure Inno Setup (ISCC)
-        shell: pwsh
-        run: |
-          $isccDir = "C:\Program Files (x86)\Inno Setup 6"
-          if (-not (Test-Path "$isccDir\ISCC.exe")) {
-            choco install innosetup -y --no-progress
-          }
-          if (Test-Path "$isccDir\ISCC.exe") {
-            Add-Content -Path $env:GITHUB_PATH -Value $isccDir
-          }
-      - name: Stage Windows release & Inno Setup installer
+      - name: Stage Windows release payload
         env:
           KLODA_REMOTE_SIGNALING_URL: ${{ vars.KLODA_REMOTE_SIGNALING_URL }}
         run: |
           node node_modules/electron/install.js
-          node tools/build-desktop-release.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-setup-unsigned
-          path: apps/desktop/dist/release/win32/Kloda-*-windows-x64-setup.exe
-          if-no-files-found: error
+          node tools/build-desktop-release.mjs --skip-installer
       - name: Pack Microsoft Store MSIX (unsigned for Store submission)
-        if: ${{ vars.MSIX_PACKAGE_NAME != '' && vars.MSIX_PUBLISHER != '' }}
+        shell: pwsh
         env:
-          KLODA_MSIX_VERSION: ${{ inputs.version_msix || '1.0.0.0' }}
           KLODA_MSIX_PACKAGE_NAME: ${{ vars.MSIX_PACKAGE_NAME }}
           KLODA_MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
           KLODA_MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME || 'Kloda' }}
           KLODA_MSIX_DISPLAY_NAME: ${{ inputs.display_name || vars.MSIX_DISPLAY_NAME || 'Kloda' }}
-        run: node tools/build-windows-msix.mjs
-      - uses: actions/upload-artifact@v4
-        if: ${{ vars.MSIX_PACKAGE_NAME != '' && vars.MSIX_PUBLISHER != '' }}
-        with:
-          name: windows-store-msix
-          path: apps/desktop/dist/release/win32/Kloda-*-windows-x64-store.msix
-          if-no-files-found: error
-
-  smoke-test-msix:
-    name: Smoke Test Store MSIX (Clean Runner)
-    needs: build-windows
-    if: ${{ vars.MSIX_PACKAGE_NAME != '' && vars.MSIX_PUBLISHER != '' && inputs.run_msix_smoke != false }}
-    runs-on: windows-2025
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-store-msix
-          path: msix-smoke
-      - name: Sign copy with temporary test certificate and install MSIX
-        id: install
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:KLODA_MSIX_PACKAGE_NAME -or -not $env:KLODA_MSIX_PUBLISHER) {
+            throw 'Missing required repository variables: MSIX_PACKAGE_NAME and MSIX_PUBLISHER.'
+          }
+          $env:KLODA_MSIX_VERSION = $env:MSIX_VERSION
+          node tools/build-windows-msix.mjs
+          $msix = Get-ChildItem -Path 'apps/desktop/dist/release/win32' -Filter 'Kloda-*-windows-x64-store.msix' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $msix) { throw 'Missing generated Store MSIX package.' }
+          "MSIX_PATH=$($msix.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Output "Packed MSIX: $($msix.FullName)"
+      - name: Sign temp copy with test certificate and install MSIX for smoke test
+        if: ${{ inputs.run_msix_smoke != false }}
         shell: pwsh
         env:
           MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
           MSIX_PACKAGE_NAME: ${{ vars.MSIX_PACKAGE_NAME }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $msix = Get-ChildItem -Path msix-smoke -Filter 'Kloda-*-windows-x64-store.msix' | Select-Object -First 1
-          if (-not $msix) { throw 'Missing Store MSIX artifact.' }
-          $smokeMsix = Join-Path (Resolve-Path msix-smoke) 'Kloda-smoke.msix'
-          Copy-Item $msix.FullName $smokeMsix -Force
+          $smokeDir = Join-Path $env:RUNNER_TEMP 'kloda-msix-smoke'
+          New-Item -ItemType Directory -Force -Path $smokeDir | Out-Null
+          $smokeMsix = Join-Path $smokeDir 'Kloda-smoke.msix'
+          Copy-Item $env:MSIX_PATH $smokeMsix -Force
 
           $cert = New-SelfSignedCertificate -Type Custom -Subject $env:MSIX_PUBLISHER -KeyUsage DigitalSignature -FriendlyName 'Kloda MSIX CI Smoke' -CertStoreLocation 'Cert:\LocalMachine\My' -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
           "CERT_THUMBPRINT=$($cert.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-          $cerPath = Join-Path (Resolve-Path msix-smoke) 'smoke.cer'
+          $cerPath = Join-Path $smokeDir 'smoke.cer'
           Export-Certificate -Cert $cert -FilePath $cerPath | Out-Null
           Import-Certificate -FilePath $cerPath -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
           Import-Certificate -FilePath $cerPath -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
@@ -136,6 +133,7 @@ jobs:
           "MSIX_FAMILY_NAME=$($pkg.PackageFamilyName)" | Out-File -FilePath $env:GITHUB_ENV -Append
           "MSIX_INSTALL_LOCATION=$($pkg.InstallLocation)" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Run native openPairing & QR smoke check inside MSIX package identity
+        if: ${{ inputs.run_msix_smoke != false }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -257,7 +255,7 @@ jobs:
             throw "MSIX smoke test failed: $raw"
           }
       - name: Cleanup MSIX smoke package and test certificate
-        if: always()
+        if: always() && inputs.run_msix_smoke != false
         shell: pwsh
         run: |
           if ($env:MSIX_FULL_NAME) {
@@ -266,81 +264,50 @@ jobs:
           if ($env:CERT_THUMBPRINT) {
             Get-ChildItem "Cert:\LocalMachine\My\$($env:CERT_THUMBPRINT)", "Cert:\LocalMachine\Root\$($env:CERT_THUMBPRINT)", "Cert:\LocalMachine\TrustedPeople\$($env:CERT_THUMBPRINT)" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
           }
-
-  sign-with-signpath:
-    name: Sign Setup EXE via SignPath Foundation
-    needs: build-windows
-    if: ${{ (inputs.submit_signpath == true || startsWith(github.ref, 'refs/tags/windows-v')) && vars.SIGNPATH_ORGANIZATION_ID != '' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-setup-unsigned
-          path: unsigned
-      - name: Submit signing request to SignPath
-        id: signpath
-        uses: signpath/github-action-submit-signing-request@v2
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'kloda' }}
-          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
-          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'default' }}
-          input-artifact-path: unsigned
-          output-artifact-directory: signed
-          wait-for-completion: true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-setup-signed
-          path: signed/**
-          if-no-files-found: error
-
-  publish-release:
-    name: Update GitHub Release & SHA256SUMS
-    needs: [build-windows, smoke-test-msix, sign-with-signpath]
-    if: ${{ always() && needs.build-windows.result == 'success' && (needs.smoke-test-msix.result == 'success' || needs.smoke-test-msix.result == 'skipped') && (needs.sign-with-signpath.result == 'success' || needs.sign-with-signpath.result == 'skipped') && (inputs.publish_release == true || startsWith(github.ref, 'refs/tags/windows-v')) }}
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download signed setup EXE
-        if: ${{ needs.sign-with-signpath.result == 'success' }}
-        uses: actions/download-artifact@v4
-        with:
-          name: windows-setup-signed
-          path: release-files
-      - name: Download unsigned setup EXE
-        if: ${{ needs.sign-with-signpath.result != 'success' }}
-        uses: actions/download-artifact@v4
-        with:
-          name: windows-setup-unsigned
-          path: release-files
-      - name: Upload EXE and update SHA256SUMS.txt
+      - name: Setup MSStore Developer CLI
+        if: ${{ inputs.publish_store == true }}
+        uses: microsoft/microsoft-store-apppublisher@v1.4
+      - name: Upload Store MSIX to Microsoft Partner Center
+        if: ${{ inputs.publish_store == true }}
+        shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ inputs.release_tag || 'v1.0.0' }}
+          PARTNER_CENTER_TENANT_ID: ${{ secrets.PARTNER_CENTER_TENANT_ID }}
+          PARTNER_CENTER_SELLER_ID: ${{ secrets.PARTNER_CENTER_SELLER_ID }}
+          PARTNER_CENTER_CLIENT_ID: ${{ secrets.PARTNER_CENTER_CLIENT_ID }}
+          PARTNER_CENTER_CLIENT_SECRET: ${{ secrets.PARTNER_CENTER_CLIENT_SECRET }}
+          MSSTORE_PRODUCT_ID: ${{ vars.MSSTORE_PRODUCT_ID }}
+          COMMIT_SUBMISSION: ${{ inputs.commit_submission == true }}
         run: |
-          set -euo pipefail
-          EXE=$(find release-files -maxdepth 3 -type f -name 'Kloda-*-windows-x64-setup.exe' | head -n 1)
-          if [ -z "$EXE" ]; then
-            echo "Missing Kloda-*-windows-x64-setup.exe in release-files" >&2
-            exit 1
-          fi
-          NAME=$(basename "$EXE")
-          HASH=$(sha256sum "$EXE" | awk '{print $1}')
-          echo "Uploaded: $NAME" >> "$GITHUB_STEP_SUMMARY"
-          echo "SHA-256: $HASH" >> "$GITHUB_STEP_SUMMARY"
+          $ErrorActionPreference = 'Stop'
+          $missing = @()
+          if (-not $env:PARTNER_CENTER_TENANT_ID) { $missing += 'secret PARTNER_CENTER_TENANT_ID' }
+          if (-not $env:PARTNER_CENTER_SELLER_ID) { $missing += 'secret PARTNER_CENTER_SELLER_ID' }
+          if (-not $env:PARTNER_CENTER_CLIENT_ID) { $missing += 'secret PARTNER_CENTER_CLIENT_ID' }
+          if (-not $env:PARTNER_CENTER_CLIENT_SECRET) { $missing += 'secret PARTNER_CENTER_CLIENT_SECRET' }
+          if (-not $env:MSSTORE_PRODUCT_ID) { $missing += 'variable MSSTORE_PRODUCT_ID' }
+          if ($missing.Count -gt 0) {
+            throw "Cannot publish directly to Partner Center. Missing: $($missing -join ', '). Configure these in GitHub Settings > Secrets and variables > Actions (see docs/release/STORE_DISTRIBUTION.md), or re-run with publish_store=false and upload_artifact=true."
+          }
 
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "Kloda $TAG" --generate-notes
-          fi
+          msstore reconfigure `
+            --tenantId $env:PARTNER_CENTER_TENANT_ID `
+            --sellerId $env:PARTNER_CENTER_SELLER_ID `
+            --clientId $env:PARTNER_CENTER_CLIENT_ID `
+            --clientSecret $env:PARTNER_CENTER_CLIENT_SECRET
+          if ($LASTEXITCODE -ne 0) { throw "msstore reconfigure failed with exit code $LASTEXITCODE" }
 
-          gh release upload "$TAG" "$EXE" --clobber
-
-          rm -f SHA256SUMS.txt
-          gh release download "$TAG" -p "SHA256SUMS.txt" || touch SHA256SUMS.txt
-          grep -v -F "  $NAME" SHA256SUMS.txt > SHA256SUMS.next || true
-          echo "$HASH  $NAME" >> SHA256SUMS.next
-          mv SHA256SUMS.next SHA256SUMS.txt
-          gh release upload "$TAG" SHA256SUMS.txt --clobber
+          $publishArgs = @('publish', '--inputFile', $env:MSIX_PATH, '--appId', $env:MSSTORE_PRODUCT_ID)
+          if ($env:COMMIT_SUBMISSION -ne 'true') {
+            $publishArgs += '--noCommit'
+          }
+          & msstore @publishArgs
+          if ($LASTEXITCODE -ne 0) { throw "msstore publish failed with exit code $LASTEXITCODE" }
+          Write-Output "Partner Center upload finished (commit=$env:COMMIT_SUBMISSION)."
+      - name: Upload short-lived MSIX artifact (1-day retention, deleted after local download)
+        if: ${{ inputs.upload_artifact != false && inputs.publish_store != true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-store-msix
+          path: apps/desktop/dist/release/win32/Kloda-*-windows-x64-store.msix
+          retention-days: 1
+          if-no-files-found: error

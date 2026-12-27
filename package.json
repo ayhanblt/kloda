@@ -14,6 +14,7 @@
     "test": "npm run test --workspaces --if-present",
     "dev:mobile": "npm run dev --workspace=@kloda/mobile",
     "dev:desktop": "npm run dev --workspace=@kloda/desktop",
+    "release": "node tools/release.mjs",
     "sbom": "node tools/generate-sbom.mjs"
   },
   "devDependencies": {

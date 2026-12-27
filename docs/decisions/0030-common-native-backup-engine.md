@@ -39,7 +39,7 @@ The engine expresses database reads and writes as typed `Command`s and validates
 
 Any future Rust-owned SQLite migration is explicitly out of scope and requires a new ADR.
 
-## Decision 3 — Preserved security invariants (ADRs 0010, 0016–0029 & `LESSONS.md`)
+## Decision 3 — Preserved security invariants (ADRs 0010, 0016–0029 & `DEVELOPER_NOTES.md`)
 
 1. **Zero credential custody in engine:** No passwords, OAuth tokens, S3 keys, recovery codes, or device keys exist in any `sync-engine` struct, command, outcome, or log. Keychain/Keystore custody and `tokenLock` OAuth refresh-token rotation remain native.
 2. **Independent explicit destinations (ADR0023/0027):** Each enabled destination keeps its own `target`, `binding`, `SyncPlan`, and `SyncRun`. Automatic dispatch selects the earliest `(due_ms, target)` sequentially with zero implicit failover or cross-target completion.
@@ -49,8 +49,8 @@ Any future Rust-owned SQLite migration is explicitly out of scope and requires a
    - Remote bytes and current source identity/bytes are re-verified before `CompleteJob`.
    - On `PrepareSnapshot` mismatch or `CheckContext` failure **before** `InsertJob`, the engine emits `DiscardSnapshot`. Once `InsertJob` is emitted, staging bytes are retained on error/insertion uncertainty and discarded only after confirmed `CompleteJob` (when the initial phase was not already `Completed`).
    - `skip` in `CloudReview` (ADR0025) is terminal and never `Completed`.
-4. **LAN pre-ACK single-retry fence (`LESSONS.md` §5):** For SFTP/SMB/FTPS, allow at most one session-reopen retry **only** when `allow_pre_ack_retry && !had_wire_ack && native_code == 8` (retrying with `already_inserted = true`). Post-ACK failures never blindly retry and preserve the first error via `COALESCE`.
-5. **Weighted bounded concurrency (`LESSONS.md` §5):** Items `> 16 MiB` or marked heavy (e.g., video) require exclusive permits (`cost = max_concurrency`) with a front-of-queue anti-starvation barrier. Lowercased `conflict_keys` serialize colliding light items without head-of-line blocking non-conflicting light items. Fatal errors halt new dispatches immediately while allowing in-flight work to drain.
+4. **LAN pre-ACK single-retry fence (`DEVELOPER_NOTES.md` §5):** For SFTP/SMB/FTPS, allow at most one session-reopen retry **only** when `allow_pre_ack_retry && !had_wire_ack && native_code == 8` (retrying with `already_inserted = true`). Post-ACK failures never blindly retry and preserve the first error via `COALESCE`.
+5. **Weighted bounded concurrency (`DEVELOPER_NOTES.md` §5):** Items `> 16 MiB` or marked heavy (e.g., video) require exclusive permits (`cost = max_concurrency`) with a front-of-queue anti-starvation barrier. Lowercased `conflict_keys` serialize colliding light items without head-of-line blocking non-conflicting light items. Fatal errors halt new dispatches immediately while allowing in-flight work to drain.
 6. **Recovery catalog & `backupSince` rules:** ADR0029 catalog publication runs only when `has_catalog_keys` is true and the run outcome is `None` or `Some("review_required")`. `backupSince` never drops items with missing/`<= 0` timestamps and never filters explicit `rebackup`/`review` flows.
 7. **PC Desktop authority unchanged (ADR0016/0017/0018):** `packages/pairing-native` (`cap-std`, pinned mTLS/SPKI, receiver lifecycle) remains the sole PC-local file authority. `sync-engine` never fabricates PC operation IDs or bypasses grants.
 

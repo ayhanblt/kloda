@@ -10,7 +10,6 @@ on:
       - 'eslint.config.mjs'
       - 'apps/**'
       - '!apps/desktop/build/**'
-      - '!apps/mobile/store-assets/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'packages/sync-core/**'
@@ -35,7 +34,6 @@ on:
       - 'eslint.config.mjs'
       - 'apps/**'
       - '!apps/desktop/build/**'
-      - '!apps/mobile/store-assets/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'packages/sync-core/**'
@@ -150,7 +148,7 @@ jobs:
 
           while IFS= read -r -d '' file; do
             case "$file" in
-              *.md|apps/desktop/build/*|apps/mobile/store-assets/*)
+              *.md|apps/desktop/build/*)
                 continue
                 ;;
             esac

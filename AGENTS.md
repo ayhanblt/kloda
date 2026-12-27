@@ -1,6 +1,6 @@
 # Kloda — Project Instructions (V1 Release Mode)
 
-Read order: (1) `AGENTS.md`, (2) `docs/implementation/CURRENT.md`, (3) only the specific ADR (`docs/decisions/`) relevant to the files being modified. Historical evidence and retired harnesses live outside active context in `.local-evidence/evidence-archive-2026-11-25/` and `docs/implementation/archive/` — never load them unless explicitly requested.
+Read order: (1) `AGENTS.md`, (2) `docs/DEVELOPER_NOTES.md` (and `.local-dev/CURRENT.md` when present locally), (3) only the specific ADR (`docs/decisions/`) relevant to the files being modified.
 
 ## 1. Orchestration & Model Routing (User Decision — 2026-12-19)
 
@@ -22,7 +22,7 @@ Read order: (1) `AGENTS.md`, (2) `docs/implementation/CURRENT.md`, (3) only the 
 
 ## 3. Preserved Engineering & Security Standards
 
-- **UI & Code:** Follow [Lovable design](docs/ui/lovable-design-reference.md), maintain `TR`/`EN`/`DE` translation key parity for all static user-facing strings, use Tailwind/NativeWind with shared global CSS (no new inline/page styles), Lucide icons, FSD boundaries (`eslint-plugin-boundaries`), and the 300-effective-line ESLint limit on `.ts`/`.tsx`.
+- **UI & Code:** Maintain `TR`/`EN`/`DE` translation key parity for all static user-facing strings, use Tailwind/NativeWind with shared global CSS (no new inline/page styles), Lucide icons, FSD boundaries (`eslint-plugin-boundaries`), and the 300-effective-line ESLint limit on `.ts`/`.tsx`.
 - **Mobile NativeWind & Bridge Rules:** In NativeWind v4, third-party components such as `expo-image` require explicit `style` (or `cssInterop`) instead of `className` sizing. Keep Expo `AsyncFunction` argument counts strictly identical across JS, Kotlin, and Swift; log caught native errors under `__DEV__` (`console.warn`) instead of swallowing them silently.
 - **Rust CI Gates (`packages/pairing-native`):** Always run `node tools/check-rust-size.mjs` (300-nonblank-line limit on `.rs` files), `cargo fmt --manifest-path packages/pairing-native/Cargo.toml -- --check`, `cargo clippy --manifest-path packages/pairing-native/Cargo.toml --locked --no-default-features --all-targets --features desktop-node -- -D warnings`, and `cargo test --manifest-path packages/pairing-native/Cargo.toml --lib` before committing or pushing any Rust change. When touching `#[cfg(target_os = "windows")]` Rust code, verify every `windows-sys` import path/module against `Cargo.toml` features and existing Windows modules (macOS runners do not typecheck `cfg(target_os = "windows")` blocks).
 - **Desktop CI Gates (`apps/desktop`):** Always run `npm run typecheck --workspace @kloda/desktop` (covers both `tsconfig.json` and `tsconfig.main.json`), `npm run lint --workspace @kloda/desktop`, `npm run test --workspace @kloda/desktop`, and `npm run build --workspace @kloda/desktop` before committing or pushing any `apps/desktop/` or `packages/pairing-native/` change.
@@ -31,4 +31,5 @@ Read order: (1) `AGENTS.md`, (2) `docs/implementation/CURRENT.md`, (3) only the 
   - Retain authorized Desktop native receiver across UI close/blur ([ADR0018](docs/decisions/0018-desktop-background-receiver-lifecycle.md)).
   - Saving/signing in never enables a destination without explicit opt-in ([ADR0023](docs/decisions/0023-explicit-independent-backup-destinations.md)). Never overwrite existing user files; verify SHA-256 and preserve ADR0029 recovery catalog invariants.
   - Release builds must exclude all test/fixture CA markers and include third-party license notices.
-  - Do not push, reset, or run destructive Git/device operations without explicit user confirmation.
+  - **Do not push, reset, or run destructive Git/device operations without explicit user confirmation.**
+- **Local Roadmap Drive Sync:** Whenever `.local-dev/CURRENT.md` is updated before a commit/push and `.local-dev/drive-sync.json` defines `currentDocId`, sync it in place via `gdrive mutate update <currentDocId> .local-dev/CURRENT.md`.
