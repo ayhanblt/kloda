@@ -316,7 +316,12 @@ final class IosFilesQueue {
     lock.lock()
     lastError = error
     if var run = activeRun {
-      run.state = error == nil ? "finished" : (["cancelled", "candidate_stale", "settings_changed"].contains(error!) ? "paused" : "needs_attention")
+      if let error {
+        let isPause = (try? IosSyncEngineClient.classifyError(error, family: IosSyncEngineClient.familyPcDesktop).isPause) ?? false
+        run.state = (isPause || error == "candidate_stale") ? "paused" : "needs_attention"
+      } else {
+        run.state = "finished"
+      }
       run.errorCode = error
       do { try IosSyncJournal().saveFilesRun(run) }
       catch { lastError = "storage_failure" }
@@ -329,6 +334,7 @@ final class IosFilesQueue {
 
   static func failure(_ error: Error) -> IosPairingFailure {
     if let failure = error as? IosPairingFailure { return failure }
+    if let code = IosSyncEngineClient.extractErrorCode(error) { return .native(code) }
     if IosFilesSource.isStorageFull(error) { return .native("local_storage_full") }
     let native = error as NSError
     if native.domain == "KlodaSyncJournal" {

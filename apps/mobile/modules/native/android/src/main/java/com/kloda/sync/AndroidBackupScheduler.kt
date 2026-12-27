@@ -150,9 +150,15 @@ internal object AndroidBackupScheduler {
     if (item.phase != "waiting") return null
     val boot = runCatching { android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT) }.getOrNull()
     val elapsed = android.os.SystemClock.elapsedRealtime()
-    val deadline = item.retryElapsed ?: return System.currentTimeMillis()
-    return if (boot == item.retryBoot && elapsed >= deadline - ScheduledOccurrence.RETRY_MS)
-      Math.addExact(System.currentTimeMillis(), (deadline - elapsed).coerceAtLeast(0)) else System.currentTimeMillis()
+    val now = System.currentTimeMillis()
+    return runCatching {
+      when (val state = item.evaluateRetry(now, elapsed, boot)) {
+        is AndroidSyncEngineClient.RetryState.NotDue -> Math.addExact(now, state.remainingMs.coerceAtLeast(0))
+        is AndroidSyncEngineClient.RetryState.Ready,
+        is AndroidSyncEngineClient.RetryState.Rearmed -> now
+        AndroidSyncEngineClient.RetryState.NotWaiting -> null
+      }
+    }.getOrDefault(now)
   }
 
   fun next(context: Context, binding: String, occurrence: Long, retry: Long?, expectedToken: String?) = synchronized(lock) {

@@ -113,10 +113,11 @@ impl SyncRun {
     pub fn fail(&self, code: &str, clock: &ClockSample) -> Result<Self, EngineError> {
         self.validate()?;
         validate_bounded_text(code, 128)?;
-        if !matches!(self.phase, RunPhase::Running | RunPhase::Waiting)
-            || clock.now_ms < 0
-            || clock.uptime_ms < 0
-        {
+        let phase_ok = matches!(self.phase, RunPhase::Running | RunPhase::Waiting)
+            || (self.family == DestinationFamily::PcDesktop
+                && self.phase == RunPhase::Paused
+                && code == "settings_changed");
+        if !phase_ok || clock.now_ms < 0 || clock.uptime_ms < 0 {
             return Err(EngineError::outcome_unknown());
         }
         let class = classify_error(self.family, code);
@@ -206,7 +207,20 @@ impl SyncRun {
             });
         }
         let class = classify_error(self.family, err);
+        let (used, limit) = if class.is_access_retryable {
+            (self.attempts, MAX_ATTEMPTS)
+        } else {
+            (self.os_attempts, MAX_OS_ATTEMPTS)
+        };
         let mut next = self.clone();
+        if used >= limit {
+            next.phase = RunPhase::Exhausted;
+            next.retry_at_ms = None;
+            next.retry_uptime_ms = None;
+            next.boot_id = None;
+            next.validate()?;
+            return Ok(RetryEvaluation::Rearmed { run: next });
+        }
         if class.is_access_retryable {
             next.attempts += 1;
         } else {

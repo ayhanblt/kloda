@@ -131,11 +131,16 @@ fn settle_one(
                         plan_to_save = Some(plan.clone());
                     }
                 }
+                let paused_resumable = match input.family {
+                    crate::types::DestinationFamily::PcDesktop => {
+                        run.error.as_deref() != Some("settings_changed")
+                    }
+                    _ => run.error.as_deref() == Some("user_pause"),
+                };
                 let advance = matches!(
                     run.phase,
                     RunPhase::Finished | RunPhase::NeedsAttention | RunPhase::Exhausted
-                ) || (run.phase == RunPhase::Paused
-                    && run.error.as_deref() != Some("user_pause"));
+                ) || (run.phase == RunPhase::Paused && !paused_resumable);
                 if advance {
                     let due = input
                         .schedule

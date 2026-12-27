@@ -417,8 +417,7 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
     } catch (error: Throwable) {
       val code = failureCode(error)
       if (code == "owner_deleted") { journal.markDeleted(initial.id); return null }
-      val blocked = code in setOf("source_changed", "source_permission_lost", "snapshot_unavailable", "denied", "revoked",
-        "hash_mismatch", "backup_scope_changed", "backup_path_rejected", "invalid_request", "conflict", "not_found")
+      val blocked = AndroidSyncEngineClient.classifyError(code, AndroidSyncEngineClient.FAMILY_PC_DESKTOP).recordsJobIssue
       journal.update(initial.id, if (blocked) "blocked" else "paused", code)
       errorCode = code
       if (!blocked) throw FilesFailure(code)

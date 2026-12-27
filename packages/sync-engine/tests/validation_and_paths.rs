@@ -173,9 +173,52 @@ fn error_classification_catalog_and_backup_since_policies() {
     );
 
     let pc = classify_error(DestinationFamily::PcDesktop, "remote_unavailable");
-    assert!(pc.is_access_retryable);
+    assert!(pc.is_access_retryable && !pc.records_job_issue);
     assert!(!classify_error(DestinationFamily::PcDesktop, "credential_locked").is_os_retryable);
     assert!(classify_error(DestinationFamily::CloudDav, "credential_locked").is_os_retryable);
+
+    // PcDesktop pause code & non-PC isolation
+    assert!(classify_error(DestinationFamily::PcDesktop, "paused").is_pause);
+    assert!(!classify_error(DestinationFamily::CloudDav, "paused").is_pause);
+    assert!(!classify_error(DestinationFamily::LanSftp, "paused").is_pause);
+
+    // PcDesktop records_job_issue matches the 11 per-file blocking codes only
+    for code in [
+        "source_changed",
+        "source_permission_lost",
+        "snapshot_unavailable",
+        "denied",
+        "revoked",
+        "hash_mismatch",
+        "backup_scope_changed",
+        "backup_path_rejected",
+        "invalid_request",
+        "conflict",
+        "not_found",
+    ] {
+        assert!(
+            classify_error(DestinationFamily::PcDesktop, code).records_job_issue,
+            "expected records_job_issue for {code}"
+        );
+    }
+    for code in [
+        "connection_closed",
+        "lan_unavailable",
+        "remote_unavailable",
+        "os_interrupted",
+        "paused",
+        "cancelled",
+        "settings_changed",
+        "storage_failure",
+        "local_storage_full",
+        "queue_unavailable",
+        "outcome_unknown",
+    ] {
+        assert!(
+            !classify_error(DestinationFamily::PcDesktop, code).records_job_issue,
+            "expected !records_job_issue for {code}"
+        );
+    }
 
     assert!(should_write_recovery_catalog(None, true));
     assert!(should_write_recovery_catalog(Some("review_required"), true));

@@ -109,6 +109,7 @@ enum IosSyncEngineClient {
   static let familyLanSftp = "lan_sftp"
   static let familyLanSmb = "lan_smb"
   static let familyLanFtps = "lan_ftps"
+  static let familyPcDesktop = "pc_desktop"
 
   struct ErrorClass {
     let isAccessRetryable: Bool
@@ -320,10 +321,17 @@ enum IosSyncEngineClient {
     return try engineRunFromJson(obj)
   }
 
-  static func evalRunEvaluateRetry(
+  enum RetryState: Equatable {
+    case notWaiting
+    case notDue(remainingMs: Int64)
+    case rearmed(EngineRun)
+    case ready(EngineRun)
+  }
+
+  static func evalRunRetryState(
     _ run: EngineRun,
     clock: (now: Int64, uptime: Int64, boot: String?)
-  ) throws -> EngineRun? {
+  ) throws -> RetryState {
     let resp = try evalRaw([
       "op": "run_evaluate_retry",
       "run": engineRunToJson(run),
@@ -333,15 +341,37 @@ enum IosSyncEngineClient {
       throw syncEngineError("outcome_unknown")
     }
     switch status {
-    case "not_waiting", "not_due":
-      return nil
-    case "rearmed", "ready":
+    case "not_waiting":
+      return .notWaiting
+    case "not_due":
+      guard let remaining = int64(obj["remaining_ms"]) else {
+        throw syncEngineError("outcome_unknown")
+      }
+      return .notDue(remainingMs: remaining)
+    case "rearmed":
       guard let next = obj["run"] as? [String: Any] else {
         throw syncEngineError("outcome_unknown")
       }
-      return try engineRunFromJson(next)
+      return .rearmed(try engineRunFromJson(next))
+    case "ready":
+      guard let next = obj["run"] as? [String: Any] else {
+        throw syncEngineError("outcome_unknown")
+      }
+      return .ready(try engineRunFromJson(next))
     default:
       throw syncEngineError("outcome_unknown")
+    }
+  }
+
+  static func evalRunEvaluateRetry(
+    _ run: EngineRun,
+    clock: (now: Int64, uptime: Int64, boot: String?)
+  ) throws -> EngineRun? {
+    switch try evalRunRetryState(run, clock: clock) {
+    case .notWaiting, .notDue:
+      return nil
+    case .rearmed(let next), .ready(let next):
+      return next
     }
   }
 

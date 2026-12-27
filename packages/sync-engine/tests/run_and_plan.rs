@@ -437,3 +437,273 @@ fn settle_plans_picks_earliest_due_and_target_and_skips_active_lease() {
         "outcome_unknown"
     );
 }
+
+#[test]
+fn pc_desktop_run_validation_pause_retry_exhaustion_and_settle_plans() {
+    // Target must be 22-char base64url (16 bytes); 43-char and bad tail rejected
+    let mut bad_target = new_run(DestinationFamily::PcDesktop, TARGET_A, "pc-run-1");
+    assert!(bad_target.validate().is_err());
+    bad_target.target = "cccccccccccccccccccccB".into();
+    assert!(bad_target.validate().is_err());
+
+    // Bounded run ID (<= 255 bytes, non-empty, no NUL)
+    let mut bad_id = new_run(DestinationFamily::PcDesktop, TARGET_PC, "");
+    assert!(bad_id.validate().is_err());
+    bad_id.id = "a\0b".into();
+    assert!(bad_id.validate().is_err());
+    bad_id.id = "x".repeat(256);
+    assert!(bad_id.validate().is_err());
+    bad_id.id = "x".repeat(255);
+    bad_id.attempts = 0;
+    assert!(bad_id.validate().is_ok());
+
+    // Non-PC rejects attempts == 0
+    let mut bad_cloud = new_run(DestinationFamily::CloudDav, TARGET_A, RUN_ID_1);
+    bad_cloud.attempts = 0;
+    assert!(bad_cloud.validate().is_err());
+
+    let c = clock(10_000, 10_000, Some("boot-1"));
+    let pc = new_run(DestinationFamily::PcDesktop, TARGET_PC, "pc-run-1");
+
+    // fail("paused") -> Paused, then fail("settings_changed") from Paused -> Paused("settings_changed")
+    let paused = pc.fail("paused", &c).unwrap();
+    assert_eq!(paused.phase, RunPhase::Paused);
+    assert_eq!(paused.error.as_deref(), Some("paused"));
+    assert_eq!(
+        paused.resume_from_user_pause().unwrap().phase,
+        RunPhase::Running
+    );
+    let settings = paused.fail("settings_changed", &c).unwrap();
+    assert_eq!(settings.phase, RunPhase::Paused);
+    assert_eq!(settings.error.as_deref(), Some("settings_changed"));
+    assert_eq!(
+        settings.resume_from_user_pause().unwrap_err().code,
+        "paused"
+    );
+
+    // Non-PC rejects fail("settings_changed") from Paused
+    let cloud_paused = new_run(DestinationFamily::CloudDav, TARGET_A, RUN_ID_1)
+        .fail("user_pause", &c)
+        .unwrap();
+    assert!(cloud_paused.fail("settings_changed", &c).is_err());
+
+    // evaluate_retry when waiting with used == 5 -> Rearmed(Exhausted) instead of error
+    let waiting_cap = SyncRun {
+        phase: RunPhase::Waiting,
+        os_attempts: 5,
+        error: Some("os_interrupted".into()),
+        retry_at_ms: Some(10_000 + OS_RETRY_DELAY_MS),
+        retry_uptime_ms: Some(10_000 + OS_RETRY_DELAY_MS),
+        boot_id: Some("boot-1".into()),
+        ..pc.clone()
+    };
+    let RetryEvaluation::Rearmed { run: exhausted } = waiting_cap
+        .evaluate_retry(&clock(
+            10_000 + OS_RETRY_DELAY_MS,
+            10_000 + OS_RETRY_DELAY_MS,
+            Some("boot-1"),
+        ))
+        .unwrap()
+    else {
+        panic!("expected Rearmed(Exhausted)");
+    };
+    assert_eq!(exhausted.phase, RunPhase::Exhausted);
+    assert!(exhausted.retry_at_ms.is_none());
+
+    // evaluate_retry when waiting with missing boot -> Rearmed(Exhausted("retry_clock_unavailable"))
+    let waiting_one = pc.fail("os_interrupted", &c).unwrap();
+    let RetryEvaluation::Rearmed { run: no_boot } = waiting_one
+        .evaluate_retry(&clock(500_000, 500_000, None))
+        .unwrap()
+    else {
+        panic!("expected Rearmed(Exhausted) for missing boot");
+    };
+    assert_eq!(no_boot.phase, RunPhase::Exhausted);
+    assert_eq!(no_boot.error.as_deref(), Some("retry_clock_unavailable"));
+
+    // finish(true) -> Finished, finish(false) -> Exhausted("review_required")
+    assert_eq!(pc.finish(true, &c).unwrap().phase, RunPhase::Finished);
+    let mismatch = pc.finish(false, &c).unwrap();
+    assert_eq!(mismatch.phase, RunPhase::Exhausted);
+    assert_eq!(mismatch.error.as_deref(), Some("review_required"));
+
+    // settle_plans: Paused("paused") does NOT advance plan; Paused("settings_changed") DOES advance
+    let pc_plan = SyncPlan {
+        target: TARGET_PC.into(),
+        binding: "bind".into(),
+        occurrence_ms: 1_000,
+        due_ms: 1_000,
+        run_id: Some("pc-run-1".into()),
+    };
+    let paused_out = settle_plans(
+        &[DestinationPlanInput {
+            family: DestinationFamily::PcDesktop,
+            target: TARGET_PC.into(),
+            binding: "bind".into(),
+            existing_plan: Some(pc_plan.clone()),
+            existing_run: Some(paused),
+            is_active_lease: false,
+            schedule: ScheduleAdvance::Live {
+                min_period_ms: 900_000,
+            },
+        }],
+        &c,
+        false,
+    )
+    .unwrap();
+    assert!(paused_out.destinations[0].plan_to_save.is_none());
+    assert_eq!(
+        paused_out.selected_plan.as_ref().unwrap().run_id.as_deref(),
+        Some("pc-run-1")
+    );
+
+    let settings_out = settle_plans(
+        &[DestinationPlanInput {
+            family: DestinationFamily::PcDesktop,
+            target: TARGET_PC.into(),
+            binding: "bind".into(),
+            existing_plan: Some(pc_plan.clone()),
+            existing_run: Some(settings),
+            is_active_lease: false,
+            schedule: ScheduleAdvance::Live {
+                min_period_ms: 900_000,
+            },
+        }],
+        &c,
+        false,
+    )
+    .unwrap();
+    let advanced = settings_out.destinations[0].plan_to_save.as_ref().unwrap();
+    assert!(advanced.run_id.is_none());
+    assert_eq!(advanced.due_ms, 910_000);
+
+    // settle_plans: dangling Running -> Waiting(+300_000)
+    let dangling_out = settle_plans(
+        &[DestinationPlanInput {
+            family: DestinationFamily::PcDesktop,
+            target: TARGET_PC.into(),
+            binding: "bind".into(),
+            existing_plan: Some(pc_plan.clone()),
+            existing_run: Some(pc.clone()),
+            is_active_lease: false,
+            schedule: ScheduleAdvance::Live {
+                min_period_ms: 900_000,
+            },
+        }],
+        &c,
+        false,
+    )
+    .unwrap();
+    assert_eq!(
+        dangling_out.destinations[0]
+            .run_to_save
+            .as_ref()
+            .unwrap()
+            .phase,
+        RunPhase::Waiting
+    );
+    assert_eq!(
+        dangling_out.destinations[0]
+            .plan_to_save
+            .as_ref()
+            .unwrap()
+            .due_ms,
+        10_000 + OS_RETRY_DELAY_MS
+    );
+
+    // settle_plans: waiting due -> run_to_save is None, plan due = now
+    let due_out = settle_plans(
+        &[DestinationPlanInput {
+            family: DestinationFamily::PcDesktop,
+            target: TARGET_PC.into(),
+            binding: "bind".into(),
+            existing_plan: Some(pc_plan.clone()),
+            existing_run: Some(waiting_one.clone()),
+            is_active_lease: false,
+            schedule: ScheduleAdvance::Live {
+                min_period_ms: 900_000,
+            },
+        }],
+        &clock(400_000, 400_000, Some("boot-1")),
+        false,
+    )
+    .unwrap();
+    assert!(due_out.destinations[0].run_to_save.is_none());
+    assert_eq!(
+        due_out.destinations[0]
+            .plan_to_save
+            .as_ref()
+            .unwrap()
+            .due_ms,
+        400_000
+    );
+
+    // settle_plans: waiting reboot -> Rearmed + updated due_ms
+    let reboot_out = settle_plans(
+        &[DestinationPlanInput {
+            family: DestinationFamily::PcDesktop,
+            target: TARGET_PC.into(),
+            binding: "bind".into(),
+            existing_plan: Some(pc_plan.clone()),
+            existing_run: Some(waiting_one.clone()),
+            is_active_lease: false,
+            schedule: ScheduleAdvance::Live {
+                min_period_ms: 900_000,
+            },
+        }],
+        &clock(400_000, 1_000, Some("boot-2")),
+        false,
+    )
+    .unwrap();
+    assert_eq!(
+        reboot_out.destinations[0]
+            .run_to_save
+            .as_ref()
+            .unwrap()
+            .boot_id
+            .as_deref(),
+        Some("boot-2")
+    );
+    assert_eq!(
+        reboot_out.destinations[0]
+            .plan_to_save
+            .as_ref()
+            .unwrap()
+            .due_ms,
+        400_000 + OS_RETRY_DELAY_MS
+    );
+
+    // settle_plans: waiting missing boot -> Exhausted + plan advances
+    let missing_boot_out = settle_plans(
+        &[DestinationPlanInput {
+            family: DestinationFamily::PcDesktop,
+            target: TARGET_PC.into(),
+            binding: "bind".into(),
+            existing_plan: Some(pc_plan),
+            existing_run: Some(waiting_one),
+            is_active_lease: false,
+            schedule: ScheduleAdvance::Live {
+                min_period_ms: 900_000,
+            },
+        }],
+        &clock(400_000, 400_000, None),
+        false,
+    )
+    .unwrap();
+    assert_eq!(
+        missing_boot_out.destinations[0]
+            .run_to_save
+            .as_ref()
+            .unwrap()
+            .phase,
+        RunPhase::Exhausted
+    );
+    assert!(
+        missing_boot_out.destinations[0]
+            .plan_to_save
+            .as_ref()
+            .unwrap()
+            .run_id
+            .is_none()
+    );
+}

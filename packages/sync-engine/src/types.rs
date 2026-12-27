@@ -193,23 +193,45 @@ pub fn classify_error(family: DestinationFamily, code: &str) -> ErrorClassificat
         DestinationFamily::PcDesktop => code == "os_interrupted",
         _ => matches!(code, "os_interrupted" | "credential_locked"),
     };
-    let is_pause = matches!(
-        code,
-        "cancelled" | "settings_changed" | "user_pause" | "target_pause"
-    );
+    let is_pause = match family {
+        DestinationFamily::PcDesktop => matches!(
+            code,
+            "cancelled" | "settings_changed" | "user_pause" | "target_pause" | "paused"
+        ),
+        _ => matches!(
+            code,
+            "cancelled" | "settings_changed" | "user_pause" | "target_pause"
+        ),
+    };
     let is_fatal_in_pool = is_access_retryable
         || matches!(
             code,
             "cancelled" | "settings_changed" | "storage_failure" | "local_storage_full"
         );
-    let records_job_issue = !matches!(
-        code,
-        "connection_unavailable"
-            | "lan_unavailable"
-            | "cancelled"
-            | "settings_changed"
-            | "storage_failure"
-    );
+    let records_job_issue = match family {
+        DestinationFamily::PcDesktop => matches!(
+            code,
+            "source_changed"
+                | "source_permission_lost"
+                | "snapshot_unavailable"
+                | "denied"
+                | "revoked"
+                | "hash_mismatch"
+                | "backup_scope_changed"
+                | "backup_path_rejected"
+                | "invalid_request"
+                | "conflict"
+                | "not_found"
+        ),
+        _ => !matches!(
+            code,
+            "connection_unavailable"
+                | "lan_unavailable"
+                | "cancelled"
+                | "settings_changed"
+                | "storage_failure"
+        ),
+    };
     ErrorClassification {
         is_access_retryable,
         is_os_retryable,

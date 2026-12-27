@@ -12,6 +12,7 @@ internal object AndroidSyncEngineClient {
   const val FAMILY_LAN_SFTP = "lan_sftp"
   const val FAMILY_LAN_SMB = "lan_smb"
   const val FAMILY_LAN_FTPS = "lan_ftps"
+  const val FAMILY_PC_DESKTOP = "pc_desktop"
 
   data class ErrorClass(
     val isAccessRetryable: Boolean,
@@ -233,7 +234,14 @@ internal object AndroidSyncEngineClient {
       ).getJSONObject("value"),
     )
 
-  fun evalRunEvaluateRetry(run: EngineRun, clock: EngineClock): EngineRun? {
+  sealed class RetryState {
+    object NotWaiting : RetryState()
+    data class NotDue(val remainingMs: Long) : RetryState()
+    data class Rearmed(val run: EngineRun) : RetryState()
+    data class Ready(val run: EngineRun) : RetryState()
+  }
+
+  fun evalRunRetryState(run: EngineRun, clock: EngineClock): RetryState {
     val value = evalRaw(
       JSONObject()
         .put("op", "run_evaluate_retry")
@@ -241,11 +249,20 @@ internal object AndroidSyncEngineClient {
         .put("clock", engineClockToJson(clock)),
     ).getJSONObject("value")
     return when (value.getString("status")) {
-      "not_waiting", "not_due" -> null
-      "rearmed", "ready" -> engineRunFromJson(value.getJSONObject("run"))
+      "not_waiting" -> RetryState.NotWaiting
+      "not_due" -> RetryState.NotDue(value.getLong("remaining_ms"))
+      "rearmed" -> RetryState.Rearmed(engineRunFromJson(value.getJSONObject("run")))
+      "ready" -> RetryState.Ready(engineRunFromJson(value.getJSONObject("run")))
       else -> throw FilesFailure("outcome_unknown")
     }
   }
+
+  fun evalRunEvaluateRetry(run: EngineRun, clock: EngineClock): EngineRun? =
+    when (val state = evalRunRetryState(run, clock)) {
+      RetryState.NotWaiting, is RetryState.NotDue -> null
+      is RetryState.Rearmed -> state.run
+      is RetryState.Ready -> state.run
+    }
 
   fun evalRunFinish(run: EngineRun, countsMatch: Boolean, clock: EngineClock): EngineRun =
     engineRunFromJson(
