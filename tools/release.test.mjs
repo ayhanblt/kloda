@@ -98,3 +98,23 @@ test('planCommands supports Option B (--publish-store) with zero GitHub artifact
   assert(winDispatch.args.includes('upload_artifact=false'));
   assert(!steps.some((s) => s.kind === 'windows-fetch-and-purge'));
 });
+
+test('planCommands inserts release-git step before gh dispatch when --push and bump are set', () => {
+  const withPush = planCommands({
+    targets: ['android', 'windows'],
+    mobileVersion: '1.0.3',
+    desktopVersion: '1.0.6',
+    bump: 'patch',
+    push: true,
+  });
+  const gitIdx = withPush.findIndex((s) => s.kind === 'release-git');
+  const winIdx = withPush.findIndex((s) => s.target === 'windows' && s.cmd === 'gh');
+  assert.equal(gitIdx, 0);
+  assert(winIdx > gitIdx);
+
+  const withoutPush = planCommands({ targets: ['windows'], desktopVersion: '1.0.6', bump: 'patch', push: false });
+  assert(!withoutPush.some((s) => s.kind === 'release-git'));
+
+  const noBump = planCommands({ targets: ['windows'], bump: 'none', push: true });
+  assert(!noBump.some((s) => s.kind === 'release-git'));
+});

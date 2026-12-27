@@ -95,10 +95,15 @@ export function applyVersionUpdates(files, { targets, bump = 'none', mobileVersi
 }
 
 export function planCommands({
-  targets, desktopVersion, withApk = false, skipNative = false,
-  watch = false, publishStore = false, noWait = false, archivePath = '/tmp/Kloda-iOS.xcarchive',
+  targets, desktopVersion, mobileVersion, bump = 'none', push = false, withApk = false,
+  skipNative = false, watch = false, publishStore = false, noWait = false, archivePath = '/tmp/Kloda-iOS.xcarchive',
 }) {
   const steps = [];
+  const hasBump = bump !== 'none' || Boolean(mobileVersion) || Boolean(desktopVersion);
+  if (push && hasBump) {
+    const tags = [mobileVersion ? `mobile-${mobileVersion}` : null, desktopVersion ? `desktop-${desktopVersion}` : null].filter(Boolean).join(', ');
+    steps.push({ target: 'release-git', kind: 'release-git', label: `Commit & push ONLY bumped version files (${tags || bump})` });
+  }
   if (targets.includes('android') || targets.includes('ios')) {
     steps.push({ target: 'mobile-common', cmd: DOPPLER_PREFIX[0], args: [...DOPPLER_PREFIX.slice(1), 'node', 'tools/render-doppler-configs.mjs'] });
   }
@@ -117,12 +122,7 @@ export function planCommands({
     steps.push({ target: 'ios', cmd: 'node', args: ['tools/verify-ios-release.mjs'] });
     steps.push({
       target: 'ios', cmd: DOPPLER_PREFIX[0],
-      args: [
-        ...DOPPLER_PREFIX.slice(1), 'xcodebuild',
-        '-workspace', 'apps/mobile/ios/KlodaSecurePhotosSync.xcworkspace',
-        '-scheme', 'KlodaSecurePhotosSync', '-configuration', 'Release',
-        '-destination', 'generic/platform=iOS', '-archivePath', archivePath, 'archive',
-      ],
+      args: [...DOPPLER_PREFIX.slice(1), 'xcodebuild', '-workspace', 'apps/mobile/ios/KlodaSecurePhotosSync.xcworkspace', '-scheme', 'KlodaSecurePhotosSync', '-configuration', 'Release', '-destination', 'generic/platform=iOS', '-archivePath', archivePath, 'archive'],
     });
     steps.push({ target: 'ios', cmd: 'node', args: ['tools/verify-ios-release.mjs', '--app', `${archivePath}/Products/Applications/KlodaSecurePhotosSync.app`] });
   }
@@ -134,18 +134,10 @@ export function planCommands({
     const msixVer = `${desktopVersion ?? '1.0.0'}.0`;
     steps.push({
       target: 'windows', cmd: 'gh',
-      args: [
-        'workflow', 'run', 'release-windows.yml',
-        '-f', `version_msix=${msixVer}`, '-f', 'display_name=Kloda',
-        '-f', 'run_msix_smoke=true', '-f', `publish_store=${publishStore}`,
-        '-f', 'commit_submission=false', '-f', `upload_artifact=${!publishStore}`,
-      ],
+      args: ['workflow', 'run', 'release-windows.yml', '-f', `version_msix=${msixVer}`, '-f', 'display_name=Kloda', '-f', 'run_msix_smoke=true', '-f', `publish_store=${publishStore}`, '-f', 'commit_submission=false', '-f', `upload_artifact=${!publishStore}`],
     });
     if (!publishStore && !noWait) {
-      steps.push({
-        target: 'windows', kind: 'windows-fetch-and-purge',
-        label: 'Wait for release-windows.yml, download MSIX to dist/releases/<stamp>/, and DELETE GitHub artifact immediately',
-      });
+      steps.push({ target: 'windows', kind: 'windows-fetch-and-purge', label: 'Wait for release-windows.yml, download MSIX to dist/releases/<stamp>/, and DELETE GitHub artifact immediately' });
     } else if (publishStore && watch) {
       steps.push({ target: 'windows', cmd: 'sh', args: ['-c', 'sleep 3 && gh run watch "$(gh run list --workflow release-windows.yml --limit 1 --json databaseId --jq .[0].databaseId)"'] });
     }
@@ -154,13 +146,14 @@ export function planCommands({
 }
 
 function parseArgs(argv) {
-  const opts = { bump: 'none', withApk: false, skipNative: false, watch: false, publishStore: false, noWait: false, dryRun: false };
+  const opts = { bump: 'none', push: false, withApk: false, skipNative: false, watch: false, publishStore: false, noWait: false, dryRun: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--targets') opts.targetsRaw = argv[++i];
     else if (arg === '--bump') opts.bump = argv[++i];
     else if (arg === '--mobile-version') opts.mobileVersion = argv[++i];
     else if (arg === '--desktop-version') opts.desktopVersion = argv[++i];
+    else if (arg === '--push') opts.push = true;
     else if (arg === '--with-apk') opts.withApk = true;
     else if (arg === '--skip-native') opts.skipNative = true;
     else if (arg === '--watch') opts.watch = true;
@@ -191,6 +184,26 @@ function assertSimPairOff(root) {
   if (/^ON\s*:/m.test(res.stdout)) throw new Error(`sim-pair patch is active! Run '.local-dev/sim-pair.sh off' before releasing.\n${res.stdout}`);
 }
 
+function assertWindowsVersionSynced(root) {
+  const diff = spawnSync('git', ['diff', '--quiet', '--', 'apps/desktop/package.json'], { cwd: root });
+  if (diff.status !== 0) throw new Error('apps/desktop/package.json has uncommitted changes. GitHub Actions builds from origin — commit & push first, or re-run with --push.');
+  const ahead = spawnSync('git', ['rev-list', '--count', '@{u}..HEAD'], { cwd: root, encoding: 'utf8' });
+  if (ahead.status === 0 && Number(ahead.stdout.trim()) > 0) {
+    throw new Error(`Local branch is ${ahead.stdout.trim()} commit(s) ahead of upstream. Push first (or re-run with --push) so Windows CI builds the right version.`);
+  }
+}
+
+function commitAndPushVersionFiles(root, summary) {
+  const candidates = ['apps/mobile/app.json', 'apps/mobile/package.json', 'apps/desktop/package.json', 'apps/desktop/build/kloda-installer.iss'];
+  const changed = candidates.filter((rel) => existsSync(join(root, rel)) && spawnSync('git', ['diff', '--quiet', '--', rel], { cwd: root }).status !== 0);
+  if (changed.length === 0) return;
+  const parts = [summary.mobile ? `mobile ${summary.mobile.to}` : null, summary.desktop ? `desktop ${summary.desktop.to}` : null].filter(Boolean);
+  for (const args of [['add', '--', ...changed], ['commit', '-m', `chore(release): bump ${parts.join(', ')}`], ['push']]) {
+    const res = spawnSync('git', args, { cwd: root, stdio: 'inherit' });
+    if (res.status !== 0) throw new Error(`git ${args[0]} failed with code ${res.status}`);
+  }
+}
+
 function waitForNewWindowsRun(root, dispatchedAtMs, env) {
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
@@ -206,15 +219,12 @@ function waitForNewWindowsRun(root, dispatchedAtMs, env) {
 
 function fetchAndPurgeWindowsArtifact(root, runId, outDir, env) {
   mkdirSync(outDir, { recursive: true });
-  const watchRes = spawnSync('gh', ['run', 'watch', runId, '--exit-status'], { cwd: root, env, stdio: 'inherit' });
-  if (watchRes.status !== 0) throw new Error(`release-windows.yml run ${runId} failed.`);
-  const dlRes = spawnSync('gh', ['run', 'download', runId, '-n', 'windows-store-msix', '-D', outDir], { cwd: root, env, stdio: 'inherit' });
-  if (dlRes.status !== 0) throw new Error(`Failed to download windows-store-msix from run ${runId}.`);
+  if (spawnSync('gh', ['run', 'watch', runId, '--exit-status'], { cwd: root, env, stdio: 'inherit' }).status !== 0) throw new Error(`release-windows.yml run ${runId} failed.`);
+  if (spawnSync('gh', ['run', 'download', runId, '-n', 'windows-store-msix', '-D', outDir], { cwd: root, env, stdio: 'inherit' }).status !== 0) throw new Error(`Failed to download windows-store-msix from run ${runId}.`);
   const listRes = spawnSync('gh', ['api', `repos/{owner}/{repo}/actions/runs/${runId}/artifacts`, '--jq', '.artifacts[] | select(.name=="windows-store-msix") | .id'], { cwd: root, env, encoding: 'utf8' });
   if (listRes.status !== 0) throw new Error(`Failed to list artifacts for run ${runId}: ${listRes.stderr}`);
   for (const id of listRes.stdout.split(/\s+/).filter(Boolean)) {
-    const delRes = spawnSync('gh', ['api', '-X', 'DELETE', `repos/{owner}/{repo}/actions/artifacts/${id}`], { cwd: root, env, stdio: 'inherit' });
-    if (delRes.status !== 0) throw new Error(`Downloaded MSIX, but failed to delete GitHub artifact ${id}!`);
+    if (spawnSync('gh', ['api', '-X', 'DELETE', `repos/{owner}/{repo}/actions/artifacts/${id}`], { cwd: root, env, stdio: 'inherit' }).status !== 0) throw new Error(`Downloaded MSIX, but failed to delete GitHub artifact ${id}!`);
     console.log(`  Purged GitHub artifact ${id} (run ${runId}).`);
   }
 }
@@ -229,14 +239,13 @@ async function promptIfNeeded(opts) {
   } finally { rl.close(); }
 }
 
-function printUsage() {
-  console.log('Usage: npm run release -- --targets <android,ios,macos,windows|mobile|desktop|all> [--bump none|patch|minor|major] [--mobile-version X.Y.Z] [--desktop-version X.Y.Z] [--with-apk] [--skip-native] [--publish-store] [--watch] [--no-wait] [--dry-run]');
-}
-
 async function main() {
   const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
   const rawOpts = await promptIfNeeded(parseArgs(process.argv.slice(2)));
-  if (rawOpts.help || !rawOpts.targetsRaw) { printUsage(); process.exit(rawOpts.help ? 0 : 1); }
+  if (rawOpts.help || !rawOpts.targetsRaw) {
+    console.log('Usage: npm run release -- --targets <android,ios,macos,windows|mobile|desktop|all> [--bump none|patch|minor|major] [--mobile-version X.Y.Z] [--desktop-version X.Y.Z] [--push] [--with-apk] [--skip-native] [--publish-store] [--watch] [--no-wait] [--dry-run]');
+    process.exit(rawOpts.help ? 0 : 1);
+  }
   const targets = parseTargets(rawOpts.targetsRaw);
   const paths = {
     appJson: join(root, 'apps/mobile/app.json'), mobilePkg: join(root, 'apps/mobile/package.json'),
@@ -247,22 +256,18 @@ async function main() {
   };
   const files = {};
   for (const [k, p] of Object.entries(paths)) if (existsSync(p)) files[k] = readFileSync(p, 'utf8');
-  const { updated, summary } = applyVersionUpdates(files, {
-    targets, bump: rawOpts.bump, mobileVersion: rawOpts.mobileVersion, desktopVersion: rawOpts.desktopVersion,
-  });
+  const { updated, summary } = applyVersionUpdates(files, { targets, bump: rawOpts.bump, mobileVersion: rawOpts.mobileVersion, desktopVersion: rawOpts.desktopVersion });
   const archivePath = '/tmp/Kloda-iOS.xcarchive';
   const steps = planCommands({
-    targets, desktopVersion: summary.desktop?.to, withApk: rawOpts.withApk,
-    skipNative: rawOpts.skipNative, watch: rawOpts.watch, publishStore: rawOpts.publishStore, noWait: rawOpts.noWait, archivePath,
+    targets, desktopVersion: summary.desktop?.to, mobileVersion: summary.mobile?.to, bump: rawOpts.bump, push: rawOpts.push,
+    withApk: rawOpts.withApk, skipNative: rawOpts.skipNative, watch: rawOpts.watch, publishStore: rawOpts.publishStore, noWait: rawOpts.noWait, archivePath,
   });
 
   console.log(`\nKloda Release Plan — targets: ${targets.join(', ')}${rawOpts.dryRun ? ' (DRY RUN)' : ''}`);
   if (summary.mobile) console.log(`  Mobile : ${summary.mobile.from} -> ${summary.mobile.to} (Android code ${summary.mobile.androidCode}, iOS build ${summary.mobile.iosBuild})`);
   if (summary.desktop) console.log(`  Desktop: ${summary.desktop.from} -> ${summary.desktop.to} (MSIX ${summary.desktop.msix})`);
   console.log('Steps:');
-  for (const [idx, s] of steps.entries()) {
-    console.log(`  ${idx + 1}. [${s.target}] ${s.kind ? s.label : `${s.cwd ? `(cd ${s.cwd}) ` : ''}${s.cmd} ${s.args.join(' ')}`}`);
-  }
+  for (const [idx, s] of steps.entries()) console.log(`  ${idx + 1}. [${s.target}] ${s.kind ? s.label : `${s.cwd ? `(cd ${s.cwd}) ` : ''}${s.cmd} ${s.args.join(' ')}`}`);
   if (rawOpts.dryRun) return;
 
   assertSimPairOff(root);
@@ -274,20 +279,18 @@ async function main() {
 
   let dispatchedAtMs = 0;
   for (const s of steps) {
-    if (s.kind === 'windows-fetch-and-purge') {
-      const runId = waitForNewWindowsRun(root, dispatchedAtMs, env);
-      fetchAndPurgeWindowsArtifact(root, runId, outDir, env);
-      continue;
+    if (s.kind === 'release-git') { commitAndPushVersionFiles(root, summary); continue; }
+    if (s.kind === 'windows-fetch-and-purge') { fetchAndPurgeWindowsArtifact(root, waitForNewWindowsRun(root, dispatchedAtMs, env), outDir, env); continue; }
+    if (s.target === 'windows' && s.cmd === 'gh' && s.args[0] === 'workflow') {
+      if (!rawOpts.push) assertWindowsVersionSynced(root);
+      dispatchedAtMs = Date.now();
     }
-    if (s.target === 'windows' && s.cmd === 'gh' && s.args[0] === 'workflow') dispatchedAtMs = Date.now();
     console.log(`\n>>> [${s.target}] ${s.cmd} ${s.args.join(' ')}`);
     const res = spawnSync(s.cmd, s.args, { cwd: s.cwd ? join(root, s.cwd) : root, env, stdio: 'inherit' });
     if (res.status !== 0) throw new Error(`Step failed (${s.target}): ${s.cmd} exited with code ${res.status}`);
   }
 
-  const copyIfExists = (src, name) => {
-    if (existsSync(src)) { copyFileSync(src, join(outDir, name)); console.log(`  Collected: ${join(outDir, name)}`); }
-  };
+  const copyIfExists = (src, name) => { if (existsSync(src)) { copyFileSync(src, join(outDir, name)); console.log(`  Collected: ${join(outDir, name)}`); } };
   console.log('\nRelease Artifacts:');
   if (targets.includes('android')) {
     copyIfExists(join(root, 'apps/mobile/android/app/build/outputs/bundle/release/app-release.aab'), `Kloda-${summary.mobile.to}-android.aab`);

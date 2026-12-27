@@ -1,6 +1,6 @@
-# Kloda Masaüstü Mağaza Dağıtım Rehberi
+# Kloda Mağaza Dağıtım Rehberi
 
-Bu doküman Kloda Desktop (`1.X.X`) uygulamasının **Windows (Microsoft Store MSIX)** ve **macOS (Mac App Store)** dağıtım adımlarını özetler.
+Bu doküman Kloda uygulamasının 4 mağaza platformu (**Windows Microsoft Store**, **macOS Mac App Store**, **Android Google Play**, **iOS App Store Connect**) için açık kaynak uyumlu paketleme ve dağıtım adımlarını özetler. Tüm kişisel sertifika, anahtar ve ortam değerleri repo dışında (Keychain / Doppler) tutulur.
 
 ---
 
@@ -15,28 +15,16 @@ Microsoft Store'a yüklenen `.msix` paketi **imzasız** yüklenir; Microsoft Sto
    - `MSIX_PUBLISHER_DISPLAY_NAME` (örn. `Ayhan Bulut`)
    - `MSIX_DISPLAY_NAME` (isteğe bağlı, varsayılan: `Kloda`)
 3. **Doppler (Yerel Windows 11 Derlemesi İçin):**
-   - Doppler'a `KLODA_MSIX_PACKAGE_NAME`, `KLODA_MSIX_PUBLISHER`, `KLODA_MSIX_PUBLISHER_DISPLAY_NAME` ve isteğe bağlı `KLODA_MSIX_DISPLAY_NAME` anahtarlarını ekleyin.
+   - `KLODA_MSIX_PACKAGE_NAME`, `KLODA_MSIX_PUBLISHER`, `KLODA_MSIX_PUBLISHER_DISPLAY_NAME`, `KLODA_MSIX_DISPLAY_NAME` ve `KLODA_REMOTE_SIGNALING_URL` anahtarlarını ekleyin.
 4. **Otomatik Paketleme & İndirme (Varsayılan — \$0 / Entra ID Gerekmez):**
-   - `npm run release -- --targets windows --bump patch` komutu GitHub Actions (`release-windows.yml`) iş akışını tetikler, temiz Windows runner smoke testinin bitmesini bekler, `.msix` paketini yerel `dist/releases/<tarih>/` klasörüne indirir ve **aynı saniye GitHub Actions artifact'ını API ile siler**.
-   - *(Opsiyonel — Entra ID mevcutsa)* `--publish-store` bayrağı ile `msstore` CLI doğrudan Partner Center'a **Taslak (`--noCommit`)** yükleme yapar ve GitHub'da artifact bırakmaz. Bunun için GitHub Actions → **Settings → Secrets and variables → Actions** altına:
-     - **Secrets:** `PARTNER_CENTER_TENANT_ID`, `PARTNER_CENTER_SELLER_ID`, `PARTNER_CENTER_CLIENT_ID`, `PARTNER_CENTER_CLIENT_SECRET`
-     - **Variable:** `MSSTORE_PRODUCT_ID` (Partner Center Product ID, örn. `9N...`)
-5. **Paketleme Komutları:**
-   - **Tek komutlu hibrit orkestratör (önerilen):**
-     ```bash
-     npm run release -- --targets windows --bump patch
-     # veya birden fazla hedef:
-     npm run release -- --targets android,ios,macos,windows --bump patch
-     # Entra ID varsa doğrudan Partner Center Taslak yükleme:
-     npm run release -- --targets windows --bump patch --publish-store --watch
-     ```
-   - **CI üzerinden manuel:** GitHub Actions → **Windows Store MSIX Release** (`release-windows.yml`) iş akışını `version_msix` (`1.X.X.0`) ile tetikleyin veya `windows-v*` etiketi (`git tag windows-v1.X.X`) gönderin.
-   - **Yerel Windows 11 makinede:**
-     ```powershell
-     npm run build --workspace @kloda/desktop
-     node tools/build-desktop-release.mjs --skip-installer
-     doppler run -- npm run package:msix --workspace @kloda/desktop
-     ```
+   - `npm run release -- --targets windows --bump patch --push` komutu sürümü artırıp `origin`'e gönderdikten sonra `.github/workflows/release-windows.yml` iş akışını tetikler, temiz Windows runner smoke testinin bitmesini bekler, `.msix` paketini yerel `dist/releases/<tarih>/` klasörüne indirir ve **aynı saniye GitHub Actions artifact'ını API ile siler**.
+   - *(Opsiyonel — Entra ID mevcutsa)* `--publish-store` bayrağı ile `msstore` CLI doğrudan Partner Center'a **Taslak (`--noCommit`)** yükleme yapar ve GitHub'da artifact bırakmaz (`PARTNER_CENTER_TENANT_ID`, `PARTNER_CENTER_SELLER_ID`, `PARTNER_CENTER_CLIENT_ID`, `PARTNER_CENTER_CLIENT_SECRET` secret'ları + `MSSTORE_PRODUCT_ID` değişkeni).
+5. **Yerel Windows 11 Makinede Derleme:**
+   ```powershell
+   npm run build --workspace @kloda/desktop
+   node tools/build-desktop-release.mjs --skip-installer
+   doppler run -- npm run package:msix --workspace @kloda/desktop
+   ```
 6. **Teknik Not (AppContainer / VFS):** `installation_windows_path.rs` (`GetCurrentPackageFamilyName`) ve `desktop-profile.ts` (`isMsixLocalCacheRedirect`), MSIX çalışırken depolama kökünü otomatik olarak `%LOCALAPPDATA%\Packages\<PFN>\LocalCache\Local\com.kloda.desktop` altına yönlendirir.
 
 ---
@@ -44,13 +32,12 @@ Microsoft Store'a yüklenen `.msix` paketi **imzasız** yüklenir; Microsoft Sto
 ## 2. macOS — Mac App Store (`MAS`)
 
 Mac App Store **App Sandbox (`com.apple.security.app-sandbox`)** zorunlu kılar.
-- `apps/desktop/electron/runtime/security-bookmarks.ts` modülü, kullanıcının seçtiği yedekleme ve hedef klasörleri için macOS **Security-Scoped Bookmarks** (`securityScopedBookmarks: true` + `startAccessingSecurityScopedResource`) kaydeder ve her açılışta geri yükler.
+- `apps/desktop/electron/runtime/security-bookmarks.ts`, kullanıcının seçtiği klasörler için macOS **Security-Scoped Bookmarks** kaydeder ve her açılışta geri yükler.
 - `apps/desktop/build/macos-mas.entitlements.plist` ve `macos-mas-inherit.entitlements.plist` App Sandbox + yerel ağ + kullanıcı seçili dosya/bookmark yetkilerini tanımlar.
 
 1. **Apple Developer Portal Hazırlığı:**
-   - **Certificates:** `Apple Distribution` (veya `3rd Party Mac Developer Application`) + `3rd Party Mac Developer Installer` sertifikalarını Keychain'e yükleyin.
-   - **Identifier & Provisioning Profile:** `com.kloda.desktop` App ID için **App Sandbox / App Groups** yetkili bir **Mac App Store Provisioning Profile** (`.provisionprofile`) indirin.
-   - **App Store Connect:** macOS uygulaması olarak `com.kloda.desktop` kaydını oluşturun.
+   - **Certificates:** `Apple Distribution` + `3rd Party Mac Developer Installer` sertifikalarını Keychain'e yükleyin.
+   - **Provisioning Profile:** `com.kloda.desktop` App ID için **Mac App Store Provisioning Profile** (`.provisionprofile`) indirin.
 2. **İmzalı `.pkg` Üretimi:**
    ```bash
    npm run build --workspace @kloda/desktop
@@ -61,4 +48,59 @@ Mac App Store **App Sandbox (`com.apple.security.app-sandbox`)** zorunlu kılar.
    npm run package:mas --workspace @kloda/desktop
    ```
    - Çıktı: `apps/desktop/dist/release/mas/Kloda-1.X.X-mas-arm64.pkg`
-3. **Yükleme:** **Transporter** uygulaması veya `xcrun altool --upload-app -f apps/desktop/dist/release/mas/Kloda-1.X.X-mas-arm64.pkg -t macos ...` ile App Store Connect'e gönderin.
+   - Yükleme: **Transporter** veya `xcrun altool --upload-app -f <pkg_path> -t macos ...`
+   - *(Önerilen)* Yerel git-dışı `release.local.json` yapılandırması ile bu değişkenleri tanımlayıp `npm run release -- --targets macos --bump patch` çalıştırabilirsiniz.
+
+---
+
+## 3. Android — Google Play (`.aab`)
+
+Android sürümü `apps/mobile` (`com.kloda.app`) üzerinden derlenir ve masaüstünden bağımsız sürüm hattını takip eder (`apps/mobile/app.json`, `apps/mobile/package.json`, `versionCode` / `versionName`).
+
+1. **Doppler Anahtarları (repo dışında tutulur):**
+   - İmzalama: `KLODA_ANDROID_KEYSTORE`, `KLODA_ANDROID_STORE_PASSWORD`, `KLODA_ANDROID_KEY_ALIAS`, `KLODA_ANDROID_KEY_PASSWORD`
+   - Ağ & Reklam: `KLODA_REMOTE_SIGNALING_URL`, `ADMOB_ANDROID_APP_ID`, `EXPO_PUBLIC_ADMOB_ANDROID_INTERSTITIAL_ID`
+2. **Kontroller & Paketleme:**
+   - Orkestratör (önerilen):
+     ```bash
+     npm run release -- --targets android --bump patch
+     # İsteğe bağlı doğrudan test .apk çıktısı ile:
+     npm run release -- --targets android --bump patch --with-apk
+     ```
+   - Yapılan otomatik kontroller: `tools/render-doppler-configs.mjs`, `tools/build-native-android.mjs`, `:native:testDebugUnitTest`, **16 KB ELF hizalama** (`python3 tools/check-android-elf-alignment.py`), imzalı `bundleRelease` (ve opsiyonel `assembleRelease` + `tools/check-android-apk.py`).
+3. **Google Play Notu:** Kapalı Test'te (Closed Testing) `versionCode +1` ile yeni `.aab` yüklemek 14 günlük test sayacını sıfırlamaz.
+
+---
+
+## 4. iOS — App Store Connect (`.xcarchive`)
+
+iOS sürümü Android ile ortak mobil sürüm numarasını (`1.X.X`) kullanır; `CURRENT_PROJECT_VERSION` (build number) her yüklemede `+1` artar.
+
+1. **Doppler Anahtarları (repo dışında tutulur):**
+   - `APPLE_TEAM_ID`, `KLODA_REMOTE_SIGNALING_URL`, `ADMOB_IOS_APP_ID`, `EXPO_PUBLIC_ADMOB_IOS_INTERSTITIAL_ID`
+2. **Kontroller & Arşivleme:**
+   - Orkestratör (önerilen):
+     ```bash
+     npm run release -- --targets ios --bump patch
+     ```
+   - Yapılan otomatik kontroller: `tools/render-doppler-configs.mjs`, `tools/build-native-ios.mjs`, arşiv öncesi ve sonrası `node tools/verify-ios-release.mjs` (`UIScene`, gömülü signaling URL, test CA temizliği).
+   - Çıktı: `/tmp/Kloda-iOS.xcarchive` — **Xcode Organizer** veya **Transporter** ile App Store Connect'e gönderilir.
+
+---
+
+## 5. Tek Komutlu Hibrit Sürüm Orkestratörü (`npm run release`)
+
+Günlük commit'lerde sürüm artırılmaz; sürüm yalnızca mağaza paketi çıkarırken güncellenir:
+
+```bash
+# Planı değiştirmeden önizle:
+npm run release -- --targets all --bump patch --dry-run
+
+# Android (yerel) + Windows MSIX (CI, sürüm dosyalarını commit+push edip derle ve artifact'ı anında sil):
+npm run release -- --targets android,windows --bump patch --push
+
+# Yalnızca JS/UI değiştiyse native Rust derlemesini atla:
+npm run release -- --targets android --bump none --skip-native
+```
+
+- `--push` verilmeden `windows` hedefi çalıştırılırsa `tools/release.mjs`, `apps/desktop/package.json` üzerinde commit/push edilmemiş değişiklik olup olmadığını kontrol eder ve eski sürümden MSIX basılmasını otomatik engeller.
