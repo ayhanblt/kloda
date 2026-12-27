@@ -28,17 +28,22 @@ with tempfile.TemporaryDirectory(prefix="kloda-webdav-") as scratch:
     stub.write_text("import Foundation\nenum IosPairingFailure: Error { case native(String) }\n"
         + "enum IosWebDavClient {\n" + encode + "}\nenum IosCloudTarget {\n" + kinds + "}\nextension IosSyncJournal {\n" + "\n".join(
         f"  func {name}() throws {{}}" for name in [
-            "createFilesJobs", "createFilesRuns", "createPhotos",
+            "createFilesJobs", "createCompletedRevisionCache", "createFilesRuns", "createPhotos",
             "createAutomatic", "createAutomaticPlan"]
     ) + "\n}\n")
     binary = root / "ios-webdav-checks"
-    sources = [native / name for name in ["IosSyncJournal.swift", "IosWebDavProfile.swift",
+    sync_engine_lib = repo / "target/debug/libkloda_sync_engine.a"
+    subprocess.run(["rustup", "run", "1.99.0", "cargo", "rustc", "--locked",
+        "--manifest-path", str(repo / "Cargo.toml"), "-p", "kloda_sync_engine",
+        "--lib", "--crate-type", "staticlib"], check=True, cwd=repo)
+    sources = [native / name for name in ["IosSyncJournal.swift", "IosSyncEngineClient.swift", "IosWebDavProfile.swift",
         "IosWebDavJournal.swift", "IosWebDavPublication.swift",
         "IosPhotoJson.swift", "IosPhotoManifest.swift", "IosWebDavPhotoManifest.swift",
         "IosWebDavRuns.swift", "IosWebDavSchedule.swift", "IosWebDavPublicationPath.swift", "IosWebDavReviewAuthorization.swift", "IosFilesRestoreJournal.swift", "IosLocalRestorePublication.swift", "IosWebDavRestoreJournal.swift", "IosAutomaticPolicy.swift",
         "IosRecoveryCode.swift", "IosRecoveryCatalog.swift", "IosRecoveryCatalogJournal.swift", "IosRecoveryImportJournal.swift"]]
     subprocess.run(["xcrun", "swiftc", "-swift-version", "5", *map(str, sources), str(stub),
         str(repo / "packages/pairing-native/apple/tests/IosWebDavPublicationChecks.swift"),
+        str(sync_engine_lib),
         "-o", str(binary)], check=True, cwd=repo)
     for mode in ["seed", "reopen"]:
         subprocess.run([str(binary), mode, str(root / "journal.sqlite")], check=True, env={**os.environ,

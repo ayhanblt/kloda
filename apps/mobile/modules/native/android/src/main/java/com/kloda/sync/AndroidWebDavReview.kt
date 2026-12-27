@@ -54,8 +54,17 @@ internal class AndroidWebDavReview(private val context: Context, private val vis
         val journal = AndroidWebDavJournal(owner.writableDatabase)
         val value = journal.find(id) ?: throw FilesFailure("outcome_unknown")
         if (value.phase == "completed" || value.skipped) throw FilesFailure("review_required")
-        if (action == "skip") return@use AndroidWebDavPublication.withJob(id) {
-          current(token); journal.issue(value, value.issue ?: "review_required", true); mapOf("state" to "skipped")
+        if (action == "skip") {
+          val skipPublication = AndroidWebDavPublication(
+            journal = journal,
+            inspect = { _, _ -> throw FilesFailure("invalid_request") },
+            upload = { _, _ -> throw FilesFailure("invalid_request") },
+            move = { _, _ -> throw FilesFailure("invalid_request") },
+            check = { current(token) },
+            complete = { throw FilesFailure("invalid_request") },
+          )
+          skipPublication.review(id, "skip") {}
+          return@use mapOf("state" to "skipped")
         }
         val captured = AndroidWebDavContext.capture(context, journal)
         if (captured.destination.targetId() != value.target || (!explicit && captured.binding != value.binding)) throw FilesFailure("settings_changed")

@@ -20,9 +20,13 @@ with tempfile.TemporaryDirectory(prefix="kloda-catalog-") as scratch:
     stub.write_text("import Foundation\nenum IosPairingFailure: Error { case native(String) }\nstruct IosWebDavReply { var size: Int64 = 0; var sha256 = \"\" }\n"
         + "enum IosWebDavContext { static func restoreTarget(_ target: String) throws -> IosCloudTarget { throw IosPairingFailure.native(\"unsupported\") } }\n"
         + "enum IosCloudTarget {\n" + kinds.group(0) + "  func targetId() throws -> String { \"\" }\n  func transport(snapshots: IosFilesSnapshot, check: @escaping () throws -> Void) throws -> IosBackupTransport {\n    throw IosPairingFailure.native(\"unsupported\")\n  }\n}\n" + protocol.group(0) + "extension IosSyncJournal {\n" + "\n".join(
-        f"  func {name}() throws {{}}" for name in ["createFilesJobs", "createFilesRuns", "createPhotos", "createAutomatic", "createAutomaticPlan"]) + "\n}\n")
+        f"  func {name}() throws {{}}" for name in ["createFilesJobs", "createCompletedRevisionCache", "createFilesRuns", "createPhotos", "createAutomatic", "createAutomaticPlan"]) + "\n}\n")
     binary = root / "ios-catalog-checks"
-    sources = [native / name for name in ["IosSyncJournal.swift", "IosWebDavProfile.swift",
+    sync_engine_lib = repo / "target/debug/libkloda_sync_engine.a"
+    subprocess.run(["rustup", "run", "1.99.0", "cargo", "rustc", "--locked",
+        "--manifest-path", str(repo / "Cargo.toml"), "-p", "kloda_sync_engine",
+        "--lib", "--crate-type", "staticlib"], check=True, cwd=repo)
+    sources = [native / name for name in ["IosSyncJournal.swift", "IosSyncEngineClient.swift", "IosWebDavProfile.swift",
         "IosWebDavJournal.swift", "IosWebDavPublication.swift",
         "IosPhotoJson.swift", "IosPhotoManifest.swift", "IosWebDavPhotoManifest.swift",
         "IosWebDavRuns.swift", "IosWebDavSchedule.swift", "IosWebDavPublicationPath.swift", "IosWebDavReviewAuthorization.swift",
@@ -33,5 +37,6 @@ with tempfile.TemporaryDirectory(prefix="kloda-catalog-") as scratch:
     subprocess.run(["xcrun", "swiftc", "-swift-version", "5", *map(str, sources), str(stub),
         str(repo / "packages/pairing-native/apple/tests/IosRecoveryCatalogChecks.swift"),
         str(repo / "packages/pairing-native/apple/tests/IosRecoveryImportChecks.swift"),
-        str(repo / "packages/pairing-native/apple/tests/IosRecoveryRestoreChecks.swift"), "-o", str(binary)], check=True, cwd=repo)
+        str(repo / "packages/pairing-native/apple/tests/IosRecoveryRestoreChecks.swift"),
+        str(sync_engine_lib), "-o", str(binary)], check=True, cwd=repo)
     subprocess.run([str(binary), str(root / "journal.sqlite")], check=True, timeout=60)

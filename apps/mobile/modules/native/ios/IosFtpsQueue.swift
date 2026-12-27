@@ -213,14 +213,13 @@ final class IosFtpsQueue {
     do {
       try IosWebDavContext.synchronized {
         guard active?.token == value.token else { return }
-        var outcome = error
-        if outcome == nil {
+        let clock = try IosAutomaticClock.read()
+        if let error { value.run = try value.run.failed(error, clock: clock) }
+        else {
           try check(value)
           let counts = try journal().runCounts(value.run.id)
-          if counts["operations"] != counts["completedOperations"] { outcome = "review_required" }
+          value.run = try value.run.finished(countsMatch: counts["operations"] == counts["completedOperations"], clock: clock)
         }
-        if let outcome { value.run = try value.run.failed(outcome, clock: IosAutomaticClock.read()) }
-        else { value.run.phase = "finished"; value.run.error = nil }
         try journal().saveRun(value.run)
         if value.run.phase == "waiting", !value.run.automatic, foreground { arm(value) }
         else { active = nil; value.lease?.cancel(); deliver = true }
@@ -278,6 +277,8 @@ final class IosFtpsQueue {
       return result
     }
   }
-  static func code(_ error: Error) -> String { (error as? IosFtpsFailure)?.code ?? IosFilesQueue.failure(error).code }
+  static func code(_ error: Error) -> String {
+    (error as? IosFtpsFailure)?.code ?? IosSyncEngineClient.extractErrorCode(error) ?? IosFilesQueue.failure(error).code
+  }
 }
 #endif

@@ -60,6 +60,7 @@ const expectedExports = [
     'open', 'status', 'scan', 'approve', 'deny', 'cancel', 'resume', 'removePairing',
     'transfer', 'setForeground', 'setDeviceName', 'setCellularAllowed', 'setRemoteEnabled', 'close',
   ].map((n) => `Java_com_kloda_sync_KlodaPairingJni_${n}`),
+  ...['create', 'nextAction', 'reportOutcome', 'destroy', 'eval'].map((n) => `Java_com_kloda_sync_SyncEngineJni_${n}`),
   ...(useSmb ? ['publish', 'publishBound', 'readBound', 'openSession', 'publishSession', 'closeSession'].map((n) => `Java_com_kloda_sync_SmbNativeEngine_${n}`) : []),
   ...(useSftp ? ['publishBound', 'readBound', 'probeFingerprint', 'openSession', 'publishSession', 'closeSession'].map((n) => `Java_com_kloda_sync_SftpNativeEngine_${n}`) : []),
   ...(useFtps ? ['publishBound', 'readBound', 'openSession', 'publishSession', 'closeSession'].map((n) => `Java_com_kloda_sync_FtpsNativeEngine_${n}`) : []),

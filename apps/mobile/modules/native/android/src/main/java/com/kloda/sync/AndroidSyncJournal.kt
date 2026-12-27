@@ -89,7 +89,7 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
     database.execSQL("CREATE TABLE owner_deleted (job TEXT PRIMARY KEY REFERENCES files_job(id))")
   }
 
-  fun reconcileSourceFiles(sourceId: String, treeReference: String, files: Sequence<QueuedSourceFile>): Int = synchronized(sourceLock) {
+  fun reconcileSourceFiles(sourceId: String, treeReference: String, files: Sequence<QueuedSourceFile>, filtered: Boolean = false): Int = synchronized(sourceLock) {
     val database = writableDatabase
     database.beginTransaction()
     try {
@@ -106,10 +106,12 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
         }
         count++
       }
-      database.execSQL("""UPDATE files_job SET state='blocked',error_code='source_changed'
-        WHERE source_id=? AND state NOT IN ('completed','skipped') AND NOT EXISTS(SELECT 1 FROM queued_source_file q
-        WHERE q.source_id=files_job.source_id AND q.reference=files_job.reference AND q.available=1
-        AND q.tree_reference=files_job.tree_reference)""", arrayOf(sourceId))
+      if (!filtered) {
+        database.execSQL("""UPDATE files_job SET state='blocked',error_code='source_changed'
+          WHERE source_id=? AND state NOT IN ('completed','skipped') AND NOT EXISTS(SELECT 1 FROM queued_source_file q
+          WHERE q.source_id=files_job.source_id AND q.reference=files_job.reference AND q.available=1
+          AND q.tree_reference=files_job.tree_reference)""", arrayOf(sourceId))
+      }
       database.setTransactionSuccessful()
       count
     } finally { database.endTransaction() }

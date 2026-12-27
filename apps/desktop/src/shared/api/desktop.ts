@@ -128,6 +128,8 @@ declare global {
         setAutostart(enabled: boolean): Promise<BackgroundStatus>;
         setRemotePcAccess?(enabled: boolean): Promise<BackgroundStatus>;
         quit(): Promise<void>;
+        confirmQuit?(confirmed: boolean): Promise<void>;
+        onQuitPrompt?(listener: (payload: { active: boolean }) => void): () => void;
       };
       devices?: {
         list(after?: string): Promise<PairedDevicesPage>;

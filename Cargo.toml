@@ -6,6 +6,7 @@ members = [
     "packages/sftp-native",
     "packages/ftps-native",
     "packages/s3-native",
+    "packages/sync-engine",
     "packages/kloda-core",
 ]
 

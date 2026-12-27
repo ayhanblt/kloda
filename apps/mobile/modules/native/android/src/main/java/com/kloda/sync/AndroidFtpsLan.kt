@@ -39,53 +39,87 @@ internal class AndroidFtpsLan(context: Context) : AutoCloseable {
     return true
   }
 
-  fun publish(profiles: AndroidFtpsProfiles, job: FtpsUpload, snapshot: ParcelFileDescriptor,
-    completedSource: (() -> Boolean)? = null, currentSource: () -> Boolean) {
+  fun hasReusableSession(job: FtpsUpload): Boolean {
+    val reused = activeSession ?: return false
+    val ok = reused.target == job.target && reused.context == job.context &&
+      runCatching { routeValid(job.target.address, reused, force = true) }.getOrDefault(false)
+    if (!ok) closeSession()
+    return ok
+  }
+
+  fun openActiveSession(profiles: AndroidFtpsProfiles, job: FtpsUpload, currentSource: () -> Boolean) {
     if (Looper.myLooper() == Looper.getMainLooper()) throw FtpsFailure("worker_required")
     if (Build.VERSION.SDK_INT < 33) throw FtpsFailure("lan_unavailable")
     job.validate()
     val captured = profiles.capture() ?: throw FtpsFailure("profile_missing")
     if (captured.profile.target != job.target || captured.context != job.context || !currentSource()) throw FtpsFailure("context_changed")
-    var alreadyInserted = false
-    val reused = activeSession
-    if (reused != null && reused.target == job.target && reused.context == job.context &&
-      runCatching { routeValid(job.target.address, reused, force = true) }.getOrDefault(false)) {
-      val currentFn = { currentSource() && routeValid(job.target.address, reused) }
-      try {
-        val result = profiles.publishSession(reused.handle, job, snapshot,
-          connect = { address, port -> connectData(job.target, address, port, currentFn) },
-          currentSourceAndRoute = currentFn,
-          completedSource = { routeValid(job.target.address, reused, force = true) && (completedSource ?: currentSource)() },
-          alreadyInserted = false, allowPreAckRetry = true)
-        if (!result.retryNeeded) return
-        closeSession()
-        alreadyInserted = true
-      } catch (error: FtpsFailure) {
-        closeSession()
-        throw error
-      }
-    } else {
-      closeSession()
-    }
+    val binding = routes.snapshot(job.target.address)
+    val socket = openBoundSocket(job.target.address, job.target.port, binding, currentSource)
+    val openCheck = { currentSource() && routes.snapshot(job.target.address) == binding }
+    val handle = profiles.openSession(job, socket,
+      connect = { address, port -> connectData(job.target, address, port, openCheck) },
+      currentSourceAndRoute = openCheck)
+    activeSession = ActiveSession(handle, job.target, job.context, binding, SystemClock.elapsedRealtime())
+  }
+
+  fun transferActiveSession(profiles: AndroidFtpsProfiles, job: FtpsUpload, snapshot: ParcelFileDescriptor,
+    currentSource: () -> Boolean): LanNativeTransferResult {
+    val session = activeSession ?: throw FtpsFailure("lan_unavailable")
+    val currentFn = { currentSource() && routeValid(job.target.address, session) }
+    return profiles.transferSession(session.handle, job, snapshot,
+      connect = { address, port -> connectData(job.target, address, port, currentFn) },
+      currentSourceAndRoute = currentFn)
+  }
+
+  fun completeActiveSession(profiles: AndroidFtpsProfiles, job: FtpsUpload, completedSource: () -> Boolean) {
+    val session = activeSession ?: throw FtpsFailure("context_changed")
+    profiles.completeJob(job) { routeValid(job.target.address, session, force = true) && completedSource() }
+  }
+
+  fun publish(profiles: AndroidFtpsProfiles, job: FtpsUpload, snapshot: ParcelFileDescriptor,
+    completedSource: (() -> Boolean)? = null, currentSource: () -> Boolean) {
+    if (Looper.myLooper() == Looper.getMainLooper()) throw FtpsFailure("worker_required")
+    if (Build.VERSION.SDK_INT < 33) throw FtpsFailure("lan_unavailable")
+    job.validate()
+    val reusable = hasReusableSession(job)
+    var lastTransferCause: Exception? = null
     try {
-      val binding = routes.snapshot(job.target.address)
-      val socket = openBoundSocket(job.target.address, job.target.port, binding, currentSource)
-      val openCheck = { currentSource() && routes.snapshot(job.target.address) == binding }
-      val handle = profiles.openSession(job, socket,
-        connect = { address, port -> connectData(job.target, address, port, openCheck) },
-        currentSourceAndRoute = openCheck)
-      val opened = ActiveSession(handle, job.target, job.context, binding, SystemClock.elapsedRealtime())
-      activeSession = opened
-      val currentFn = { currentSource() && routeValid(job.target.address, opened) }
-      profiles.publishSession(handle, job, snapshot,
-        connect = { address, port -> connectData(job.target, address, port, currentFn) },
-        currentSourceAndRoute = currentFn,
-        completedSource = { routeValid(job.target.address, opened, force = true) && (completedSource ?: currentSource)() },
-        alreadyInserted = alreadyInserted, allowPreAckRetry = false)
-    } catch (error: Exception) {
-      closeSession()
-      if (alreadyInserted) profiles.markIssue(job, 8)
-      throw error
+      AndroidSyncEngineClient.runLanPublish(
+        family = AndroidSyncEngineClient.FAMILY_LAN_FTPS,
+        jobId = job.id,
+        target = job.target.archiveId(),
+        binding = job.context,
+        reuseKnown = false,
+        alreadyInserted = false,
+        allowPreAckRetry = reusable,
+        hasOpenSession = reusable,
+        errorCode = { (it as? FtpsFailure)?.code ?: AndroidFtpsQueue.code(it as? Exception ?: RuntimeException(it)) },
+        handlers = AndroidSyncEngineClient.LanPublishHandlers(
+          checkContext = {
+            val captured = profiles.capture() ?: throw FtpsFailure("profile_missing")
+            if (captured.profile.target != job.target || captured.context != job.context || !currentSource()) {
+              throw FtpsFailure("context_changed")
+            }
+          },
+          checkPrior = { AndroidSyncEngineClient.LanPriorResult.None },
+          verifyRemoteCompleted = { false },
+          validateSource = {},
+          recordVerification = { _, _ -> },
+          insertJob = { profiles.validateAndInsert(job) },
+          openSession = { openActiveSession(profiles, job, currentSource) },
+          closeSession = { closeSession() },
+          executeTransfer = {
+            val res = transferActiveSession(profiles, job, snapshot, currentSource)
+            lastTransferCause = res.cause
+            if (res.nativeCode == 0) AndroidSyncEngineClient.LanTransferResult.Transferred
+            else AndroidSyncEngineClient.LanTransferResult.NativeFailed(res.nativeCode, res.hadWireAck)
+          },
+          completeJob = { completeActiveSession(profiles, job, completedSource ?: currentSource) },
+          markIssue = { code -> profiles.markIssue(job, code) },
+        ),
+      )
+    } catch (error: AndroidSyncEngineClient.LanEngineFailure) {
+      throw FtpsFailure(error.code, error.jobId).also { f -> (lastTransferCause ?: error.cause)?.let(f::initCause) }
     }
   }
 

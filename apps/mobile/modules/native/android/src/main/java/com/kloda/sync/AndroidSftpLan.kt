@@ -39,47 +39,81 @@ internal class AndroidSftpLan(context: Context) : AutoCloseable {
     return true
   }
 
-  fun publish(profiles: AndroidSftpProfiles, job: SftpUpload, snapshot: ParcelFileDescriptor,
-    completedSource: (() -> Boolean)? = null, currentSource: () -> Boolean) {
+  fun hasReusableSession(job: SftpUpload): Boolean {
+    val reused = activeSession ?: return false
+    val ok = reused.target == job.target && reused.context == job.context &&
+      runCatching { routeValid(job.target.address, reused, force = true) }.getOrDefault(false)
+    if (!ok) closeSession()
+    return ok
+  }
+
+  fun openActiveSession(profiles: AndroidSftpProfiles, job: SftpUpload, currentSource: () -> Boolean) {
     if (Looper.myLooper() == Looper.getMainLooper()) throw SftpFailure("worker_required")
     if (Build.VERSION.SDK_INT < 33) throw SftpFailure("lan_unavailable")
     job.validate()
     val captured = profiles.capture() ?: throw SftpFailure("profile_missing")
     if (captured.profile.target != job.target || captured.context != job.context || !currentSource()) throw SftpFailure("context_changed")
-    var alreadyInserted = false
-    val reused = activeSession
-    if (reused != null && reused.target == job.target && reused.context == job.context &&
-      runCatching { routeValid(job.target.address, reused, force = true) }.getOrDefault(false)) {
-      try {
-        val result = profiles.publishSession(reused.handle, job, snapshot,
-          currentSourceAndRoute = { currentSource() && routeValid(job.target.address, reused) },
-          completedSource = { routeValid(job.target.address, reused, force = true) && (completedSource ?: currentSource)() },
-          alreadyInserted = false, allowPreAckRetry = true)
-        if (!result.retryNeeded) return
-        closeSession()
-        alreadyInserted = true
-      } catch (error: SftpFailure) {
-        closeSession()
-        throw error
-      }
-    } else {
-      closeSession()
+    val binding = routes.snapshot(job.target.address)
+    val socket = openBoundSocket(job.target.address, job.target.port, binding, currentSource)
+    val handle = profiles.openSession(job, socket) { currentSource() && routes.snapshot(job.target.address) == binding }
+    activeSession = ActiveSession(handle, job.target, job.context, binding, SystemClock.elapsedRealtime())
+  }
+
+  fun transferActiveSession(profiles: AndroidSftpProfiles, job: SftpUpload, snapshot: ParcelFileDescriptor,
+    currentSource: () -> Boolean): LanNativeTransferResult {
+    val session = activeSession ?: throw SftpFailure("lan_unavailable")
+    return profiles.transferSession(session.handle, job, snapshot) {
+      currentSource() && routeValid(job.target.address, session)
     }
-    var opened: ActiveSession? = null
+  }
+
+  fun completeActiveSession(profiles: AndroidSftpProfiles, job: SftpUpload, completedSource: () -> Boolean) {
+    val session = activeSession ?: throw SftpFailure("context_changed")
+    profiles.completeJob(job) { routeValid(job.target.address, session, force = true) && completedSource() }
+  }
+
+  fun publish(profiles: AndroidSftpProfiles, job: SftpUpload, snapshot: ParcelFileDescriptor,
+    completedSource: (() -> Boolean)? = null, currentSource: () -> Boolean) {
+    if (Looper.myLooper() == Looper.getMainLooper()) throw SftpFailure("worker_required")
+    if (Build.VERSION.SDK_INT < 33) throw SftpFailure("lan_unavailable")
+    job.validate()
+    val reusable = hasReusableSession(job)
     try {
-      val binding = routes.snapshot(job.target.address)
-      val socket = openBoundSocket(job.target.address, job.target.port, binding, currentSource)
-      val handle = profiles.openSession(job, socket) { currentSource() && routes.snapshot(job.target.address) == binding }
-      opened = ActiveSession(handle, job.target, job.context, binding, SystemClock.elapsedRealtime())
-      activeSession = opened
-      profiles.publishSession(handle, job, snapshot,
-        currentSourceAndRoute = { currentSource() && routeValid(job.target.address, opened) },
-        completedSource = { routeValid(job.target.address, opened, force = true) && (completedSource ?: currentSource)() },
-        alreadyInserted = alreadyInserted, allowPreAckRetry = false)
-    } catch (error: Exception) {
-      closeSession()
-      if (alreadyInserted) profiles.markIssue(job, 8)
-      throw error
+      AndroidSyncEngineClient.runLanPublish(
+        family = AndroidSyncEngineClient.FAMILY_LAN_SFTP,
+        jobId = job.id,
+        target = job.target.archiveId(),
+        binding = job.context,
+        reuseKnown = false,
+        alreadyInserted = false,
+        allowPreAckRetry = reusable,
+        hasOpenSession = reusable,
+        errorCode = { (it as? SftpFailure)?.code ?: AndroidSftpQueue.code(it as? Exception ?: RuntimeException(it)) },
+        handlers = AndroidSyncEngineClient.LanPublishHandlers(
+          checkContext = {
+            val captured = profiles.capture() ?: throw SftpFailure("profile_missing")
+            if (captured.profile.target != job.target || captured.context != job.context || !currentSource()) {
+              throw SftpFailure("context_changed")
+            }
+          },
+          checkPrior = { AndroidSyncEngineClient.LanPriorResult.None },
+          verifyRemoteCompleted = { false },
+          validateSource = {},
+          recordVerification = { _, _ -> },
+          insertJob = { profiles.validateAndInsert(job) },
+          openSession = { openActiveSession(profiles, job, currentSource) },
+          closeSession = { closeSession() },
+          executeTransfer = {
+            val res = transferActiveSession(profiles, job, snapshot, currentSource)
+            if (res.nativeCode == 0) AndroidSyncEngineClient.LanTransferResult.Transferred
+            else AndroidSyncEngineClient.LanTransferResult.NativeFailed(res.nativeCode, res.hadWireAck)
+          },
+          completeJob = { completeActiveSession(profiles, job, completedSource ?: currentSource) },
+          markIssue = { code -> profiles.markIssue(job, code) },
+        ),
+      )
+    } catch (error: AndroidSyncEngineClient.LanEngineFailure) {
+      throw SftpFailure(error.code, error.jobId).also { f -> error.cause?.let(f::initCause) }
     }
   }
 

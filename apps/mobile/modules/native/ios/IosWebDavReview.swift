@@ -52,11 +52,16 @@ final class IosWebDavReview {
         let journal = try IosWebDavJournal.open()
         guard let value = try journal.find(id), value.phase != "completed", !value.skipped else { throw IosWebDavFailure.code("review_required") }
         if action == "skip" {
-          return try IosWebDavPublication.withJob(id) {
-            try self.current(token, visible: visible)
-            try journal.issue(value, code: value.issue ?? "review_required", skipped: true)
-            return ["state": "skipped"]
-          }
+          let skipper = IosWebDavPublication(
+            journal: journal,
+            inspect: { _, _ in throw IosWebDavFailure.code("invalid_request") },
+            upload: { _, _ in throw IosWebDavFailure.code("invalid_request") },
+            move: { _, _ in throw IosWebDavFailure.code("invalid_request") },
+            check: { try self.current(token, visible: visible) },
+            complete: { _ in throw IosWebDavFailure.code("invalid_request") }
+          )
+          _ = try skipper.review(id, action: "skip") { _ in }
+          return ["state": "skipped"]
         }
         guard let profile = try IosWebDavVault.read(), try profile.targetId() == value.target else { throw IosWebDavFailure.code("settings_changed") }
         let binding = try IosWebDavContext.capture(profile, journal: journal)

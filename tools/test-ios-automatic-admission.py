@@ -15,7 +15,7 @@ for protocol in ['WebDav', 'Smb', 'Sftp']:
     source = native / ('Ios' + protocol + 'AutomaticCoordinator.swift'); inputs.append(source)
     text = source.read_text(); begin = text[text.index('  private func begin('):text.index('  private func future(')]
     # Normalize names only; execute the production branch/ordering/catch logic without UIKit or OS side effects.
-    begin = begin.replace('IosWebDavContext', 'FixtureContext').replace('Ios' + protocol, 'Fixture')
+    begin = begin.replace('IosWebDavContext', 'FixtureContext').replace('IosCloudTarget', 'FixtureProfile').replace('Ios' + protocol, 'Fixture')
     begin = begin.replace('FixtureFailure(code: ', 'FixtureFailure.code(')
     for control in [True, False]:
         body = begin

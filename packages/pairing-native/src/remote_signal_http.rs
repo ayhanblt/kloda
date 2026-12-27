@@ -6,7 +6,10 @@ use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, RootCertStore};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 use tokio::net::TcpStream;
+
+const SIGNAL_HTTP_TIMEOUT: Duration = Duration::from_secs(5);
 
 static HTTPS_CONFIG: LazyLock<Arc<ClientConfig>> = LazyLock::new(|| {
     let mut roots = RootCertStore::empty();
@@ -71,11 +74,17 @@ pub(super) async fn post_json<I: Serialize, O: for<'de> Deserialize<'de>>(
     path: &str,
     payload: &I,
 ) -> Result<O> {
+    post_json_with_timeout(base, path, payload, SIGNAL_HTTP_TIMEOUT).await
+}
+
+async fn post_json_with_timeout<I: Serialize, O: for<'de> Deserialize<'de>>(
+    base: &str,
+    path: &str,
+    payload: &I,
+    timeout: Duration,
+) -> Result<O> {
     let ep = parse_endpoint(base)?;
     let bytes = serde_json::to_vec(payload).map_err(|_| PairingError::InvalidRequest)?;
-    let stream = TcpStream::connect((ep.host.as_str(), ep.port))
-        .await
-        .map_err(|_| PairingError::RemoteUnavailable)?;
     let host_header = if (ep.https && ep.port == 443) || (!ep.https && ep.port == 80) {
         ep.host.clone()
     } else {
@@ -90,21 +99,29 @@ pub(super) async fn post_json<I: Serialize, O: for<'de> Deserialize<'de>>(
         .header("connection", "close")
         .body(Body::from(bytes))
         .map_err(|_| PairingError::InvalidRequest)?;
-    let response = if ep.https {
-        let name =
-            ServerName::try_from(ep.host.clone()).map_err(|_| PairingError::RemoteUnavailable)?;
-        let tls = tokio_rustls::TlsConnector::from(HTTPS_CONFIG.clone())
-            .connect(name, stream)
+    let (status, body) = tokio::time::timeout(timeout, async {
+        let stream = TcpStream::connect((ep.host.as_str(), ep.port))
             .await
             .map_err(|_| PairingError::RemoteUnavailable)?;
-        send_http(TokioIo::new(tls), req).await?
-    } else {
-        send_http(TokioIo::new(stream), req).await?
-    };
-    let status = response.status();
-    let body = to_bytes(Body::new(response.into_body()), 64 * 1024)
-        .await
-        .map_err(|_| PairingError::RemoteUnavailable)?;
+        let response = if ep.https {
+            let name = ServerName::try_from(ep.host.clone())
+                .map_err(|_| PairingError::RemoteUnavailable)?;
+            let tls = tokio_rustls::TlsConnector::from(HTTPS_CONFIG.clone())
+                .connect(name, stream)
+                .await
+                .map_err(|_| PairingError::RemoteUnavailable)?;
+            send_http(TokioIo::new(tls), req).await?
+        } else {
+            send_http(TokioIo::new(stream), req).await?
+        };
+        let status = response.status();
+        let body = to_bytes(Body::new(response.into_body()), 64 * 1024)
+            .await
+            .map_err(|_| PairingError::RemoteUnavailable)?;
+        Ok::<_, PairingError>((status, body))
+    })
+    .await
+    .map_err(|_| PairingError::RemoteUnavailable)??;
     if status == StatusCode::TOO_MANY_REQUESTS {
         return Err(PairingError::TurnQuotaExceeded);
     }
@@ -135,4 +152,30 @@ where
         .send_request(req)
         .await
         .map_err(|_| PairingError::RemoteUnavailable)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn post_json_times_out_when_server_stays_silent() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let accept = tokio::spawn(async move {
+            let (_stream, _) = listener.accept().await.expect("accept");
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        });
+        let base = format!("http://{addr}");
+        let res: Result<serde_json::Value> = post_json_with_timeout(
+            &base,
+            "/v1/signal/challenge",
+            &serde_json::json!({}),
+            Duration::from_millis(150),
+        )
+        .await;
+        accept.abort();
+        assert!(matches!(res, Err(PairingError::RemoteUnavailable)));
+    }
 }

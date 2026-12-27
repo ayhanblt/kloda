@@ -1,4 +1,5 @@
-import { Alert } from 'react-native';
+import { useState } from 'react';
+import { ConfirmModal } from '../../../shared/ui/confirm-modal';
 import { useTranslation } from 'react-i18next';
 import { Text } from '../../../shared/ui/text';
 import { MobilePanel } from '../../../widgets/mobile-surface/ui';
@@ -10,11 +11,9 @@ export function WebDavBackupPanel({ tested, testing, saved, onRemoved }: { teste
   const { t } = useTranslation();
   const model = useWebDavBackup();
   const { status, working } = model;
+  const [confirmVisible, setConfirmVisible] = useState(false);
   if (model.needsRecovery) return <RecoveryCodePanel onCancel={model.closeRecovery} onConfirmed={() => { void model.action('enable'); }} />;
-  const confirmRemove = () => Alert.alert(t('ui.conn.removeTitle'), t('ui.conn.removeBody'), [
-    { text: t('ui.conn.cancel'), style: 'cancel' },
-    { text: t('ui.conn.remove'), style: 'destructive', onPress: () => { void model.action('remove').then((ok) => { if (ok) onRemoved?.(); }); } },
-  ], { cancelable: true });
+  const confirmRemove = () => setConfirmVisible(true);
   return <MobilePanel>
     <Text className="text-base font-inter-semibold text-primary-text">{t('destinations.webdav')}</Text>
     <Text className="font-sans text-sm text-secondary-text">{t('destinations.optInHint')}</Text>
@@ -35,5 +34,9 @@ export function WebDavBackupPanel({ tested, testing, saved, onRemoved }: { teste
     {(model.error || status?.errorCode || status?.run?.errorCode || status?.automaticError) && <Text accessibilityRole="alert" className="font-sans text-sm text-danger-text">
       {t(`transfer.errors.${model.error ?? status?.errorCode ?? status?.run?.errorCode ?? status?.automaticError}`, { defaultValue: t('transfer.errors.outcome_unknown') })}
     </Text>}
+    <ConfirmModal visible={confirmVisible} tone="danger" title={t('ui.conn.removeTitle')} description={t('ui.conn.removeBody')} onClose={() => setConfirmVisible(false)} actions={[
+      { label: t('ui.conn.remove'), variant: 'destructive', onPress: () => { setConfirmVisible(false); void model.action('remove').then((ok) => { if (ok) onRemoved?.(); }); } },
+      { label: t('ui.conn.cancel'), variant: 'secondary', onPress: () => setConfirmVisible(false) },
+    ]} />
   </MobilePanel>;
 }

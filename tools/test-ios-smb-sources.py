@@ -16,7 +16,7 @@ root = Path(tempfile.mkdtemp(prefix="kloda-smb-sources16-"))
 print("Evidence: " + str(root), flush=True)
 stub = root / "UnrelatedJournalTables.swift"
 stub.write_text("import Foundation\nextension IosSyncJournal {\n" + "\n".join(
-    f"func {name}() throws {{}}" for name in ["createFilesJobs", "createRestoreIntents", "createFilesRuns", "createPhotos", "createAutomatic", "createAutomaticPlan"]
+    f"func {name}() throws {{}}" for name in ["createFilesJobs", "createCompletedRevisionCache", "createRestoreIntents", "createFilesRuns", "createPhotos", "createAutomatic", "createAutomaticPlan"]
 ) + "\n}\n")
 def run(name, command):
     with (root / (name + ".log")).open("w") as log:
@@ -36,17 +36,20 @@ run("restore-build", ["xcrun", "swiftc", "-swift-version", "5", "-module-cache-p
     repo / "packages/storage-native/apple/tests/IosSmbRestoreChecks.swift", restore_stub, "-o", root / "restore-checks"])
 for mode in ["seed", "reopen"]:
     run("restore-" + mode, [root / "restore-checks", mode, root])
+sync_engine_lib = repo / "target/debug/libkloda_sync_engine.a"
+run("sync-engine-build", ["rustup", "run", "1.99.0", "cargo", "rustc", "--locked",
+    "--manifest-path", repo / "Cargo.toml", "-p", "kloda_sync_engine", "--lib", "--crate-type", "staticlib"])
 photo_stub = root / "PhotoUnrelatedTables.swift"
 photo_stub.write_text(stub.read_text() + "\nenum IosPairingFailure: Error { case native(String) }\n")
-photo_sources = [native / (name + ".swift") for name in ["IosSyncJournal", "IosSmbJournal", "IosSmbPhotosState", "IosSmbCopyRequests", "IosSmbReviewEntries", "IosSmbIssues", "IosSmbUi", "IosSmbRuns", "IosSmbSchedule", "IosAutomaticPolicy", "IosSmbPhotoManifest", "IosPhotoManifest", "IosPhotoJson"]]
-run("photos-build", ["xcrun", "swiftc", "-swift-version", "5", "-module-cache-path", root / "cache", *photo_sources,
-    repo / "packages/storage-native/apple/tests/IosSmbPhotosChecks.swift", photo_stub, "-o", root / "photos-checks"])
+photo_sources = [native / (name + ".swift") for name in ["IosSyncJournal", "IosSyncEngineClient", "IosSmbJournal", "IosSmbPhotosState", "IosSmbCopyRequests", "IosSmbReviewEntries", "IosSmbIssues", "IosSmbUi", "IosSmbRuns", "IosSmbSchedule", "IosAutomaticPolicy", "IosSmbPhotoManifest", "IosPhotoManifest", "IosPhotoJson"]]
+run("photos-build", ["xcrun", "swiftc", "-swift-version", "5", "-D", "KLODA_SYNC_ENGINE_CORE_ONLY", "-module-cache-path", root / "cache", *photo_sources,
+    repo / "packages/storage-native/apple/tests/IosSmbPhotosChecks.swift", photo_stub, sync_engine_lib, "-o", root / "photos-checks"])
 run("photos-codec-authority", [root / "photos-checks", root, repo / "packages/storage-native/fixtures/smb-photo-v1.json"])
 if args.contracts_only:
     print("PASS native contracts; full iOS typecheck deliberately not selected")
     raise SystemExit(0)
 sources = sorted(p for p in native.glob("*.swift") if args.expo_modules or "import ExpoModulesCore" not in p.read_text())
-sources += sorted((native / "NativePairing").glob("*.swift"))
+sources += sorted((native / "NativeCore").glob("*.swift"))
 sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"], text=True).strip()
 expo_flags = []
 if args.expo_modules:
@@ -60,5 +63,5 @@ if args.expo_modules:
     if macro.is_file(): expo_flags += ["-Xfrontend", "-load-plugin-executable", "-Xfrontend", str(macro) + "#ExpoModulesMacros"]
 run("native-simulator-types", ["xcrun", "--sdk", "iphonesimulator", "swiftc", "-swift-version", "5", "-module-cache-path", root / "cache",
     "-sdk", sdk, "-target", "arm64-apple-ios16.4-simulator", *expo_flags, "-D", "KLODA_SMB_NATIVE", "-typecheck",
-    "-import-objc-header", native / "NativePairing/KlodaPairingNative.h", *sources])
+    "-import-objc-header", native / "NativeCore/KlodaPairingNative.h", *sources])
 print("PASS source generation persistence/fences and complete iOS native types; actual bookmark/SMB runtime acceptance remains open")

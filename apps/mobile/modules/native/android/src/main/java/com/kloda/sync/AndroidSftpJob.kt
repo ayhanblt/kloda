@@ -79,7 +79,7 @@ class AndroidSftpJob : JobService() {
               return
             }
             run = candidate
-          } else if (run.phase == "paused" && run.error == "user_pause") run = run.copy(phase = "running", error = null)
+          } else if (run.phase == "paused" && run.error == "user_pause") run = run.resumedFromUserPause()
           else return
         } else run = SftpRun(plan.run ?: UUID.randomUUID().toString(), plan.target, plan.binding, true, plan.occurrence)
         plan to run

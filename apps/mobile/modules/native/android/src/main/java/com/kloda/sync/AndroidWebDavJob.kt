@@ -77,7 +77,7 @@ class AndroidWebDavJob : JobService() {
               return
             }
             run = candidate
-          } else if (run.phase == "paused" && run.error == "user_pause") run = run.copy(phase = "running", error = null)
+          } else if (run.phase == "paused" && run.error == "user_pause") run = AndroidSyncEngineClient.runResumeUserPause(run)
           else return
         } else run = WebDavRun(plan.run ?: UUID.randomUUID().toString(), plan.target, plan.binding, true, plan.occurrence)
         plan to run

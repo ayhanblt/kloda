@@ -4,6 +4,11 @@
     "slug": "kloda",
     "version": "1.0.2",
     "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/adaptive-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#121110"
+    },
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "plugins": [

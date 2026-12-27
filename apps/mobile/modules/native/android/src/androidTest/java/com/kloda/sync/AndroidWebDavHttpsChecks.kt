@@ -38,7 +38,7 @@ internal object AndroidWebDavHttpsChecks {
       check(resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) == 1)
       val photos = AndroidPhotosSources(context)
       val album = photos.albums().single { it["displayName"] == folder }
-      val selection = photos.selectAlbum(album.getValue("id"))!!
+      val selection = photos.selectAlbum(album.getValue("id") as String)!!
       val source = selection.getValue("id"); val tree = selection.getValue("reference")
       val scanned = photos.scan(tree).single { it.reference == uri.toString() }
       check(scanned.size == bytes.size.toLong())

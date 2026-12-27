@@ -24,6 +24,8 @@ const mockRuntime = {
   validateDirectorySources: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
   saveSchedule: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
   saveLiveSchedule: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
+  loadBackupSince: jest.fn<() => Promise<number | null>>().mockResolvedValue(null),
+  saveBackupSince: jest.fn<(epochMs: number | null) => Promise<void>>().mockResolvedValue(undefined),
   saveStorageConfig: jest.fn<() => Promise<void>>().mockResolvedValue(undefined),
 };
 export const nativeRuntime = mockRuntime;

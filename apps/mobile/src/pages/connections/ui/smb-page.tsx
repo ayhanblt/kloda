@@ -1,4 +1,6 @@
-import { Alert, Keyboard, View, TextInput } from 'react-native';
+import { useState } from 'react';
+import { Keyboard, View, TextInput } from 'react-native';
+import { ConfirmModal } from '../../../shared/ui/confirm-modal';
 import { useTranslation } from 'react-i18next';
 import { MobilePanel, MobileSurface } from '../../../widgets/mobile-surface/ui';
 import { FieldLabel } from '../../../shared/ui/field-info-tooltip';
@@ -9,6 +11,7 @@ import { useSmbBackup } from '../../../features/backup-setup/model/use-smb-backu
 
 export function SmbPage({ onBack }: { onBack: () => void }) {
   const { t } = useTranslation(), m = useSmbBackup(), colors = useThemeColors();
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const ready = m.status?.supported === true;
   const fields = { address:'server',port:'port',share:'share',root:'folder',username:'username',domain:'domain',password:'password' } as const;
   const optionalFields = new Set<string>(['root', 'domain']);
@@ -37,10 +40,7 @@ export function SmbPage({ onBack }: { onBack: () => void }) {
         <Text accessibilityLiveRegion="polite" className="font-sans text-sm text-secondary-text">{t(m.status.enabled ? 'destinations.enabled' : 'destinations.disabled')}</Text>
         <PairingButton variant="secondary" disabled={m.working} label={t(m.status.enabled ? 'destinations.disable' : 'destinations.enableSaved')} onPress={() => { void m.action(m.status?.enabled ? 'disable' : 'enable'); }} />
         {m.status.enabled && <PairingButton variant="secondary" disabled={m.working} label={t(m.status.running ? 'destinations.smb.pause' : 'destinations.smb.run')} onPress={() => { void m.action(m.status?.running ? 'pause' : 'run'); }} />}
-        <PairingButton variant="destructive" disabled={m.working} label={t('ui.conn.remove')} onPress={() => Alert.alert(t('ui.conn.removeTitle'), t('ui.conn.removeBody'), [
-          { text: t('ui.conn.cancel'), style: 'cancel' },
-          { text: t('ui.conn.remove'), style: 'destructive', onPress: () => { void m.action('remove'); } },
-        ], { cancelable: true })} />
+        <PairingButton variant="destructive" disabled={m.working} label={t('ui.conn.remove')} onPress={() => setConfirmRemove(true)} />
       </>}
       {m.status?.run && <>
         <Text className="font-sans text-sm text-secondary-text">{t('destinations.smb.lastRun')}</Text>
@@ -51,5 +51,9 @@ export function SmbPage({ onBack }: { onBack: () => void }) {
       </>}
       {(m.error || m.status?.run?.errorCode || m.status?.automaticError) && <Text accessibilityRole="alert" className="font-sans text-sm text-danger-text">{t(`destinations.smb.errors.${m.error ?? m.status?.run?.errorCode ?? m.status?.automaticError}`,{ defaultValue:t(`transfer.errors.${m.error ?? m.status?.run?.errorCode ?? m.status?.automaticError}`,{ defaultValue:t('transfer.errors.outcome_unknown') }) })}</Text>}
     </MobilePanel>
+    <ConfirmModal visible={confirmRemove} tone="danger" title={t('ui.conn.removeTitle')} description={t('ui.conn.removeBody')} onClose={() => setConfirmRemove(false)} actions={[
+      { label: t('ui.conn.remove'), variant: 'destructive', onPress: () => { setConfirmRemove(false); void m.action('remove'); } },
+      { label: t('ui.conn.cancel'), variant: 'secondary', onPress: () => setConfirmRemove(false) },
+    ]} />
   </MobileSurface>;
 }

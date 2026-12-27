@@ -93,7 +93,8 @@ extension IosWebDavJournal {
           throw IosWebDavFailure.code("outcome_unknown")
         }
         let source = text(7) ?? ""
-        guard UUID(uuidString: source)?.uuidString.lowercased() == source, let identity = text(6) else { continue }
+        guard source.range(of: "\\A[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]\\z", options: .regularExpression) != nil,
+          let identity = text(6) else { continue }
         result.append(IosWebDavUpload(id: id, target: target, binding: Self.importedBinding, source: source, reference: path,
           relativePath: path, revision: Self.importedBinding, snapshot: "", sha256: sha256, size: sqlite3_column_int64(row, 4),
           phase: "completed", kind: kind, sourceIdentity: identity))

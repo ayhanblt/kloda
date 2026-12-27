@@ -147,10 +147,17 @@ internal object AndroidFtpsScheduler {
   fun reconcileAsync(context: Context, clockChanged: Boolean = false) {
     Thread({ reconcile(context.applicationContext, clockChanged) }, "kloda-ftps-reconcile").start()
   }
-  private fun next(context: Context, now: Long, previous: Long? = null): Long =
+  private fun scheduleSpec(context: Context, now: Long, existingOccurrence: Long?): AndroidSyncEngineClient.ScheduleSpec =
     if (AndroidBackupScheduler.mode(context) == "live") {
-      if (previous == null) now else Math.addExact(maxOf(now, previous), JobInfo.getMinPeriodMillis())
-    } else AndroidBackupScheduler.nextScheduled(context, maxOf(now, previous ?: now))
+      AndroidSyncEngineClient.ScheduleSpec.Live(JobInfo.getMinPeriodMillis())
+    } else {
+      AndroidSyncEngineClient.ScheduleSpec.Scheduled(
+        nextFromNowMs = AndroidBackupScheduler.nextScheduled(context, now),
+        nextAfterOccurrenceMs = existingOccurrence?.let { AndroidBackupScheduler.nextScheduled(context, maxOf(now, it)) },
+      )
+    }
+  private fun toEnginePlan(plan: FtpsPlan) = AndroidSyncEngineClient.EnginePlan(plan.target, plan.binding, plan.occurrence, plan.due, plan.run)
+  private fun fromEnginePlan(plan: AndroidSyncEngineClient.EnginePlan) = FtpsPlan(plan.target, plan.binding, plan.occurrence, plan.due, plan.run)
   fun reconcile(context: Context, clockChanged: Boolean = false, self: String? = null): Unit = synchronized(lock) {
     try {
       if (!AndroidFtpsRuntime.supported()) { cancel(context); return@synchronized }
@@ -164,37 +171,29 @@ internal object AndroidFtpsScheduler {
           if (sources.sources.isEmpty()) { cancel(context); return@source null }
           val binding = header.revision
           val clock = FtpsRun.clock(context)
-          var plan = queue.schedule.read()?.takeIf { it.target == header.target && it.binding == binding }
-          if (plan == null) {
-            val due = next(context, clock.now); plan = FtpsPlan(header.target, binding, due, due)
-            queue.schedule.save(plan)
-          }
-          val id = plan.run
-          if (id != null) {
-            var run = queue.runs.read(id = id)
-            if (run != null) {
-              if (run.target != plan.target || run.binding != plan.binding || !run.automatic || run.occurrence != plan.occurrence) throw FilesFailure("outcome_unknown")
-              if (AndroidFtpsRuntime.hasAutomatic(id)) return@source null
-              if (run.phase == "running") { run = run.failed("os_interrupted", clock); queue.runs.save(run) }
-              if (run.phase == "waiting") {
-                val transition = run.retried(clock)
-                if (transition != null && transition.phase != "running") { run = transition; queue.runs.save(run) }
-                if (run.phase == "waiting") {
-                  val revised = plan.copy(due = Math.addExact(clock.now, maxOf(0, run.retryElapsed!! - clock.elapsed)))
-                  queue.schedule.save(revised, plan); plan = revised
-                }
-              }
-              if (run.phase in setOf("finished", "needs_attention", "exhausted") || (run.phase == "paused" && run.error != "user_pause")) {
-                val due = next(context, clock.now, plan.occurrence)
-                val revised = FtpsPlan(plan.target, plan.binding, due, due)
-                queue.schedule.save(revised, plan); plan = revised
-              }
-            }
-          } else if (clockChanged && plan.due > clock.now) {
-            val due = next(context, clock.now); val revised = plan.copy(occurrence = due, due = due)
-            queue.schedule.save(revised, plan); plan = revised
-          }
-          plan
+          val existingPlan = queue.schedule.read()?.takeIf { it.target == header.target && it.binding == binding }
+          val existingRun = existingPlan?.run?.let { queue.runs.read(id = it) }
+          val isActiveLease = existingPlan?.run?.let { AndroidFtpsRuntime.hasAutomatic(it) } == true
+          val settled = AndroidSyncEngineClient.evalSettlePlans(
+            listOf(
+              AndroidSyncEngineClient.EnginePlanInput(
+                family = AndroidSyncEngineClient.FAMILY_LAN_FTPS,
+                target = header.target,
+                binding = binding,
+                existingPlan = existingPlan?.let(::toEnginePlan),
+                existingRun = existingRun?.toEngineRun(),
+                isActiveLease = isActiveLease,
+                schedule = scheduleSpec(context, clock.now, existingPlan?.occurrence),
+              ),
+            ),
+            clock.toEngineClock(),
+            clockChanged,
+          )
+          val dest = settled.destinations.firstOrNull() ?: return@source null
+          if (dest.effectivePlan == null) return@source null
+          dest.runToSave?.let { queue.runs.save(FtpsRun.fromEngineRun(it)) }
+          dest.planToSave?.let { queue.schedule.save(fromEnginePlan(it), dest.expectedPlan?.let(::fromEnginePlan)) }
+          settled.selectedPlan?.let(::fromEnginePlan)
         } ?: return@run
         val scheduler = context.getSystemService(JobScheduler::class.java)
         if (!projects(context, resolve(context, scheduler), plan, self)) dispatch(context, scheduler, plan, maxOf(0, plan.due - System.currentTimeMillis()))
@@ -351,7 +350,7 @@ internal object AndroidFtpsScheduler {
   fun defer(context: Context, expected: FtpsPlan, token: String?, live: () -> Boolean) = synchronized(lock) {
     if (live() && current(context, token)) run {
       val schedule = AndroidFtpsRuntime.queue(context).schedule
-      schedule.save(expected.copy(due = Math.addExact(System.currentTimeMillis(), 300000L)), expected)
+      schedule.save(fromEnginePlan(AndroidSyncEngineClient.evalDeferPlan(toEnginePlan(expected), System.currentTimeMillis(), 300000L)), expected)
     }
   }
   fun finished(context: Context, expected: FtpsPlan, result: FtpsRun, token: String?, live: () -> Boolean) = synchronized(lock) {
@@ -362,11 +361,14 @@ internal object AndroidFtpsScheduler {
       val header = queue.destination() ?: return@run
       if (header.target != expected.target || header.revision != expected.binding) return@run
       val clock = FtpsRun.clock(context)
-      val plan = when (result.phase) {
-        "waiting" -> expected.copy(due = Math.addExact(clock.now, maxOf(0, result.retryElapsed!! - clock.elapsed)))
-        "paused" -> expected
-        else -> { val due = next(context, clock.now, expected.occurrence); FtpsPlan(expected.target, expected.binding, due, due) }
-      }
+      val plan = fromEnginePlan(
+        AndroidSyncEngineClient.evalFinishPlan(
+          toEnginePlan(expected),
+          result.toEngineRun(),
+          clock.toEngineClock(),
+          scheduleSpec(context, clock.now, expected.occurrence),
+        ),
+      )
       queue.schedule.save(plan, expected)
       report(context, result.error)
     }

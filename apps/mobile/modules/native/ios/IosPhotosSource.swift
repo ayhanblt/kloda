@@ -64,7 +64,7 @@ enum IosPhotosSource {
       return IosPhotosSelection(id: id, reference: reference)
     }
   }
-  static func assets(selection: IosPhotosSelection) throws -> [PHAsset] {
+  static func assets(selection: IosPhotosSelection, sinceMs: Int64? = nil) throws -> [PHAsset] {
     try permission()
     guard try currentSelections().contains(selection) else { throw failure("source_changed") }
     let options = PHFetchOptions()
@@ -77,16 +77,20 @@ enum IosPhotosSource {
       result = PHAsset.fetchAssets(in: album, options: options)
     }
     var assets: [PHAsset] = []
-    result.enumerateObjects { asset, _, _ in assets.append(asset) }
+    result.enumerateObjects { asset, _, _ in
+      guard IosBackupSince.matches(asset: asset, sinceMs: sinceMs) else { return }
+      assets.append(asset)
+    }
     return assets
   }
-  static func estimatedAllSourceBytes(files: [IosFilesSelection]? = nil) -> Int64 {
+  static func estimatedAllSourceBytes(files: [IosFilesSelection]? = nil, sinceMs: Int64? = IosBackupSince.current()) -> Int64 {
     var total: Int64 = 0
     let fileSelections = files ?? ((try? IosFilesSelection.current()) ?? [])
     for source in fileSelections {
       guard let scanned = try? IosSourceScanner().scanDirectory(
         bookmark: source.bookmark,
-        excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id)
+        excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id),
+        sinceMs: sinceMs
       ) else { continue }
       for item in scanned where item.size > 0 { total += item.size }
     }

@@ -26,54 +26,52 @@ internal object AndroidSftpScheduler {
   fun reconcileAsync(context: Context, clockChanged: Boolean = false) {
     Thread({ reconcile(context.applicationContext, clockChanged) }, "kloda-sftp-reconcile").start()
   }
-  private fun next(context: Context, now: Long, previous: Long? = null): Long =
+  private fun scheduleSpec(context: Context, now: Long, existingOccurrence: Long?): AndroidSyncEngineClient.ScheduleSpec =
     if (AndroidBackupScheduler.mode(context) == "live") {
-      if (previous == null) now else Math.addExact(maxOf(now, previous), JobInfo.getMinPeriodMillis())
-    } else AndroidBackupScheduler.nextScheduled(context, maxOf(now, previous ?: now))
+      AndroidSyncEngineClient.ScheduleSpec.Live(JobInfo.getMinPeriodMillis())
+    } else {
+      AndroidSyncEngineClient.ScheduleSpec.Scheduled(
+        nextFromNowMs = AndroidBackupScheduler.nextScheduled(context, now),
+        nextAfterOccurrenceMs = existingOccurrence?.let { AndroidBackupScheduler.nextScheduled(context, maxOf(now, it)) },
+      )
+    }
+  private fun toEnginePlan(plan: SftpPlan) = AndroidSyncEngineClient.EnginePlan(plan.target, plan.binding, plan.occurrence, plan.due, plan.run)
+  private fun fromEnginePlan(plan: AndroidSyncEngineClient.EnginePlan) = SftpPlan(plan.target, plan.binding, plan.occurrence, plan.due, plan.run)
   fun reconcile(context: Context, clockChanged: Boolean = false) = synchronized(lock) {
     try {
       if (!AndroidSftpRuntime.supported()) { cancel(context); return@synchronized }
       if (AndroidBackupScheduler.paused(context)) { cancel(context); return@synchronized }
       run {
         val queue = AndroidSftpRuntime.queue(context)
-        val journal = queue.journal
         val plan = synchronized(AndroidSyncJournal.sourceLock) source@{
           val header = queue.destination() ?: run { cancel(context); return@source null }
           val sources = FilesRunContext.webdav(context)
           if (sources.sources.isEmpty()) { cancel(context); return@source null }
           val binding = header.revision
           val clock = SftpRun.clock(context)
-          var plan = queue.schedule.read()?.takeIf { it.target == header.target && it.binding == binding }
-          if (plan == null) {
-            val due = next(context, clock.now); plan = SftpPlan(header.target, binding, due, due)
-            queue.schedule.save(plan)
-          }
-          val id = plan.run
-          if (id != null) {
-            var run = queue.runs.read(id = id)
-            if (run != null) {
-              if (run.target != plan.target || run.binding != plan.binding || !run.automatic || run.occurrence != plan.occurrence) throw FilesFailure("outcome_unknown")
-              if (AndroidSftpRuntime.hasAutomatic(id)) return@source null
-              if (run.phase == "running") { run = run.failed("os_interrupted", clock); queue.runs.save(run) }
-              if (run.phase == "waiting") {
-                val transition = run.retried(clock)
-                if (transition != null && transition.phase != "running") { run = transition; queue.runs.save(run) }
-                if (run.phase == "waiting") {
-                  val revised = plan.copy(due = Math.addExact(clock.now, maxOf(0, run.retryElapsed!! - clock.elapsed)))
-                  queue.schedule.save(revised, plan); plan = revised
-                }
-              }
-              if (run.phase in setOf("finished", "needs_attention", "exhausted") || (run.phase == "paused" && run.error != "user_pause")) {
-                val due = next(context, clock.now, plan.occurrence)
-                val revised = SftpPlan(plan.target, plan.binding, due, due)
-                queue.schedule.save(revised, plan); plan = revised
-              }
-            }
-          } else if (clockChanged && plan.due > clock.now) {
-            val due = next(context, clock.now); val revised = plan.copy(occurrence = due, due = due)
-            queue.schedule.save(revised, plan); plan = revised
-          }
-          plan
+          val existingPlan = queue.schedule.read()?.takeIf { it.target == header.target && it.binding == binding }
+          val existingRun = existingPlan?.run?.let { queue.runs.read(id = it) }
+          val isActiveLease = existingPlan?.run?.let { AndroidSftpRuntime.hasAutomatic(it) } == true
+          val settled = AndroidSyncEngineClient.evalSettlePlans(
+            listOf(
+              AndroidSyncEngineClient.EnginePlanInput(
+                family = AndroidSyncEngineClient.FAMILY_LAN_SFTP,
+                target = header.target,
+                binding = binding,
+                existingPlan = existingPlan?.let(::toEnginePlan),
+                existingRun = existingRun?.toEngineRun(),
+                isActiveLease = isActiveLease,
+                schedule = scheduleSpec(context, clock.now, existingPlan?.occurrence),
+              ),
+            ),
+            clock.toEngineClock(),
+            clockChanged,
+          )
+          val dest = settled.destinations.firstOrNull() ?: return@source null
+          if (dest.effectivePlan == null) return@source null
+          dest.runToSave?.let { queue.runs.save(SftpRun.fromEngineRun(it)) }
+          dest.planToSave?.let { queue.schedule.save(fromEnginePlan(it), dest.expectedPlan?.let(::fromEnginePlan)) }
+          settled.selectedPlan?.let(::fromEnginePlan)
         } ?: return@run
         val scheduler = context.getSystemService(JobScheduler::class.java)
         val pending = scheduler.getPendingJob(JOB)
@@ -113,23 +111,25 @@ internal object AndroidSftpScheduler {
   fun defer(context: Context, expected: SftpPlan) = synchronized(lock) {
     run {
       val schedule = AndroidSftpRuntime.queue(context).schedule
-      schedule.save(expected.copy(due = Math.addExact(System.currentTimeMillis(), 300000L)), expected)
+      schedule.save(fromEnginePlan(AndroidSyncEngineClient.evalDeferPlan(toEnginePlan(expected), System.currentTimeMillis(), 300000L)), expected)
     }
   }
   fun finished(context: Context, expected: SftpPlan, result: SftpRun, token: String?) = synchronized(lock) {
     if (!current(context, token)) return@synchronized
     run {
       val queue = AndroidSftpRuntime.queue(context)
-      val journal = queue.journal
       if (queue.runs.read(id = result.id) != result) throw FilesFailure("storage_failure")
       val header = queue.destination() ?: return@run
       if (header.target != expected.target || header.revision != expected.binding) return@run
       val clock = SftpRun.clock(context)
-      val plan = when (result.phase) {
-        "waiting" -> expected.copy(due = Math.addExact(clock.now, maxOf(0, result.retryElapsed!! - clock.elapsed)))
-        "paused" -> expected
-        else -> { val due = next(context, clock.now, expected.occurrence); SftpPlan(expected.target, expected.binding, due, due) }
-      }
+      val plan = fromEnginePlan(
+        AndroidSyncEngineClient.evalFinishPlan(
+          toEnginePlan(expected),
+          result.toEngineRun(),
+          clock.toEngineClock(),
+          scheduleSpec(context, clock.now, expected.occurrence),
+        ),
+      )
       queue.schedule.save(plan, expected)
       report(context, result.error)
     }

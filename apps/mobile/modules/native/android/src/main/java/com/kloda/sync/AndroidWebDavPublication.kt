@@ -1,98 +1,189 @@
 package com.kloda.sync
 
-internal class AndroidWebDavPublication(private val journal: AndroidWebDavJournal,
+import org.json.JSONObject
+
+internal class AndroidWebDavPublication(
+  private val journal: AndroidWebDavJournal,
   private val inspect: (String, WebDavUpload) -> String,
   private val upload: (String, WebDavUpload) -> Unit,
-  private val move: (String, String) -> Unit, private val check: () -> Unit,
-  private val complete: (WebDavUpload) -> Unit) {
+  private val move: (String, String) -> Unit,
+  private val check: () -> Unit,
+  private val complete: (WebDavUpload) -> Unit,
+) {
   companion object {
     private val lock = Any()
     private val active = mutableSetOf<String>()
+
+    fun tryAcquireJob(id: String): Boolean = synchronized(lock) { active.add(id) }
+
+    fun releaseJob(id: String) {
+      synchronized(lock) { active.remove(id) }
+    }
+
     fun <T> withJob(id: String, action: () -> T): T {
-      if (!synchronized(lock) { active.add(id) }) throw FilesFailure("backup_busy")
-      try { return action() } finally { synchronized(lock) { active.remove(id) } }
-    }
-    fun temporary(value: WebDavUpload) = value.relativePath.substringBeforeLast('/') + "/.kloda-upload-" + value.id
-  }
-  fun execute(id: String): Boolean = withJob(id) { executeHeld(id) }
-  private fun executeHeld(id: String): Boolean {
-    var value = journal.find(id) ?: throw FilesFailure("outcome_unknown")
-    check()
-    if (value.skipped || value.issue != null) return false
-    val temporary = temporary(value)
-    val destination = journal.publications.read(value)
-    if (value.phase == "completed") {
-      check(); return true
-    }
-    var justUploaded = false
-    if (value.phase == "prepared") {
-      val state = inspect(temporary, value)
-      check()
-      if (state != "missing") throw FilesFailure("review_required")
-      upload(temporary, value)
-      journal.advance(value, "uploaded"); value = value.copy(phase = "uploaded")
-      justUploaded = true
-      check()
-    }
-    if (value.phase in setOf("uploaded", "moving")) {
-      if (!justUploaded && inspect(temporary, value) != "match") throw FilesFailure("review_required")
-      check()
-      if (inspect(destination, value) != "missing") throw FilesFailure("conflict")
-      check()
-      if (value.phase == "uploaded") { journal.advance(value, "moving"); value = value.copy(phase = "moving") }
-      move(temporary, destination)
-      // Store a received mutation ACK even when a settings cancellation arrived concurrently.
-      journal.advance(value, "moved"); value = value.copy(phase = "moved")
-      check()
-    }
-    if (value.phase != "moved" || inspect(destination, value) != "match") throw FilesFailure("review_required")
-    check(); complete(value)
-    return true
-  }
-  fun review(id: String, action: String, validate: (WebDavUpload) -> Unit): Boolean = withJob(id) {
-    check()
-    val value = journal.find(id) ?: throw FilesFailure("outcome_unknown")
-    if (value.phase == "completed" || value.skipped || action !in setOf("recheck", "keep_both", "skip")) throw FilesFailure("review_required")
-    if (action == "skip") { journal.issue(value, value.issue ?: "review_required", true); return@withJob false }
-    try {
-      validate(value); check()
-      if (action == "keep_both") {
-        if (value.phase !in setOf("uploaded", "moving") || value.issue != "conflict" || inspect(temporary(value), value) != "match") throw FilesFailure("review_required")
-        val selected = journal.publications.read(value)
-        val path = if (selected != value.relativePath && inspect(selected, value) == "missing") selected else {
-          if (inspect(selected, value) == "missing") throw FilesFailure("review_required")
-          copyPath(value).also { if (inspect(it, value) != "missing") throw FilesFailure("conflict") }
-        }
-        check(); journal.publications.choose(value, path)
+      if (!tryAcquireJob(id)) throw FilesFailure("backup_busy")
+      try {
+        return action()
+      } finally {
+        releaseJob(id)
       }
-      check(); journal.publications.clearIssue(value); executeHeld(id)
-    } catch (error: Exception) {
-      val code = when {
-        error is FilesFailure -> error.code
-        error is android.database.sqlite.SQLiteException -> "storage_failure"
-        error is SecurityException -> "source_permission_lost"
-        isLocalStorageFull(error) -> "local_storage_full"
-        else -> "outcome_unknown"
-      }
-      journal.find(id)?.takeIf { it.phase != "completed" && !it.skipped }?.let { journal.issue(it, code) }
-      throw FilesFailure(code)
     }
-  }
-  private fun copyPath(value: WebDavUpload): String {
-    val name = value.relativePath.substringAfterLast('/')
-    val split = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
-    val stem = name.substring(0, split); val ext = name.substring(split)
-    val clock = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
-    val suffix = " (Kloda " + clock.format(java.util.Date()) + " " + value.sha256.take(8) + " " + java.util.UUID.randomUUID().toString().take(8) + ")" + ext
-    val limit = 255 - suffix.toByteArray().size
-    val short = StringBuilder()
-    for (point in stem.codePoints().toArray()) {
-      val char = String(Character.toChars(point))
-      if (short.toString().toByteArray().size + char.toByteArray().size > limit) break
-      short.append(char)
-    }
-    if (short.isEmpty()) throw FilesFailure("review_required")
-    return value.relativePath.substringBeforeLast('/') + "/" + short + suffix
+
+    fun temporary(value: WebDavUpload): String =
+      AndroidSyncEngineClient.temporaryPath(value.relativePath, value.id)
   }
 
+  fun execute(id: String): Boolean {
+    val config = JSONObject()
+      .put("session", "cloud_execute")
+      .put("family", AndroidSyncEngineClient.FAMILY_CLOUD_DAV)
+      .put("job_id", id)
+    return drive(id, config, validate = null, isReview = false)
+  }
+
+  fun review(id: String, action: String, validate: (WebDavUpload) -> Unit): Boolean {
+    val config = JSONObject()
+      .put("session", "cloud_review")
+      .put("family", AndroidSyncEngineClient.FAMILY_CLOUD_DAV)
+      .put("job_id", id)
+      .put("action", action)
+    if (action == "keep_both") {
+      config.put("utc_timestamp", AndroidSyncEngineClient.utcTimestampNow())
+      config.put("nonce8", AndroidSyncEngineClient.nonce8())
+    }
+    return drive(id, config, validate = validate, isReview = true)
+  }
+
+  private fun drive(
+    id: String,
+    config: JSONObject,
+    validate: ((WebDavUpload) -> Unit)?,
+    isReview: Boolean,
+  ): Boolean {
+    var holdsLock = false
+    var currentJob: WebDavUpload? = null
+    try {
+      AndroidSyncEngineClient.openSession(config).use { session ->
+        while (true) {
+          val step = session.nextAction()
+          when (step.getString("status")) {
+            "finished" -> {
+              val result = step.getJSONObject("result")
+              return if (isReview) result.getBoolean("executed") else result.getBoolean("executed")
+            }
+            "failed" -> throw FilesFailure(step.getString("code"))
+            "command" -> {
+              val commandId = step.getLong("command_id")
+              val command = step.getJSONObject("command")
+              val type = command.getString("type")
+              val outcome = runCatching {
+                when (type) {
+                  "acquire_job_lock" -> {
+                    val jobId = command.getString("job_id")
+                    if (!tryAcquireJob(jobId)) throw FilesFailure("backup_busy")
+                    holdsLock = true
+                    JSONObject().put("type", "ok")
+                  }
+                  "release_job_lock" -> {
+                    val jobId = command.getString("job_id")
+                    if (holdsLock) {
+                      releaseJob(jobId)
+                      holdsLock = false
+                    }
+                    JSONObject().put("type", "ok")
+                  }
+                  "check_context" -> {
+                    check()
+                    JSONObject().put("type", "ok")
+                  }
+                  "load_job" -> {
+                    val found = journal.find(command.getString("job_id"))
+                    currentJob = found
+                    val path = found?.let { journal.publications.read(it) }
+                    JSONObject()
+                      .put("type", "job_loaded")
+                      .put("job", found?.let(AndroidSyncEngineClient::uploadToJson) ?: JSONObject.NULL)
+                      .put("publication_path", path ?: JSONObject.NULL)
+                  }
+                  "validate_review_source" -> {
+                    val target = AndroidSyncEngineClient.uploadFromJson(command.getJSONObject("job"))
+                    validate?.invoke(target)
+                    JSONObject().put("type", "ok")
+                  }
+                  "validate_source" -> JSONObject().put("type", "ok")
+                  "inspect_remote" -> {
+                    val path = command.getString("path")
+                    val target = AndroidSyncEngineClient.uploadFromJson(command.getJSONObject("job"))
+                    val state = inspect(path, target)
+                    JSONObject().put("type", "remote_inspected").put("state", state)
+                  }
+                  "upload_temp" -> {
+                    val tempPath = command.getString("temp_path")
+                    val target = AndroidSyncEngineClient.uploadFromJson(command.getJSONObject("job"))
+                    upload(tempPath, target)
+                    JSONObject().put("type", "ok")
+                  }
+                  "advance_job_phase" -> {
+                    val jobId = command.getString("job_id")
+                    val toPhase = command.getString("to")
+                    val existing = currentJob?.takeIf { it.id == jobId } ?: journal.find(jobId)
+                      ?: throw FilesFailure("outcome_unknown")
+                    journal.advance(existing, toPhase)
+                    currentJob = existing.copy(phase = toPhase, issue = null)
+                    JSONObject().put("type", "ok")
+                  }
+                  "move_no_overwrite" -> {
+                    move(command.getString("temp_path"), command.getString("destination_path"))
+                    JSONObject().put("type", "ok")
+                  }
+                  "choose_publication_path" -> {
+                    val jobId = command.getString("job_id")
+                    val existing = currentJob?.takeIf { it.id == jobId } ?: journal.find(jobId)
+                      ?: throw FilesFailure("outcome_unknown")
+                    journal.publications.choose(existing, command.getString("path"))
+                    JSONObject().put("type", "ok")
+                  }
+                  "clear_job_issue" -> {
+                    val jobId = command.getString("job_id")
+                    val existing = currentJob?.takeIf { it.id == jobId } ?: journal.find(jobId)
+                      ?: throw FilesFailure("outcome_unknown")
+                    journal.publications.clearIssue(existing)
+                    currentJob = existing.copy(issue = null)
+                    JSONObject().put("type", "ok")
+                  }
+                  "record_issue" -> {
+                    val jobId = command.getString("job_id")
+                    val code = command.getString("code")
+                    val skipped = command.getBoolean("skipped")
+                    journal.find(jobId)?.takeIf { it.phase != "completed" && !it.skipped }?.let {
+                      journal.issue(it, code, skipped)
+                      currentJob = it.copy(issue = code, skipped = skipped)
+                    }
+                    JSONObject().put("type", "ok")
+                  }
+                  "complete_job" -> {
+                    val target = AndroidSyncEngineClient.uploadFromJson(command.getJSONObject("job"))
+                    complete(target)
+                    currentJob = target.copy(phase = "completed", issue = null)
+                    JSONObject().put("type", "ok")
+                  }
+                  else -> throw FilesFailure("invalid_request")
+                }
+              }.getOrElse { error ->
+                JSONObject()
+                  .put("type", "failed")
+                  .put("code", AndroidSyncEngineClient.errorCode(error))
+              }
+              session.reportOutcome(commandId, outcome)
+            }
+            else -> throw FilesFailure("outcome_unknown")
+          }
+        }
+      }
+    } finally {
+      if (holdsLock) {
+        releaseJob(id)
+      }
+    }
+  }
 }

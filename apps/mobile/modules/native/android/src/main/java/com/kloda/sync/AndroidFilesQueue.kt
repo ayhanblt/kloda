@@ -33,7 +33,7 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
       runs.begin(record, rebackup, snapshot.binding).also { activeContext = snapshot }
     }
     activeRun = run.id
-    stopped.set(false); pauseCode = "paused"; errorCode = null; transportMode = null; activeRecord = record
+    stopped.set(false); snapshots.resetCancel(); pauseCode = "paused"; errorCode = null; transportMode = null; activeRecord = record
     if (rebackup == null) runCatching { AndroidBackupScheduler.clearExecutionError(context) }
     val observed = status()
     worker = Thread({ AndroidFilesRunWorker(runs, journal, ::checkPaused, ::failureCode,
@@ -135,10 +135,10 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
 
   private fun sources(): Map<String, String> = activeContext?.sources ?: throw FilesFailure("queue_unavailable")
 
-  private fun checkSource(job: FilesJob) {
+  private fun checkSource(job: FilesJob, allowFiltered: Boolean = false) {
     checkPaused()
     if (sources()[job.sourceId] != job.treeReference) throw FilesFailure("source_permission_lost")
-    if (!journal.sourceAvailable(job)) throw FilesFailure("source_changed")
+    if (!allowFiltered && !journal.sourceAvailable(job)) throw FilesFailure("source_changed")
     snapshots.checkAccess(job.treeReference, job.reference)
   }
 
@@ -191,7 +191,7 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
     try {
       if (opened.digest.sha256 != prior.sha256 || opened.digest.size != prior.size) throw FilesFailure("source_changed")
       val staged = synchronized(AndroidSyncJournal.sourceLock) {
-        checkSource(prior)
+        checkSource(prior, allowFiltered = true)
         val file = QueuedSourceFile(prior.reference, prior.name, "", prior.size)
         val latest = journal.version(prior.recordId, prior.sourceId, file, prior.treeReference, prior.sha256, prior.size)
         if (latest != null && latest.id != prior.id && latest.rebackupOf == proof.operationId) return@synchronized latest
@@ -211,6 +211,7 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
   private fun prepare(record: String, transfer: AndroidFilesTransfer) {
     val scanner = AndroidSafSourceScanner(context.contentResolver)
     val media = AndroidPhotosSources(context)
+    val backupSince = activeContext?.backupSince
     for ((source, tree) in sources()) {
       checkPaused()
       try {
@@ -219,8 +220,9 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
         try {
           checkPaused()
           val exclusions = AndroidDirectoryBrowser.exclusionsFor(context, source)
-          val files = if (AndroidPhotosSources.isPhotos(tree)) media.scan(tree, cancellation) else scanner.scan(tree, cancellation, exclusions)
-          journal.reconcileSourceFiles(source, tree, files.onEach { checkPaused() })
+          val files = if (AndroidPhotosSources.isPhotos(tree)) media.scan(tree, cancellation, sinceMs = backupSince)
+            else scanner.scan(tree, cancellation, exclusions, sinceMs = backupSince)
+          journal.reconcileSourceFiles(source, tree, files.onEach { checkPaused() }, filtered = backupSince != null)
         } finally { scanCancellation = null }
         var retainedAfter: String? = null
         while (true) {
@@ -229,6 +231,7 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
           if (retained.isEmpty()) break
           for (job in retained) {
             retainedAfter = job.id
+            if (backupSince != null && !journal.sourceAvailable(job)) continue
             sendJob(job, transfer)
           }
         }
@@ -378,11 +381,11 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
       }
       val closeFd = direct == null && ownedResumed == null
       try {
-        synchronized(AndroidSyncJournal.sourceLock) { checkSource(job) }
+        synchronized(AndroidSyncJournal.sourceLock) { checkSource(job, allowFiltered = job.rebackupOf != null) }
         var ack = if (job.operationId == null) transfer.create(job) else transfer.status(job)
         fun retain(value: FilesAck) {
           if (value.state == "completed") synchronized(AndroidSyncJournal.sourceLock) {
-            checkSource(job)
+            checkSource(job, allowFiltered = job.rebackupOf != null)
             journal.update(job.id, "completed", operation = value.id, offset = value.offset)
           }
           val state = when (value.state) { "completed" -> "completed"; "receiving" -> "uploading"; else -> "finalizing" }
@@ -401,7 +404,7 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
         if (ack.state == "completed") return job
         if (useDirect) snapshots.verifySourceUnchanged(job.treeReference, job.reference, expected, activeStat)
         synchronized(AndroidSyncJournal.sourceLock) {
-          checkSource(job)
+          checkSource(job, allowFiltered = job.rebackupOf != null)
           journal.update(job.id, "finalizing")
         }
         val final = transfer.finalize(job)
@@ -414,8 +417,7 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
     } catch (error: Throwable) {
       val code = failureCode(error)
       if (code == "owner_deleted") { journal.markDeleted(initial.id); return null }
-      val blocked = code in setOf("source_changed", "source_permission_lost", "snapshot_unavailable", "denied", "revoked",
-        "hash_mismatch", "backup_scope_changed", "backup_path_rejected", "invalid_request", "conflict", "not_found")
+      val blocked = AndroidSyncEngineClient.classifyError(code, AndroidSyncEngineClient.FAMILY_PC_DESKTOP).recordsJobIssue
       journal.update(initial.id, if (blocked) "blocked" else "paused", code)
       errorCode = code
       if (!blocked) throw FilesFailure(code)

@@ -41,6 +41,26 @@ internal class AndroidSmbProfiles(context: Context, private val journal: Android
       completed = { current(captured) && completedSource() })
   }
   fun markIssue(job: SmbUpload, code: Int) { runCatching { journal.markIssue(job, code) } }
+  fun validateAndInsert(job: SmbUpload) {
+    val captured = capture() ?: throw SmbFailure("profile_missing")
+    if (job.target != captured.profile.target || job.context != captured.context) throw SmbFailure("context_changed")
+    AndroidSmbPublication.request(job, captured.profile.password)
+    journal.insert(job)
+  }
+  fun transferSession(handle: Long, job: SmbUpload, snapshot: ParcelFileDescriptor,
+    currentSourceAndRoute: () -> Boolean): LanNativeTransferResult {
+    val captured = capture() ?: throw SmbFailure("profile_missing")
+    if (job.target != captured.profile.target || job.context != captured.context) throw SmbFailure("context_changed")
+    val startGen = journal.mutationGeneration()
+    return AndroidSmbPublication.transferSession(handle, journal, job, snapshot, captured.profile.password) {
+      journal.mutationGeneration() == startGen && currentSourceAndRoute()
+    }
+  }
+  fun completeJob(job: SmbUpload, completedSource: () -> Boolean) {
+    val captured = capture() ?: throw SmbFailure("profile_missing")
+    if (job.target != captured.profile.target || job.context != captured.context) throw SmbFailure("context_changed")
+    journal.complete(job) { current(captured) && completedSource() }
+  }
   fun openSession(job: SmbUpload, socket: ParcelFileDescriptor, currentSourceAndRoute: () -> Boolean): Long {
     val captured = capture() ?: throw SmbFailure("profile_missing")
     if (job.target != captured.profile.target || job.context != captured.context) throw SmbFailure("context_changed")

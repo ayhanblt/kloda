@@ -50,6 +50,14 @@ final class IosWebDavAutomaticCoordinator {
     return try IosAutomaticPlan.nextOccurrence(now: max(now, occurrence ?? now), intervalHours: UserDefaults.standard.object(forKey: "kloda.sync.intervalHours") as? Int ?? 12,
       localTime: UserDefaults.standard.string(forKey: "kloda.sync.localTime") ?? "12:00")
   }
+  private func scheduleSpec(now: Int64, existingOccurrence: Int64?) throws -> IosSyncEngineClient.ScheduleSpec {
+    if live() {
+      return .live(minPeriodMs: 1)
+    }
+    let nextFromNow = try next(now)
+    let nextAfter = try existingOccurrence.map { try next(now, after: $0) }
+    return .scheduled(nextFromNowMs: nextFromNow, nextAfterOccurrenceMs: nextAfter)
+  }
   @discardableResult
   private func reconcileOnWorker(allowForeground: Bool, clockChanged: Bool = false) -> (IosWebDavPlan, IosCloudTarget)? {
     guard active == nil else { return nil }
@@ -60,51 +68,37 @@ final class IosWebDavAutomaticCoordinator {
       guard try !IosFilesSelection.current().isEmpty || !IosPhotosSource.currentSelections().isEmpty else { cancelRequest(); return nil }
       // ADR0027 §4, sequential (user decision 2026-11-02): each enabled DAV destination keeps its own plan and the earliest
       // due one is dispatched; the others wait for the next opportunity without spending theirs.
-      var candidates: [(IosWebDavPlan, IosCloudTarget)] = []
+      let clock = try IosAutomaticClock.read()
+      var profilesByTarget: [String: IosCloudTarget] = [:]
+      var inputs: [IosSyncEngineClient.PlanInput] = []
       for header in try journal.destinations() {
         guard let profile = try IosWebDavContext.stored(kind: header.kind, target: header.target), profile.revision == header.revision else { continue }
-        candidates.append((try settle(profile, journal: journal, clockChanged: clockChanged), profile))
+        let target = try profile.targetId()
+        let binding = try IosWebDavContext.capture(profile, journal: journal)
+        let existingPlan = try journal.plan(target: target).flatMap { $0.binding == binding ? $0 : nil }
+        let existingRun = try existingPlan?.run.flatMap { try journal.run(id: $0) }
+        profilesByTarget[target] = profile
+        inputs.append(IosSyncEngineClient.PlanInput(
+          target: target,
+          binding: binding,
+          existingPlan: existingPlan,
+          existingRun: existingRun,
+          isActiveLease: false,
+          schedule: try scheduleSpec(now: clock.now, existingOccurrence: existingPlan?.occurrence)
+        ))
       }
-      guard let (plan, profile) = candidates.min(by: { ($0.0.due, $0.0.target) < ($1.0.due, $1.0.target) }) else { cancelRequest(); return nil }
-      let clock = try IosAutomaticClock.read()
+      guard !inputs.isEmpty else { cancelRequest(); return nil }
+      let settled = try IosSyncEngineClient.settlePlans(inputs: inputs, clock: clock, clockChanged: clockChanged)
+      for dest in settled.destinations {
+        if let runToSave = dest.runToSave { try journal.saveRun(runToSave) }
+        if let planToSave = dest.planToSave { try journal.savePlan(planToSave, expected: dest.expectedPlan) }
+      }
+      guard let plan = settled.selectedPlan, let profile = profilesByTarget[plan.target] else { cancelRequest(); return nil }
       do { try submit(plan); report(nil) } catch { report(IosWebDavFilesRunner.code(error)) }
       if allowForeground && foreground && plan.due <= clock.now { begin(plan, profile: profile, task: nil, lease: nil) }
       else if foreground && plan.due > clock.now && (!live() || plan.run != nil) { arm(plan) }
       return (plan, profile)
     } catch { cancelRequest(); report(IosWebDavFilesRunner.code(error)); return nil }
-  }
-  // One destination's plan, settled exactly as the former single plan was.
-  private func settle(_ profile: IosCloudTarget, journal: IosWebDavJournal, clockChanged: Bool) throws -> IosWebDavPlan {
-    let target = try profile.targetId()
-    let binding = try IosWebDavContext.capture(profile, journal: journal), clock = try IosAutomaticClock.read()
-    var plan: IosWebDavPlan
-    if let old = try journal.plan(target: target), old.binding == binding { plan = old }
-    else {
-      let due = try next(clock.now); plan = IosWebDavPlan(target: target, binding: binding, occurrence: due, due: due)
-      try journal.savePlan(plan)
-    }
-    if let id = plan.run, var run = try journal.run(id: id) {
-      guard run.target == plan.target, run.binding == plan.binding, run.automatic, run.occurrence == plan.occurrence else { throw IosWebDavFailure.code("outcome_unknown") }
-      if run.phase == "running" { run = try run.failed("os_interrupted", clock: clock); try journal.saveRun(run) }
-      if run.phase == "waiting" {
-        let transition = try run.retried(clock: clock)
-        if let transition, transition.phase != "running" { run = transition; try journal.saveRun(run) }
-        if run.phase == "waiting" {
-          let due = clock.now.addingReportingOverflow(max(0, run.retryUptime! - clock.uptime))
-          guard !due.overflow else { throw IosWebDavFailure.code("retry_clock_unavailable") }
-          let old = plan; plan.due = due.partialValue; try journal.savePlan(plan, expected: old)
-        }
-      }
-      if ["finished", "needs_attention", "exhausted"].contains(run.phase) || (run.phase == "paused" && run.error != "user_pause") {
-        let old = plan, due = try next(clock.now, after: plan.occurrence)
-        plan = IosWebDavPlan(target: target, binding: binding, occurrence: due, due: due)
-        try journal.savePlan(plan, expected: old)
-      }
-    } else if clockChanged, plan.due > clock.now {
-      let old = plan, due = try next(clock.now); plan.occurrence = due; plan.due = due
-      try journal.savePlan(plan, expected: old)
-    }
-    return plan
   }
   private func cancelRequest() { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.identifier) }
   private func submit(_ plan: IosWebDavPlan) throws {
@@ -183,8 +177,13 @@ final class IosWebDavAutomaticCoordinator {
     }
   }
   private func future(_ now: Int64, _ delay: Int64) throws -> Int64 {
-    let value = now.addingReportingOverflow(delay)
-    guard !value.overflow else { throw IosWebDavFailure.code("retry_clock_unavailable") }; return value.partialValue
+    let dummyTarget = String(repeating: "A", count: 43)
+    let deferred = try IosSyncEngineClient.deferPlan(
+      IosWebDavPlan(target: dummyTarget, binding: "defer", occurrence: 0, due: now),
+      nowMs: now,
+      deferMs: delay
+    )
+    return deferred.due
   }
   private func finish(_ execution: Execution, result: IosWebDavRun) {
     guard active?.token == execution.token else { return }
@@ -197,12 +196,12 @@ final class IosWebDavAutomaticCoordinator {
         try IosWebDavContext.capture(execution.profile, journal: journal) == execution.plan.binding {
         try IosWebDavContext.check(execution.profile, binding: execution.plan.binding, journal: journal)
         let clock = try IosAutomaticClock.read()
-        var plan = execution.plan
-        if result.phase == "waiting" { plan.due = try future(clock.now, max(0, result.retryUptime! - clock.uptime)) }
-        else if result.phase != "paused" {
-          let due = try next(clock.now, after: plan.occurrence)
-          plan = IosWebDavPlan(target: plan.target, binding: plan.binding, occurrence: due, due: due)
-        }
+        let plan = try IosSyncEngineClient.finishPlan(
+          execution.plan,
+          result: result,
+          clock: clock,
+          schedule: try scheduleSpec(now: clock.now, existingOccurrence: execution.plan.occurrence)
+        )
         try journal.savePlan(plan, expected: execution.plan)
         success = result.phase == "finished" && execution.lease?.expired != true
       }

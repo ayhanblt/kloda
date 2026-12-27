@@ -176,6 +176,13 @@ final class IosAutomaticCoordinator {
     if live() { return now }; return try IosAutomaticPlan.nextOccurrence(now: now, intervalHours: UserDefaults.standard.object(forKey: "kloda.sync.intervalHours") as? Int ?? 12,
       localTime: UserDefaults.standard.string(forKey: "kloda.sync.localTime") ?? "12:00")
   }
+  private func scheduleSpec(now: Int64, occurrence: Int64? = nil) throws -> IosSyncEngineClient.ScheduleSpec {
+    if live() { return .live(minPeriodMs: 1) }
+    return .scheduled(
+      nextFromNowMs: try next(now),
+      nextAfterOccurrenceMs: try occurrence.map { try next(max(now, $0)) }
+    )
+  }
   private func plan(_ journal: IosSyncJournal, allowForeground: Bool, clockChanged: Bool = false) throws {
     guard active == nil else { return }
     timer?.cancel(); timer = nil
@@ -185,34 +192,53 @@ final class IosAutomaticCoordinator {
       BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.identifier); return
     }
     let clock = try IosAutomaticClock.read(), current = try journal.automaticBinding(IosFilesSelection.binding(), record: record)
-    var saved = try journal.automaticPlan()
-    if saved?.binding != current || saved?.recordId != record {
-      if let old = try journal.automaticRun() { try journal.saveAutomaticRun(IosAutomaticPolicy.settingsChanged(old)) }
-      let due = try next(clock.now); saved = IosAutomaticPlan(binding: current, recordId: record, occurrence: due, due: due)
+    let savedPrior = try journal.automaticPlan()
+    let oldRun = try journal.automaticRun()
+    let contextChanged = savedPrior?.binding != current || savedPrior?.recordId != record
+    if contextChanged, let oldRun {
+      try journal.saveAutomaticRun(IosAutomaticPolicy.settingsChanged(oldRun))
     }
-    guard var saved else { throw IosAutomaticPolicy.error("storage_failure") }
-    if let old = try journal.automaticRun(), old.binding == saved.binding, old.occurrence == saved.occurrence, old.phase == "running" {
-      let stopped = try IosAutomaticPolicy.osStopped(old, now: clock.now, uptime: clock.uptime, boot: clock.boot)
-      try journal.saveAutomaticRun(stopped); saved.due = stopped.retryAt ?? clock.now
-    }
-    if let old = try journal.automaticRun(), old.binding == saved.binding, old.occurrence == saved.occurrence {
-      if old.phase == "waiting" {
-        let transition = try IosAutomaticPolicy.start(prior: old, binding: old.binding, recordId: old.recordId,
-          occurrence: old.occurrence, now: clock.now, uptime: clock.uptime, boot: clock.boot)
-        if let transition, transition.phase != "running" { try journal.saveAutomaticRun(transition) }
-        if transition?.phase == "waiting" { saved.due = transition!.retryAt! }
-        else if transition?.phase == "running" { saved.due = clock.now }
-        else if transition == nil {
-          let projection = clock.now.addingReportingOverflow(max(0, old.retryUptime! - clock.uptime))
-          guard !projection.overflow else { throw IosAutomaticPolicy.error("retry_clock_unavailable") }
-          saved.due = projection.partialValue
-        }
+    let matchedPlan = contextChanged ? nil : savedPrior
+    let matchedRun = matchedPlan.flatMap { plan in
+      oldRun.flatMap { run in
+        (run.binding == plan.binding && run.recordId == plan.recordId && run.occurrence == plan.occurrence) ? run : nil
       }
-      if let current = try journal.automaticRun(), ["finished", "exhausted"].contains(current.phase) { saved = try saved.advanced(now: clock.now, live: live(), next: next) }
     }
-    if clockChanged, saved.due > clock.now, let old = try journal.automaticRun(), old.phase != "waiting" {
-      let due = try next(clock.now); saved.occurrence = due; saved.due = due
+    let enginePlan = matchedPlan.map {
+      IosSyncEngineClient.EnginePlan(
+        target: $0.recordId,
+        binding: $0.binding,
+        occurrence: $0.occurrence,
+        due: $0.due,
+        run: matchedRun?.id
+      )
     }
+    let settled = try IosSyncEngineClient.evalSettlePlans(
+      inputs: [
+        IosSyncEngineClient.EnginePlanInput(
+          family: IosSyncEngineClient.familyPcDesktop,
+          target: record,
+          binding: current,
+          existingPlan: enginePlan,
+          existingRun: matchedRun?.toEngineRun(),
+          isActiveLease: false,
+          schedule: try scheduleSpec(now: clock.now, occurrence: matchedPlan?.occurrence)
+        ),
+      ],
+      clock: (clock.now, clock.uptime, clock.boot),
+      clockChanged: clockChanged
+    )
+    guard let dest = settled.destinations.first else { throw IosAutomaticPolicy.error("storage_failure") }
+    if let runToSave = dest.runToSave {
+      try journal.saveAutomaticRun(IosAutomaticRun(engine: runToSave, updated: false))
+    }
+    guard let effective = dest.effectivePlan else { throw IosAutomaticPolicy.error("storage_failure") }
+    let saved = IosAutomaticPlan(
+      binding: effective.binding,
+      recordId: effective.target,
+      occurrence: effective.occurrence,
+      due: effective.due
+    )
     try journal.saveAutomaticPlan(saved)
     do { try submit(saved) } catch { report(Self.code(error)) }
     if allowForeground && foreground && saved.due <= clock.now { begin(saved, task: nil, lease: nil, protected: true) }
@@ -309,9 +335,24 @@ final class IosAutomaticCoordinator {
         result = try IosAutomaticPolicy.accessFailed(execution.run, code: error, now: clock.now, uptime: clock.uptime, boot: clock.boot)
       } else { result = try IosAutomaticPolicy.completed(execution.run) }
       try journal.saveAutomaticRun(result); IosBackupNotifications.ended(run: result); end(result.updated)
-      var nextPlan = execution.plan
-      if result.phase == "waiting" { nextPlan.due = result.retryAt! }
-      else if result.phase != "paused" { nextPlan = try execution.plan.advanced(now: clock.now, live: live(), next: next) }
+      let engineNext = try IosSyncEngineClient.evalFinishPlan(
+        IosSyncEngineClient.EnginePlan(
+          target: execution.plan.recordId,
+          binding: execution.plan.binding,
+          occurrence: execution.plan.occurrence,
+          due: execution.plan.due,
+          run: result.id
+        ),
+        result: result.toEngineRun(),
+        clock: (clock.now, clock.uptime, clock.boot),
+        schedule: try scheduleSpec(now: clock.now, occurrence: execution.plan.occurrence)
+      )
+      let nextPlan = IosAutomaticPlan(
+        binding: engineNext.binding,
+        recordId: engineNext.target,
+        occurrence: engineNext.occurrence,
+        due: engineNext.due
+      )
       try journal.saveAutomaticPlan(nextPlan)
       if try !pauseBarrier && !journal.automaticPaused() {
         try submit(nextPlan); if foreground && nextPlan.due > clock.now { if try mayArm(journal) { arm(nextPlan) } }
@@ -350,6 +391,7 @@ final class IosAutomaticCoordinator {
   private func report(_ code: String) { lastError = code; try? IosSyncJournal().setAutomaticError(code) }
   private static func code(_ error: Error) -> String {
     if let value = error as? IosPairingFailure { return value.code }
+    if let value = IosSyncEngineClient.extractErrorCode(error) { return value }
     let value = (error as NSError).localizedDescription
     return ["outcome_unknown", "storage_failure", "retry_clock_unavailable", "automatic_unavailable", "paused", "settings_changed", "retry_exhausted"].contains(value) ? value : "storage_failure"
   }

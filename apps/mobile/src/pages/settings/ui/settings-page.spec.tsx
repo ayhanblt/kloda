@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
 import '../../../shared/i18n';
 import i18n from 'i18next';
 import { SettingsPage } from './settings-page';
@@ -41,22 +41,19 @@ beforeEach(async () => {
 });
 
 test('G456-01 cellular switch defaults off, prompts before enabling, and disables without prompt', async () => {
-  const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const { navigate } = await show();
   const cellular = screen.getByRole('switch', { name: 'Cellular backup' });
   expect(cellular.props.accessibilityState).toMatchObject({ checked: false, disabled: false });
   await fireEvent.press(cellular);
-  expect(alertSpy).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(i18n.t('ui.settings.cellularWarningTitle'))).toBeTruthy();
   expect(saveCellularBackup).not.toHaveBeenCalled();
-  const buttons = alertSpy.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
-  await act(async () => { buttons[1]?.onPress?.(); });
+  await fireEvent.press(screen.getByRole('button', { name: i18n.t('ui.settings.cellularWarningConfirm') }));
   expect(saveCellularBackup).toHaveBeenCalledWith(true);
   expect(screen.getByRole('switch', { name: 'Cellular backup' }).props.accessibilityState).toMatchObject({ checked: true });
   await fireEvent.press(screen.getByRole('switch', { name: 'Cellular backup' }));
   expect(saveCellularBackup).toHaveBeenLastCalledWith(false);
   expect(navigate).not.toHaveBeenCalled();
   expect(sideEffectCalls()).toHaveLength(0);
-  alertSpy.mockRestore();
 });
 
 test('G456-02 photo access has no status pill and only navigates to sources once', async () => {

@@ -16,12 +16,48 @@ internal data class FilesRun(val id: String, val record: String, val rebackup: S
   fun waiting(elapsed: Long, boot: Int?): Boolean = retryAt != null &&
     (retryBoot != boot || retryElapsed == null || elapsed < retryElapsed)
 
+  fun toEngineRun(): AndroidSyncEngineClient.EngineRun = AndroidSyncEngineClient.EngineRun(
+    id = id,
+    family = AndroidSyncEngineClient.FAMILY_PC_DESKTOP,
+    target = record,
+    binding = context?.takeIf { it.isNotEmpty() } ?: "legacy",
+    automatic = false,
+    occurrence = 0L,
+    phase = "running",
+    attempts = attempts,
+    osAttempts = 1,
+    error = null,
+    retryAt = null,
+    retryElapsed = null,
+    boot = null,
+  )
+
   fun failed(code: String, wall: Long, elapsed: Long, boot: Int?): FilesRun {
-    val accessFailure = code in setOf("lan_unavailable", "remote_unavailable", "connection_closed", "outcome_unknown")
-    val retry = accessFailure && attempts < 5 && boot != null
-    val cause = if (accessFailure && attempts < 5 && boot == null) "retry_clock_unavailable" else code
-    return copy(state = if (retry) "retry_wait" else "failed", error = cause,
-      retryAt = if (retry) Math.addExact(wall, 10_000L) else null,
-      retryElapsed = if (retry) Math.addExact(elapsed, 10_000L) else null, retryBoot = if (retry) boot else null)
+    val cls = AndroidSyncEngineClient.classifyError(code, AndroidSyncEngineClient.FAMILY_PC_DESKTOP)
+    if (!cls.isAccessRetryable) {
+      return copy(state = "failed", error = code, retryAt = null, retryElapsed = null, retryBoot = null)
+    }
+    val next = AndroidSyncEngineClient.evalRunFail(
+      toEngineRun(),
+      code,
+      AndroidSyncEngineClient.EngineClock(wall, elapsed, boot?.takeIf { it >= 0 }?.toString()),
+    )
+    return if (next.phase == "waiting") {
+      copy(
+        state = "retry_wait",
+        error = next.error ?: code,
+        retryAt = next.retryAt,
+        retryElapsed = next.retryElapsed,
+        retryBoot = next.boot?.toIntOrNull(),
+      )
+    } else {
+      copy(
+        state = "failed",
+        error = next.error ?: code,
+        retryAt = null,
+        retryElapsed = null,
+        retryBoot = null,
+      )
+    }
   }
 }

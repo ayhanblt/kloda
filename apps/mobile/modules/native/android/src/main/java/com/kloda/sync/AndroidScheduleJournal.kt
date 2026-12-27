@@ -73,15 +73,16 @@ internal class AndroidScheduleJournal(private val journal: AndroidSyncJournal) {
       return@transaction item
     }
     if (old.record != record || old.phase != "waiting") return@transaction null
-    if (boot == null) { save(old.copy(phase = "exhausted", retryAt = null, retryElapsed = null, retryBoot = null, error = "retry_clock_unavailable"), old); return@transaction null }
-    if (old.retryBoot != boot || old.retryElapsed == null || elapsed < old.retryElapsed - ScheduledOccurrence.RETRY_MS) {
-      save(old.waiting(wall, elapsed, boot, old.error), old); return@transaction null
+    when (val state = old.evaluateRetry(wall, elapsed, boot)) {
+      is AndroidSyncEngineClient.RetryState.Ready ->
+        old.fromEngine(state.run, updated = 0, errorOverride = null).also { save(it, old) }
+      is AndroidSyncEngineClient.RetryState.Rearmed -> {
+        save(old.fromEngine(state.run, updated = 0), old)
+        null
+      }
+      is AndroidSyncEngineClient.RetryState.NotDue,
+      AndroidSyncEngineClient.RetryState.NotWaiting -> null
     }
-    if (!old.due(elapsed, boot)) return@transaction null
-    if (old.osAttempts >= 5) {
-      save(old.copy(phase = "exhausted", retryAt = null, retryElapsed = null, retryBoot = null), old); return@transaction null
-    }
-    old.claimed().also { save(it, old) }
   }
 
   fun attachRun(id: String, runId: String, expectedAttempt: Int) = transaction {
@@ -105,7 +106,7 @@ internal class AndroidScheduleJournal(private val journal: AndroidSyncJournal) {
     require(wall >= 0 && elapsed >= 0 && (boot == null || boot >= 0))
     val item = find(id) ?: return@transaction null
     if (item.phase != "paused") return@transaction null
-    item.copy(phase = "running", error = null).also { save(it, item) }
+    item.resumed().also { save(it, item) }
   }
 
   fun reconcileLinked(id: String, expectedAttempt: Int): Boolean = transaction {
@@ -124,16 +125,23 @@ internal class AndroidScheduleJournal(private val journal: AndroidSyncJournal) {
     }
     // A crash after the linked run settles must not create a new run or reset either retry budget.
     val ok = terminal.first && terminal.second == null
-    save(item.copy(phase = if (ok) "finished" else "exhausted", updated = if (ok) 1 else 0,
-      retryAt = null, retryElapsed = null, retryBoot = null, error = if (ok) null else terminal.second), item)
+    val next = if (item.phase == "running") {
+      item.finished(ok, System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime(), null, if (ok) null else terminal.second)
+    } else {
+      item.copy(phase = if (ok) "finished" else "exhausted", updated = if (ok) 1 else 0,
+        retryAt = null, retryElapsed = null, retryBoot = null, error = if (ok) null else terminal.second)
+    }
+    save(next, item)
     true
   }
 
   fun finish(id: String, verifiedComplete: Boolean, expectedAttempt: Int, error: String? = null) = transaction {
     val item = find(id) ?: return@transaction
     val ok = verifiedComplete && error == null
-    if (item.phase == "running" && item.osAttempts == expectedAttempt) save(item.copy(phase = if (ok) "finished" else "exhausted", updated = if (ok) 1 else 0,
-      retryAt = null, retryElapsed = null, retryBoot = null, error = if (ok) null else error), item)
+    if (item.phase == "running" && item.osAttempts == expectedAttempt) save(
+      item.finished(ok, System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime(), null, if (ok) null else error),
+      item,
+    )
   }
 
   private fun save(item: ScheduledOccurrence, expected: ScheduledOccurrence) {

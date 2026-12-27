@@ -78,6 +78,7 @@ const symbols = [
     'background_end', 'background_transfer', 'lan_with_socket', 'lan_current', 'lan_connect',
     'lan_lease_open', 'lan_lease_check', 'lan_lease_connect', 'lan_lease_close',
   ].map((s) => `kloda_ios_${s}`),
+  ...['create', 'next_action', 'report_outcome', 'destroy', 'eval'].map((s) => `kloda_sync_engine_${s}`),
   ...(useSmb ? ['kloda_smb_publish', 'kloda_smb_publish_bound', 'kloda_smb_read_bound', 'kloda_smb_session_open', 'kloda_smb_session_publish', 'kloda_smb_session_close'] : []),
   ...(useSftp ? ['kloda_sftp_publish_bound', 'kloda_sftp_read_bound', 'kloda_sftp_probe_fingerprint', 'kloda_sftp_session_open', 'kloda_sftp_session_publish', 'kloda_sftp_session_close'] : []),
   ...(useFtps ? ['kloda_ftps_publish_bound', 'kloda_ftps_read_bound', 'kloda_ftps_session_open', 'kloda_ftps_session_publish', 'kloda_ftps_session_close'] : []),
@@ -116,6 +117,7 @@ const output = mkdtempSync(join(targetDirectory, 'ios-core-'));
 const headers = join(output, 'headers');
 mkdirSync(headers, { recursive: true });
 copyFileSync(requireFile(join(pairingCrate, 'apple/include/KlodaPairingNative.h')), join(headers, 'KlodaPairingNative.h'));
+copyFileSync(requireFile(join(root, 'packages/sync-engine/include/kloda_sync_engine.h')), join(headers, 'kloda_sync_engine.h'));
 if (useSmb) copyFileSync(requireFile(join(root, 'packages/storage-native/include/kloda_smb.h')), join(headers, 'kloda_smb.h'));
 if (useSftp) copyFileSync(requireFile(join(root, 'packages/sftp-native/include/kloda_sftp.h')), join(headers, 'kloda_sftp.h'));
 if (useFtps) copyFileSync(requireFile(join(root, 'packages/ftps-native/include/kloda_ftps.h')), join(headers, 'kloda_ftps.h'));

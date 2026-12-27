@@ -51,6 +51,16 @@ final class IosSmbAutomaticCoordinator {
     return try IosAutomaticPlan.nextOccurrence(now: max(now, occurrence ?? now), intervalHours: UserDefaults.standard.object(forKey: "kloda.sync.intervalHours") as? Int ?? 12,
       localTime: UserDefaults.standard.string(forKey: "kloda.sync.localTime") ?? "12:00")
   }
+  private func scheduleSpec(now: Int64, existingOccurrence: Int64?) throws -> IosSyncEngineClient.ScheduleSpec {
+    if live() { return .live(minPeriodMs: 1) }
+    return .scheduled(nextFromNowMs: try next(now), nextAfterOccurrenceMs: try existingOccurrence.map { try next(now, after: $0) })
+  }
+  private func toEnginePlan(_ plan: IosSmbPlan) -> IosSyncEngineClient.EnginePlan {
+    IosSyncEngineClient.EnginePlan(target: plan.target, binding: plan.binding, occurrence: plan.occurrence, due: plan.due, run: plan.run)
+  }
+  private func fromEnginePlan(_ plan: IosSyncEngineClient.EnginePlan) -> IosSmbPlan {
+    IosSmbPlan(target: plan.target, binding: plan.binding, occurrence: plan.occurrence, due: plan.due, run: plan.run)
+  }
   private func reconcileOnWorker(allowForeground: Bool, clockChanged: Bool = false) {
     guard active == nil else { return }
     timer?.cancel(); timer = nil
@@ -61,33 +71,28 @@ final class IosSmbAutomaticCoordinator {
       guard try IosSmbQueue.shared.enabled(profile),
         try !IosFilesSelection.current().isEmpty || !IosPhotosSource.currentSelections().isEmpty else { cancelRequest(); return }
       let binding = try IosSmbContext.capture(profile, journal: journal), clock = try IosAutomaticClock.read()
-      var plan: IosSmbPlan
-      if let old = try journal.plan(), old.target == target && old.binding == binding { plan = old }
-      else {
-        let due = try next(clock.now); plan = IosSmbPlan(target: target, binding: binding, occurrence: due, due: due)
-        try journal.savePlan(plan)
+      let existingPlan = try journal.plan().flatMap { $0.target == target && $0.binding == binding ? $0 : nil }
+      let existingRun = try existingPlan?.run.flatMap { try journal.run(id: $0) }
+      let settled = try IosSyncEngineClient.evalSettlePlans(
+        inputs: [
+          IosSyncEngineClient.EnginePlanInput(
+            family: IosSyncEngineClient.familyLanSmb,
+            target: target,
+            binding: binding,
+            existingPlan: existingPlan.map(toEnginePlan),
+            existingRun: existingRun?.toEngineRun(),
+            isActiveLease: false,
+            schedule: try scheduleSpec(now: clock.now, existingOccurrence: existingPlan?.occurrence)
+          )
+        ],
+        clock: clock,
+        clockChanged: clockChanged
+      )
+      for dest in settled.destinations {
+        if let runToSave = dest.runToSave { try journal.saveRun(IosSmbRun(engine: runToSave)) }
+        if let planToSave = dest.planToSave { try journal.savePlan(fromEnginePlan(planToSave), expected: dest.expectedPlan.map(fromEnginePlan)) }
       }
-      if let id = plan.run, var run = try journal.run(id: id) {
-        guard run.target == plan.target, run.binding == plan.binding, run.automatic, run.occurrence == plan.occurrence else { throw IosSmbFailure(code: "outcome_unknown") }
-        if run.phase == "running" { run = try run.failed("os_interrupted", clock: clock); try journal.saveRun(run) }
-        if run.phase == "waiting" {
-          let transition = try run.retried(clock: clock)
-          if let transition, transition.phase != "running" { run = transition; try journal.saveRun(run) }
-          if run.phase == "waiting" {
-            let due = clock.now.addingReportingOverflow(max(0, run.retryUptime! - clock.uptime))
-            guard !due.overflow else { throw IosSmbFailure(code: "retry_clock_unavailable") }
-            let old = plan; plan.due = due.partialValue; try journal.savePlan(plan, expected: old)
-          }
-        }
-        if ["finished", "needs_attention", "exhausted"].contains(run.phase) || (run.phase == "paused" && run.error != "user_pause") {
-          let old = plan, due = try next(clock.now, after: plan.occurrence)
-          plan = IosSmbPlan(target: target, binding: binding, occurrence: due, due: due)
-          try journal.savePlan(plan, expected: old)
-        }
-      } else if clockChanged, plan.due > clock.now {
-        let old = plan, due = try next(clock.now); plan.occurrence = due; plan.due = due
-        try journal.savePlan(plan, expected: old)
-      }
+      guard let plan = settled.selectedPlan.map(fromEnginePlan) else { cancelRequest(); return }
       do { try submit(plan); report(nil) } catch { report(IosSmbQueue.code(error)) }
       if allowForeground && foreground && plan.due <= clock.now { begin(plan, profile: profile, task: nil, lease: nil) }
       else if foreground && plan.due > clock.now && (!live() || plan.run != nil) { arm(plan) }
@@ -174,8 +179,12 @@ final class IosSmbAutomaticCoordinator {
     }
   }
   private func future(_ now: Int64, _ delay: Int64) throws -> Int64 {
-    let value = now.addingReportingOverflow(delay)
-    guard !value.overflow else { throw IosSmbFailure(code: "retry_clock_unavailable") }; return value.partialValue
+    let dummy = IosSyncEngineClient.EnginePlan(target: String(repeating: "A", count: 43), binding: "defer", occurrence: 0, due: now, run: nil)
+    do { return try IosSyncEngineClient.evalDeferPlan(dummy, nowMs: now, deferMs: delay).due }
+    catch {
+      if let code = IosSyncEngineClient.extractErrorCode(error) { throw IosSmbFailure(code: code) }
+      throw error
+    }
   }
   private func finish(_ execution: Execution, result: IosSmbRun) {
     guard active?.token == execution.token else { return }
@@ -188,12 +197,12 @@ final class IosSmbAutomaticCoordinator {
         try IosSmbContext.capture(execution.profile, journal: journal) == execution.plan.binding {
         try IosSmbContext.check(execution.profile, binding: execution.plan.binding, journal: journal)
         let clock = try IosAutomaticClock.read()
-        var plan = execution.plan
-        if result.phase == "waiting" { plan.due = try future(clock.now, max(0, result.retryUptime! - clock.uptime)) }
-        else if result.phase != "paused" {
-          let due = try next(clock.now, after: plan.occurrence)
-          plan = IosSmbPlan(target: plan.target, binding: plan.binding, occurrence: due, due: due)
-        }
+        let plan = fromEnginePlan(try IosSyncEngineClient.evalFinishPlan(
+          toEnginePlan(execution.plan),
+          result: result.toEngineRun(),
+          clock: clock,
+          schedule: try scheduleSpec(now: clock.now, existingOccurrence: execution.plan.occurrence)
+        ))
         try journal.savePlan(plan, expected: execution.plan)
         success = result.phase == "finished" && execution.lease?.expired != true
       }

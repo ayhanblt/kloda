@@ -11,112 +11,236 @@ final class IosWebDavPublication {
   let check: () throws -> Void
   let complete: (IosWebDavUpload) throws -> Void
 
-  init(journal: IosWebDavJournal, inspect: @escaping (String, IosWebDavUpload) throws -> String,
+  init(
+    journal: IosWebDavJournal,
+    inspect: @escaping (String, IosWebDavUpload) throws -> String,
     upload: @escaping (String, IosWebDavUpload) throws -> Void,
-    move: @escaping (String, String) throws -> Void, check: @escaping () throws -> Void, complete: @escaping (IosWebDavUpload) throws -> Void) {
-    self.journal = journal; self.inspect = inspect; self.upload = upload; self.move = move; self.check = check; self.complete = complete
+    move: @escaping (String, String) throws -> Void,
+    check: @escaping () throws -> Void,
+    complete: @escaping (IosWebDavUpload) throws -> Void
+  ) {
+    self.journal = journal
+    self.inspect = inspect
+    self.upload = upload
+    self.move = move
+    self.check = check
+    self.complete = complete
   }
+
   static func temporary(_ value: IosWebDavUpload) -> String {
-    value.relativePath.split(separator: "/").dropLast().joined(separator: "/") + "/.kloda-upload-" + value.id
+    if let path = try? IosSyncEngineClient.temporaryPath(relativePath: value.relativePath, jobId: value.id) {
+      return path
+    }
+    return value.relativePath.split(separator: "/").dropLast().joined(separator: "/") + "/.kloda-upload-" + value.id
+  }
+
+  static func tryAcquireJob(_ id: String) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return active.insert(id).inserted
+  }
+
+  static func releaseJob(_ id: String) {
+    lock.lock()
+    active.remove(id)
+    lock.unlock()
   }
 
   static func withJob<T>(_ id: String, _ action: () throws -> T) throws -> T {
-    lock.lock(); let admitted = active.insert(id).inserted; lock.unlock()
-    guard admitted else { throw IosWebDavFailure.code("backup_busy") }
-    defer { lock.lock(); active.remove(id); lock.unlock() }
+    guard tryAcquireJob(id) else { throw IosWebDavFailure.code("backup_busy") }
+    defer { releaseJob(id) }
     return try action()
   }
-  @discardableResult func execute(_ id: String) throws -> Bool { try Self.withJob(id) { try executeHeld(id) } }
-  private func executeHeld(_ id: String) throws -> Bool {
-    guard var value = try journal.find(id) else { throw IosWebDavFailure.code("outcome_unknown") }
-    try check()
-    if value.skipped || value.issue != nil { return false }
-    let temporary = Self.temporary(value), destination = try journal.publication(value)
-    if value.phase == "completed" {
-      try check(); return true
-    }
-    var justUploaded = false
-    if value.phase == "prepared" {
-      let state = try inspect(temporary, value)
-      try check()
-      guard state == "missing" else { throw IosWebDavFailure.code("review_required") }
-      // A prior prepared job with a definitely missing temp can start its create-only PUT safely.
-      try upload(temporary, value)
-      try journal.advance(value, phase: "uploaded"); value.phase = "uploaded"
-      justUploaded = true
-      try check()
-    }
-    if value.phase == "uploaded" || value.phase == "moving" {
-      if !justUploaded {
-        guard try inspect(temporary, value) == "match" else { throw IosWebDavFailure.code("review_required") }
-      }
-      try check()
-      guard try inspect(destination, value) == "missing" else { throw IosWebDavFailure.code("conflict") }
-      try check()
-      if value.phase == "uploaded" { try journal.advance(value, phase: "moving"); value.phase = "moving" }
-      try move(temporary, destination)
-      try journal.advance(value, phase: "moved"); value.phase = "moved"
-      try check()
-    }
-    guard value.phase == "moved", try inspect(destination, value) == "match" else {
-      throw IosWebDavFailure.code("review_required")
-    }
-    try check()
-    try complete(value)
-    return true
-  }
-  func review(_ id: String, action: String, validate: (IosWebDavUpload) throws -> Void) throws -> Bool {
-    try Self.withJob(id) {
-      try check()
-      guard let value = try journal.find(id), value.phase != "completed", !value.skipped,
-        ["recheck", "keep_both", "skip"].contains(action) else { throw IosWebDavFailure.code("review_required") }
-      if action == "skip" { try journal.issue(value, code: value.issue ?? "review_required", skipped: true); return false }
-      do {
-        try validate(value); try check()
-        if action == "keep_both" {
-          guard ["uploaded", "moving"].contains(value.phase), value.issue == "conflict",
-            try inspect(Self.temporary(value), value) == "match" else { throw IosWebDavFailure.code("review_required") }
-          let selected = try journal.publication(value)
-          let path: String
-          if selected != value.relativePath, try inspect(selected, value) == "missing" { path = selected }
-          else {
-            guard try inspect(selected, value) != "missing" else { throw IosWebDavFailure.code("review_required") }
-            path = try Self.copyPath(value)
-            guard try inspect(path, value) == "missing" else { throw IosWebDavFailure.code("conflict") }
-          }
-          try check(); try journal.choosePublication(value, path: path)
-        }
-        try check(); try journal.clearIssue(value)
-        return try executeHeld(id)
-      } catch {
-        if let current = try journal.find(id), current.phase != "completed", !current.skipped {
-          try journal.issue(current, code: Self.failureCode(error))
-        }
-        throw error
-      }
-    }
-  }
-  private static func failureCode(_ error: Error) -> String {
-    if case IosWebDavFailure.code(let code) = error { return code }
-    if case IosPairingFailure.native(let code) = error { return code }
-    let native = error as NSError
-    if native.domain == "KlodaSyncJournal" { return native.localizedDescription == "outcome_unknown" ? "outcome_unknown" : "storage_failure" }
-    return "outcome_unknown"
-  }
-  private static func copyPath(_ value: IosWebDavUpload) throws -> String {
-    let name = (value.relativePath as NSString).lastPathComponent
-    let ext = (name as NSString).pathExtension
-    let clock = DateFormatter(); clock.locale = Locale(identifier: "en_US_POSIX")
-    clock.calendar = Calendar(identifier: .gregorian); clock.timeZone = TimeZone(secondsFromGMT: 0); clock.dateFormat = "yyyyMMdd-HHmmss"
-    let suffix = " (Kloda " + clock.string(from: Date()) + " " + value.sha256.prefix(8) + " " + UUID().uuidString.lowercased().prefix(8) + ")" + (ext.isEmpty ? "" : "." + ext)
-    let stem = ext.isEmpty ? name : String(name.dropLast(ext.count + 1))
-    var short = ""
-    for char in stem {
-      if short.utf8.count + String(char).utf8.count > 255 - suffix.utf8.count { break }
-      short.append(char)
-    }
-    guard !short.isEmpty else { throw IosWebDavFailure.code("review_required") }
-    return (value.relativePath as NSString).deletingLastPathComponent + "/" + short + suffix
+
+  @discardableResult
+  func execute(_ id: String) throws -> Bool {
+    let config: [String: Any] = [
+      "session": "cloud_execute",
+      "family": IosSyncEngineClient.familyCloudDav,
+      "job_id": id,
+    ]
+    return try drive(id: id, config: config, validate: nil)
   }
 
+  func review(_ id: String, action: String, validate: (IosWebDavUpload) throws -> Void) throws -> Bool {
+    var config: [String: Any] = [
+      "session": "cloud_review",
+      "family": IosSyncEngineClient.familyCloudDav,
+      "job_id": id,
+      "action": action,
+    ]
+    if action == "keep_both" {
+      config["utc_timestamp"] = IosSyncEngineClient.utcTimestampNow()
+      config["nonce8"] = IosSyncEngineClient.nonce8()
+    }
+    return try withoutActuallyEscaping(validate) { escapingValidate in
+      try drive(id: id, config: config, validate: escapingValidate)
+    }
+  }
+
+  private func drive(id: String, config: [String: Any], validate: ((IosWebDavUpload) throws -> Void)?) throws -> Bool {
+    var holdsLock = false
+    var currentJob: IosWebDavUpload?
+    let session = try IosSyncEngineSession(config: config)
+    defer {
+      session.destroy()
+      if holdsLock { Self.releaseJob(id) }
+    }
+    while true {
+      let step = try session.nextAction()
+      guard let status = step["status"] as? String else {
+        throw IosWebDavFailure.code("outcome_unknown")
+      }
+      switch status {
+      case "finished":
+        guard let result = step["result"] as? [String: Any],
+          let executed = result["executed"] as? Bool
+        else {
+          throw IosWebDavFailure.code("outcome_unknown")
+        }
+        return executed
+      case "failed":
+        throw IosWebDavFailure.code(step["code"] as? String ?? "outcome_unknown")
+      case "command":
+        guard let commandId = IosSyncEngineClient.uint64(step["command_id"]),
+          let command = step["command"] as? [String: Any],
+          let type = command["type"] as? String
+        else {
+          throw IosWebDavFailure.code("outcome_unknown")
+        }
+        let outcome: [String: Any]
+        do {
+          switch type {
+          case "acquire_job_lock":
+            let jobId = command["job_id"] as? String ?? id
+            guard Self.tryAcquireJob(jobId) else { throw IosWebDavFailure.code("backup_busy") }
+            holdsLock = true
+            outcome = ["type": "ok"]
+          case "release_job_lock":
+            let jobId = command["job_id"] as? String ?? id
+            if holdsLock {
+              Self.releaseJob(jobId)
+              holdsLock = false
+            }
+            outcome = ["type": "ok"]
+          case "check_context":
+            try check()
+            outcome = ["type": "ok"]
+          case "load_job":
+            let jobId = command["job_id"] as? String ?? id
+            let found = try journal.find(jobId)
+            currentJob = found
+            let path = try found.map { try journal.publication($0) }
+            outcome = [
+              "type": "job_loaded",
+              "job": found.map(IosSyncEngineClient.uploadToJson) ?? NSNull(),
+              "publication_path": path as Any? ?? NSNull(),
+            ]
+          case "validate_review_source":
+            guard let raw = command["job"] as? [String: Any] else {
+              throw IosWebDavFailure.code("outcome_unknown")
+            }
+            let target = try IosSyncEngineClient.uploadFromJson(raw)
+            try validate?(target)
+            outcome = ["type": "ok"]
+          case "validate_source":
+            outcome = ["type": "ok"]
+          case "inspect_remote":
+            guard let path = command["path"] as? String,
+              let raw = command["job"] as? [String: Any]
+            else {
+              throw IosWebDavFailure.code("outcome_unknown")
+            }
+            let target = try IosSyncEngineClient.uploadFromJson(raw)
+            let state = try inspect(path, target)
+            outcome = ["type": "remote_inspected", "state": state]
+          case "upload_temp":
+            guard let tempPath = command["temp_path"] as? String,
+              let raw = command["job"] as? [String: Any]
+            else {
+              throw IosWebDavFailure.code("outcome_unknown")
+            }
+            let target = try IosSyncEngineClient.uploadFromJson(raw)
+            try upload(tempPath, target)
+            outcome = ["type": "ok"]
+          case "advance_job_phase":
+            guard let jobId = command["job_id"] as? String,
+              let toPhase = command["to"] as? String
+            else {
+              throw IosWebDavFailure.code("outcome_unknown")
+            }
+            let existing = try (currentJob?.id == jobId ? currentJob : nil) ?? journal.find(jobId)
+            guard let job = existing else { throw IosWebDavFailure.code("outcome_unknown") }
+            try journal.advance(job, phase: toPhase)
+            var next = job
+            next.phase = toPhase
+            next.issue = nil
+            currentJob = next
+            outcome = ["type": "ok"]
+          case "move_no_overwrite":
+            guard let from = command["temp_path"] as? String,
+              let to = command["destination_path"] as? String
+            else {
+              throw IosWebDavFailure.code("outcome_unknown")
+            }
+            try move(from, to)
+            outcome = ["type": "ok"]
+          case "choose_publication_path":
+            guard let jobId = command["job_id"] as? String,
+              let path = command["path"] as? String
+            else {
+              throw IosWebDavFailure.code("outcome_unknown")
+            }
+            let existing = try (currentJob?.id == jobId ? currentJob : nil) ?? journal.find(jobId)
+            guard let job = existing else { throw IosWebDavFailure.code("outcome_unknown") }
+            try journal.choosePublication(job, path: path)
+            outcome = ["type": "ok"]
+          case "clear_job_issue":
+            guard let jobId = command["job_id"] as? String else {
+              throw IosWebDavFailure.code("outcome_unknown")
+            }
+            let existing = try (currentJob?.id == jobId ? currentJob : nil) ?? journal.find(jobId)
+            guard let job = existing else { throw IosWebDavFailure.code("outcome_unknown") }
+            try journal.clearIssue(job)
+            var next = job
+            next.issue = nil
+            currentJob = next
+            outcome = ["type": "ok"]
+          case "record_issue":
+            guard let jobId = command["job_id"] as? String,
+              let code = command["code"] as? String,
+              let skipped = command["skipped"] as? Bool
+            else {
+              throw IosWebDavFailure.code("outcome_unknown")
+            }
+            if let existing = try journal.find(jobId), existing.phase != "completed", !existing.skipped {
+              try journal.issue(existing, code: code, skipped: skipped)
+              var next = existing
+              next.issue = code
+              next.skipped = skipped
+              currentJob = next
+            }
+            outcome = ["type": "ok"]
+          case "complete_job":
+            guard let raw = command["job"] as? [String: Any] else {
+              throw IosWebDavFailure.code("outcome_unknown")
+            }
+            var target = try IosSyncEngineClient.uploadFromJson(raw)
+            try complete(target)
+            target.phase = "completed"
+            target.issue = nil
+            currentJob = target
+            outcome = ["type": "ok"]
+          default:
+            throw IosWebDavFailure.code("invalid_request")
+          }
+        } catch {
+          outcome = ["type": "failed", "code": IosSyncEngineClient.failureCode(error)]
+        }
+        try session.reportOutcome(commandId: commandId, outcome: outcome)
+      default:
+        throw IosWebDavFailure.code("outcome_unknown")
+      }
+    }
+  }
 }

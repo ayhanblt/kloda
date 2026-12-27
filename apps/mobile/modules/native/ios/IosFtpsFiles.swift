@@ -38,7 +38,8 @@ final class IosFtpsFiles {
       let directoryIdentity = try IosFilesSource.directoryIdentity(bookmark: source.bookmark)
       for file in try IosSourceScanner().scanDirectory(
         bookmark: source.bookmark,
-        excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id)
+        excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id),
+        sinceMs: review == nil ? IosBackupSince.current() : nil
       ) {
         if let review, review.reference != file.reference { continue }
         try check()

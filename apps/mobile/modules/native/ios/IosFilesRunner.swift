@@ -26,6 +26,7 @@ final class IosFilesRunner {
     var foundRebackup = false
     var seen = Set<String>(), seenReferences = Set<String>()
     var sourceFailures: [String: String] = [:]
+    let backupSince = IosBackupSince.current()
     for source in sources {
       let files: [IosQueuedSourceFile]
       let directoryIdentity: String
@@ -37,7 +38,8 @@ final class IosFilesRunner {
         }
         files = try IosSourceScanner().scanDirectory(
           bookmark: source.bookmark,
-          excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id)
+          excludedPaths: IosDirectoryBrowser.exclusionSet(for: source.id),
+          sinceMs: selected == nil ? backupSince : nil
         )
       }
       catch { let code = IosFilesQueue.failure(error).code; sourceFailures[source.id] = code; errorCode = code; continue }
@@ -153,8 +155,11 @@ final class IosFilesRunner {
     }
     for var old in try journal.filesJobs() where old.recordId == record && !old.isPhotos && !seen.contains(old.id)
       && !["completed", "owner_deleted"].contains(old.state) {
-      let code = !sources.contains(where: { $0.id == old.sourceId }) ? "settings_changed"
-        : (sourceFailures[old.sourceId] ?? (seenReferences.contains(old.sourceId + "\u{0}" + old.reference) ? "source_changed" : "source_unavailable"))
+      let activeSource = sources.contains(where: { $0.id == old.sourceId })
+      let seenRef = seenReferences.contains(old.sourceId + "\u{0}" + old.reference)
+      if backupSince != nil && activeSource && sourceFailures[old.sourceId] == nil && !seenRef { continue }
+      let code = !activeSource ? "settings_changed"
+        : (sourceFailures[old.sourceId] ?? (seenRef ? "source_changed" : "source_unavailable"))
       old.state = "paused"; old.errorCode = code; try journal.saveFileJob(old)
       errorCode = errorCode ?? code
     }

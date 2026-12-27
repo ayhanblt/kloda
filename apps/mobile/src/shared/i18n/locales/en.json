@@ -32,7 +32,9 @@
     },
     "pause": "Pause",
     "syncNow": "Sync Now",
+    "syncPcNow": "Back up to PC",
     "backups": {
+      "photoItem": "Photo/video backup",
       "title": "Your completed PC backups",
       "description": "Only this phone’s completed backups on the currently paired PC are listed. Files restore to a new location you choose on your phone; existing files and Photos originals are never replaced or deleted.",
       "photosOpen": "Verified Photos manifests can restore media into the phone’s Photos library. File backups still save to a new document. Existing media is not overwritten; ambiguous or unsupported imports wait for review.",
@@ -324,6 +326,10 @@
       "local_only": "Removed on this phone. Scan a new QR code on your computer to reconnect.",
       "pc_unconfirmed": "Could not reach the computer."
     },
+    "unpairWorking": {
+      "title": "Removing pairing…",
+      "description": "Disconnecting from this computer. Existing backups are not deleted."
+    },
     "resetLocal": {
       "title": "Reset broken pairing?",
       "button": "Remove access and reset",
@@ -542,6 +548,17 @@
       ],
       "title": "When should it back up?"
     },
+    "backupSince": {
+      "title": "Which items should be included?",
+      "allItems": "All items",
+      "fromNowOn": "Only from now on",
+      "fromNowOnHint": "Only items added or modified from this point on are backed up.",
+      "allItemsHint": "All existing and new items in selected folders and albums are backed up.",
+      "activeNotice": "Items added or modified on or after {{date}} are backed up to all enabled destinations.",
+      "reversibleNote": "You can switch back to \"All items\" anytime without losing any existing backups.",
+      "resetNow": "Update to now",
+      "saveError": "Could not save the backup date filter."
+    },
     "gallery": {
       "title": "Gallery",
       "noSource": "No source selected",
@@ -721,6 +738,10 @@
     "disablePc": "Disable backups to this PC",
     "pauseRun": "Pause this WebDAV run",
     "review": {
+      "errors": {
+        "conflict": "The remote item does not match this source. The existing file was preserved; automatic overwrite was blocked.",
+        "not_found": "The remote entry could not be found. It will not be replaced silently."
+      },
       "title": "Pending WebDAV publications",
       "hint": "When the result is unknown, equal bytes alone do not prove ownership. Keep both publishes a known uploaded temporary file under a new name and preserves the existing file.",
       "stale": "The list could not be verified; actions are paused.",

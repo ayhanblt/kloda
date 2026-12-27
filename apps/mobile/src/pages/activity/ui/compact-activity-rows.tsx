@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Platform, View } from 'react-native';
+import { Platform, View } from 'react-native';
+import { ConfirmModal, type ConfirmModalProps } from '../../../shared/ui/confirm-modal';
 import type { FileJob } from '../../../shared/api/file-transfer';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
 import { formatBytes } from '../../../shared/lib/format-bytes';
@@ -29,6 +30,7 @@ export function CompactJobsCard({
 }) {
   const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(false);
+  const [confirmState, setConfirmState] = useState<Omit<ConfirmModalProps, 'visible' | 'onClose'> | null>(null);
   if (jobs.length === 0) return null;
   const visible = expanded ? jobs : jobs.slice(0, COMPACT_LIMIT);
   const blockedCount = Platform.OS === 'android' ? jobs.filter((job) => job.state === 'blocked').length : 0;
@@ -68,10 +70,15 @@ export function CompactJobsCard({
                 label={t('transfer.rebackup')}
                 variant="secondary"
                 disabled={working || queueRunning}
-                onPress={() => Alert.alert(t('transfer.rebackup'), t('transfer.rebackupConfirm'), [
-                  { text: t('pairing.cancel'), style: 'cancel' },
-                  { text: t('transfer.rebackup'), onPress: () => onRebackup(job) },
-                ], { cancelable: true })}
+                onPress={() => setConfirmState({
+                  tone: 'attention',
+                  title: t('transfer.rebackup'),
+                  description: t('transfer.rebackupConfirm'),
+                  actions: [
+                    { label: t('transfer.rebackup'), variant: 'primary', onPress: () => { setConfirmState(null); onRebackup(job); } },
+                    { label: t('pairing.cancel'), variant: 'secondary', onPress: () => setConfirmState(null) },
+                  ],
+                })}
               />
             )}
             {job.state === 'blocked' && Platform.OS === 'android' && (
@@ -91,10 +98,15 @@ export function CompactJobsCard({
                     variant="tertiary"
                     label={t('transfer.skipBlocked')}
                     disabled={working || queueRunning}
-                    onPress={() => Alert.alert(t('transfer.skipBlockedConfirmTitle'), t('transfer.skipBlockedConfirmBody'), [
-                      { text: t('pairing.cancel'), style: 'cancel' },
-                      { text: t('transfer.skipBlocked'), onPress: () => onSkipBlocked?.(job) },
-                    ], { cancelable: true })}
+                    onPress={() => setConfirmState({
+                      tone: 'attention',
+                      title: t('transfer.skipBlockedConfirmTitle'),
+                      description: t('transfer.skipBlockedConfirmBody'),
+                      actions: [
+                        { label: t('transfer.skipBlocked'), variant: 'destructive', onPress: () => { setConfirmState(null); onSkipBlocked?.(job); } },
+                        { label: t('pairing.cancel'), variant: 'secondary', onPress: () => setConfirmState(null) },
+                      ],
+                    })}
                   />
                 </View>
               </View>
@@ -117,6 +129,14 @@ export function CompactJobsCard({
           />
         </View>
       )}
+      <ConfirmModal
+        visible={confirmState !== null}
+        title={confirmState?.title ?? ''}
+        description={confirmState?.description ?? ''}
+        tone={confirmState?.tone}
+        actions={confirmState?.actions ?? []}
+        onClose={() => setConfirmState(null)}
+      />
     </RichCard>
   );
 }

@@ -41,6 +41,26 @@ internal class AndroidSftpProfiles(context: Context, private val journal: Androi
       completed = { current(captured) && completedSource() })
   }
   fun markIssue(job: SftpUpload, code: Int) { runCatching { journal.markIssue(job, code) } }
+  fun validateAndInsert(job: SftpUpload) {
+    val captured = capture() ?: throw SftpFailure("profile_missing")
+    if (job.target != captured.profile.target || job.context != captured.context) throw SftpFailure("context_changed")
+    AndroidSftpPublication.request(job, captured.profile.password)
+    journal.insert(job)
+  }
+  fun transferSession(handle: Long, job: SftpUpload, snapshot: ParcelFileDescriptor,
+    currentSourceAndRoute: () -> Boolean): LanNativeTransferResult {
+    val captured = capture() ?: throw SftpFailure("profile_missing")
+    if (job.target != captured.profile.target || job.context != captured.context) throw SftpFailure("context_changed")
+    val startGen = journal.mutationGeneration()
+    return AndroidSftpPublication.transferSession(handle, journal, job, snapshot, captured.profile.password) {
+      journal.mutationGeneration() == startGen && currentSourceAndRoute()
+    }
+  }
+  fun completeJob(job: SftpUpload, completedSource: () -> Boolean) {
+    val captured = capture() ?: throw SftpFailure("profile_missing")
+    if (job.target != captured.profile.target || job.context != captured.context) throw SftpFailure("context_changed")
+    journal.complete(job) { current(captured) && completedSource() }
+  }
   fun openSession(job: SftpUpload, socket: ParcelFileDescriptor, currentSourceAndRoute: () -> Boolean): Long {
     val captured = capture() ?: throw SftpFailure("profile_missing")
     if (job.target != captured.profile.target || job.context != captured.context) throw SftpFailure("context_changed")

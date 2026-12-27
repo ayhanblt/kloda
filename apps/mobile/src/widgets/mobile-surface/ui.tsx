@@ -27,18 +27,26 @@ export function MobileSurface({
   const { t } = useTranslation();
   const insets = useContext(SafeAreaInsetsContext);
   const { fontScale, height } = useWindowDimensions();
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardVisible(true));
-    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardVisible(false));
+    const show = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      (event) => setKeyboardHeight(Math.max(event.endCoordinates?.height ?? 0, 1)),
+    );
+    const hide = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardHeight(0),
+    );
     return () => { show.remove(); hide.remove(); };
   }, []);
+  const keyboardVisible = keyboardHeight > 0;
   const scrollChrome = fontScale > 1.3 || height < 600;
   const pinnedFooter = Boolean(footer) && !scrollChrome;
+  const androidKeyboardPad = Platform.OS === 'android' && keyboardVisible ? keyboardHeight + 36 : 32;
   const content = (
     <View
       className="mx-auto w-full max-w-[440px] gap-4 px-4 pt-3"
-      style={{ paddingBottom: keyboardVisible ? 32 : pinnedFooter ? 24 : Math.max((insets?.bottom ?? 0) + 104, 128) }}
+      style={{ paddingBottom: keyboardVisible ? androidKeyboardPad : pinnedFooter ? 24 : Math.max((insets?.bottom ?? 0) + 104, 128) }}
     >
       {onBack && <BackLink label={backLabel ?? t('onboarding.back')} onPress={onBack} />}
       {headerTop}

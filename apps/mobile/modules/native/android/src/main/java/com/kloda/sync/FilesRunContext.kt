@@ -6,7 +6,7 @@ import org.json.JSONArray
 import java.security.MessageDigest
 import java.util.UUID
 
-internal data class FilesRunContext(val binding: String, val sources: Map<String, String>) {
+internal data class FilesRunContext(val binding: String, val sources: Map<String, String>, val backupSince: Long? = null) {
   fun check(context: Context) {
     if (capture(context).binding != binding) throw FilesFailure("settings_changed")
   }
@@ -16,13 +16,13 @@ internal data class FilesRunContext(val binding: String, val sources: Map<String
     val scanner = AndroidSafSourceScanner(context.contentResolver)
     for ((sourceId, tree) in sources.filterValues { !AndroidPhotosSources.isPhotos(it) }) {
       val exclusions = AndroidDirectoryBrowser.exclusionsFor(context, sourceId)
-      runCatching { for (file in scanner.scan(tree, excludedPaths = exclusions)) total += maxOf(0L, file.size) }
+      runCatching { for (file in scanner.scan(tree, excludedPaths = exclusions, sinceMs = backupSince)) total += maxOf(0L, file.size) }
     }
     val photos = AndroidPhotosSources(context)
     val seen = mutableSetOf<String>()
     for (tree in sources.values.filter { AndroidPhotosSources.isPhotos(it) }) {
       runCatching {
-        for (file in photos.scan(tree)) {
+        for (file in photos.scan(tree, sinceMs = backupSince)) {
           if (seen.add(file.reference)) total += maxOf(0L, file.size)
         }
       }
@@ -31,6 +31,9 @@ internal data class FilesRunContext(val binding: String, val sources: Map<String
   }
 
   companion object {
+    fun backupSince(preferences: SharedPreferences): Long? =
+      (preferences.all["backupSince"] as? Long)?.takeIf { it > 0L }
+
     // The revision and changed values share one preferences commit, including change-away/back.
     fun stamp(editor: SharedPreferences.Editor): SharedPreferences.Editor =
       editor.putString("filesContextRevision", UUID.randomUUID().toString()).putString("backupContextRevision", UUID.randomUUID().toString())
@@ -68,6 +71,12 @@ internal data class FilesRunContext(val binding: String, val sources: Map<String
       }
       val mode = values["backupMode"] ?: if (values.containsKey("intervalHours")) "scheduled" else "live"
       if (mode !in listOf("live", "scheduled")) throw FilesFailure("queue_unavailable")
+      val rawBackupSince = values["backupSince"]
+      val backupSince = when (rawBackupSince) {
+        null -> null
+        is Long -> if (rawBackupSince > 0L) rawBackupSince else throw FilesFailure("queue_unavailable")
+        else -> throw FilesFailure("queue_unavailable")
+      }
       val exclusions = AndroidDirectoryBrowser.canonicalExclusions(values["directoryExclusions"])
       val canonical = JSONArray().put(revision)
         .put(interval).put(time).put(JSONArray().apply {
@@ -75,10 +84,11 @@ internal data class FilesRunContext(val binding: String, val sources: Map<String
         }).apply {
           if (values.containsKey("backupMode")) put(mode)
           if (exclusions.length() > 0) put(exclusions)
+          if (backupSince != null) put(backupSince)
         }.toString()
       val hash = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
-      return FilesRunContext(hash, sources.toMap())
+      return FilesRunContext(hash, sources.toMap(), backupSince)
     }
   }
 }

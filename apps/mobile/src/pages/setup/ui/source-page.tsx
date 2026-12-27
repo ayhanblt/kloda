@@ -1,26 +1,27 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Folder, FolderOpen, Images, Lock, ShieldCheck, Trash2 } from 'lucide-react-native';
+import { ArrowRight, FolderOpen, Images, Lock, ShieldCheck, Trash2 } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 import type { NativeDirectorySource } from '../../../../modules/native/src/KlodaSyncRuntimeModule';
 import type { BackupSetupModel } from '../../../features/backup-setup/model/use-backup-setup';
 import { useMediaBuckets } from '../../../features/backup-setup/model/use-media-buckets';
+import { BackupSinceCard } from '../../../features/backup-setup/ui/backup-since-card';
+import { DirectorySourceList } from '../../../features/backup-setup/ui/directory-source-list';
 import { FilesExplorerModal } from '../../../features/backup-setup/ui/files-explorer-modal';
 import { FilesShortcuts } from '../../../features/backup-setup/ui/files-shortcuts';
 import { PhotoAlbumsModal } from '../../../features/backup-setup/ui/photo-albums-modal';
 import { PairingButton } from '../../../features/pairing/ui/pairing-button';
-import { formatBytes } from '../../../shared/lib/format-bytes';
 import { useThemeColors } from '../../../shared/theme/theme-provider';
 import { DeniedPhotoNotice } from '../../../shared/ui/denied-photo-notice';
 import { HeroEmptyVisual } from '../../../shared/ui/hero-empty-visual';
 import { LimitedPhotoNotice } from '../../../shared/ui/limited-photo-notice';
-import { IconTile, NoticeBox, PillSegmented, RichCard, SectionLabel, StepsBar } from '../../../shared/ui/rich';
+import { IconTile, NoticeBox, PillSegmented, RichCard, StepsBar } from '../../../shared/ui/rich';
 import { Text } from '../../../shared/ui/text';
 import { MobileSurface } from '../../../widgets/mobile-surface/ui';
 
 export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupModel; onBack: () => void; onNext: () => void }) {
   const colors = useThemeColors();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [tab, setTab] = useState<'photos' | 'files'>('photos');
   const [albumsModalOpen, setAlbumsModalOpen] = useState(false);
   const [explorerSource, setExplorerSource] = useState<NativeDirectorySource | null>(null);
@@ -194,73 +195,18 @@ export function SourcePage({ model: m, onBack, onNext }: { model: BackupSetupMod
         </View>
       )}
 
-      {directorySources.length > 0 && (
-        <View className="gap-2.5">
-          {tab === 'photos' && <SectionLabel title={t('ui.sources.files')} count={directorySources.length} />}
-          {directorySources.map((source) => {
-            const summary = m.folderSummaries[source.id];
-            const excludedCount = m.exclusions[source.id]?.length ?? 0;
-            const summaryText = summary
-              ? t(summary.truncated ? 'ui.sources.summaryItemsTruncated' : 'ui.sources.summaryItems', {
-                count: summary.itemCount,
-                size: formatBytes(summary.totalBytes, i18n.language),
-              })
-              : null;
-            return (
-              <RichCard key={source.id} className="gap-2.5 p-3.5">
-                <View className="flex-row items-center gap-3">
-                  <IconTile tone="brand">
-                    <Folder size={20} color={colors['brand-text']} />
-                  </IconTile>
-                  <View className="min-w-0 flex-1 gap-0.5">
-                    <Text className="text-base font-inter-semibold text-primary-text">{source.displayName}</Text>
-                    {summaryText && (
-                      <Text className="font-sans text-xs text-secondary-text">{summaryText}</Text>
-                    )}
-                    {m.sourceAccess[source.id] === false && (
-                      <Text accessibilityRole="alert" className="font-sans text-sm text-danger-text">
-                        {t('onboarding.sourceUnavailable')}
-                      </Text>
-                    )}
-                  </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t('onboarding.removeSource', { name: source.displayName })}
-                    onPress={() => m.sourceAction(() => m.removeSource(source))}
-                    className="h-10 w-10 items-center justify-center rounded-full bg-surface-2 active:opacity-75"
-                  >
-                    <Trash2 size={18} color={colors['danger-text']} />
-                  </Pressable>
-                </View>
-                {(excludedCount > 0 || m.supportsDirectoryExplorer) && (
-                  <View className="flex-row items-center justify-between gap-2 border-t border-border-subtle pt-2.5">
-                    {excludedCount > 0 ? (
-                      <View className="rounded-full bg-surface-2 px-2.5 py-1">
-                        <Text className="font-sans text-xs text-secondary-text">
-                          {t('ui.sources.excludedBadge', { count: excludedCount })}
-                        </Text>
-                      </View>
-                    ) : <View />}
-                    {m.supportsDirectoryExplorer && (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={t('ui.sources.browseContents')}
-                        onPress={() => setExplorerSource(source)}
-                        className="flex-row items-center gap-1.5 rounded-xl bg-surface-2 px-3 py-1.5 active:opacity-80"
-                      >
-                        <FolderOpen size={14} color={colors['brand-text']} />
-                        <Text className="text-xs font-inter-semibold text-primary-text">
-                          {t('ui.sources.browseContents')}
-                        </Text>
-                      </Pressable>
-                    )}
-                  </View>
-                )}
-              </RichCard>
-            );
-          })}
-        </View>
-      )}
+      <DirectorySourceList
+        sources={directorySources}
+        showSectionLabel={tab === 'photos'}
+        folderSummaries={m.folderSummaries}
+        exclusions={m.exclusions}
+        sourceAccess={m.sourceAccess}
+        supportsDirectoryExplorer={m.supportsDirectoryExplorer}
+        onRemove={(source) => m.sourceAction(() => m.removeSource(source))}
+        onBrowse={setExplorerSource}
+      />
+
+      <BackupSinceCard backupSince={m.backupSince} onChange={m.updateBackupSince} />
 
       {m.message ? (
         <NoticeBox tone="danger">

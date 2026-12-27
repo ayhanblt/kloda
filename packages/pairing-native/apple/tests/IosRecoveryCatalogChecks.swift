@@ -38,6 +38,8 @@ final class MemoryDestination: IosBackupTransport {
     }
     return seen.map { IosRemoteChild(name: $0.key, folder: $0.value) }
   }
+  func cancel() {}
+  func close() {}
 }
 
 @main struct IosRecoveryCatalogChecks {

@@ -113,17 +113,18 @@ public class KlodaSyncRuntimeModule: Module {
     AsyncFunction("prepareSourceJobs") { () throws -> [String: Int] in
       let journal = try IosSyncJournal()
       let scanner = IosSourceScanner()
+      let sinceMs = IosBackupSince.current()
       var queuedFiles = 0
       let directorySources = UserDefaults.standard.array(forKey: self.directorySourcesKey) as? [[String: String]] ?? []
       for source in directorySources {
         guard let id = source["id"], let bookmark = source["reference"] else { continue }
         let excluded = IosDirectoryBrowser.exclusionSet(for: id)
-        queuedFiles += try journal.replaceSourceFiles(sourceId: id, files: scanner.scanDirectory(bookmark: bookmark, excludedPaths: excluded))
+        queuedFiles += try journal.replaceSourceFiles(sourceId: id, files: scanner.scanDirectory(bookmark: bookmark, excludedPaths: excluded, sinceMs: sinceMs))
       }
       let photoSources = UserDefaults.standard.array(forKey: self.photoSourcesKey) as? [[String: String]] ?? []
       for source in photoSources {
         guard let id = source["id"], let reference = source["reference"] else { continue }
-        queuedFiles += try journal.replaceSourceFiles(sourceId: id, files: scanner.scanPhotos(reference: reference))
+        queuedFiles += try journal.replaceSourceFiles(sourceId: id, files: scanner.scanPhotos(reference: reference, sinceMs: sinceMs))
       }
       return ["queuedFiles": queuedFiles, "scannedSources": directorySources.count + photoSources.count]
     }
@@ -236,6 +237,35 @@ public class KlodaSyncRuntimeModule: Module {
 
     AsyncFunction("saveLiveSchedule") {
       try IosWebDavContext.mutate { UserDefaults.standard.set("live", forKey: "kloda.sync.backupMode") }
+      IosAutomaticCoordinator.shared.settingsChanged()
+    }
+
+    AsyncFunction("loadBackupSince") { () -> Double? in
+      IosBackupSince.current().map(Double.init)
+    }
+
+    AsyncFunction("saveBackupSince") { (epochMs: Double?) throws in
+      let normalized: Int64?
+      if let raw = epochMs {
+        guard raw.isFinite, raw > 0, raw <= Double(Int64.max) else {
+          throw NSError(domain: "KlodaSyncRuntime", code: 4, userInfo: [NSLocalizedDescriptionKey: "Invalid backupSince timestamp."])
+        }
+        let value = Int64(raw)
+        guard value > 0 else {
+          throw NSError(domain: "KlodaSyncRuntime", code: 4, userInfo: [NSLocalizedDescriptionKey: "Invalid backupSince timestamp."])
+        }
+        normalized = value
+      } else {
+        normalized = nil
+      }
+      guard IosBackupSince.current() != normalized else { return }
+      try IosWebDavContext.mutate {
+        if let normalized {
+          UserDefaults.standard.set(NSNumber(value: normalized), forKey: IosBackupSince.defaultsKey)
+        } else {
+          UserDefaults.standard.removeObject(forKey: IosBackupSince.defaultsKey)
+        }
+      }
       IosAutomaticCoordinator.shared.settingsChanged()
     }
 

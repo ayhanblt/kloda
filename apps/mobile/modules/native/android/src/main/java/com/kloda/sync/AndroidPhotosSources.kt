@@ -23,6 +23,18 @@ internal class AndroidPhotosSources(private val context: Context) {
     fun isPhotos(reference: String): Boolean = reference.startsWith("photos:")
     fun isReliableRevision(revision: String): Boolean =
       revision.substringAfterLast(':', "").toLongOrNull()?.let { it > 0L } == true
+    fun effectiveTimestampMs(dateTakenMs: Long?, dateModifiedSec: Long?, dateAddedSec: Long?): Long? {
+      val taken = dateTakenMs?.takeIf { it > 0L }
+      if (taken != null) return taken
+      val modified = dateModifiedSec?.takeIf { it > 0L }?.let { if (it <= Long.MAX_VALUE / 1000L) it * 1000L else Long.MAX_VALUE }
+      if (modified != null) return modified
+      return dateAddedSec?.takeIf { it > 0L }?.let { if (it <= Long.MAX_VALUE / 1000L) it * 1000L else Long.MAX_VALUE }
+    }
+    fun matchesBackupSince(dateTakenMs: Long?, dateModifiedSec: Long?, dateAddedSec: Long?, sinceMs: Long?): Boolean {
+      if (sinceMs == null) return true
+      val effective = effectiveTimestampMs(dateTakenMs, dateModifiedSec, dateAddedSec) ?: return true
+      return effective >= sinceMs
+    }
     fun revisionKey(fileRevision: String, metadata: PhotoSourceMetadata): String {
       val digest = java.security.MessageDigest.getInstance("SHA-256")
       fun feed(value: String) {
@@ -199,12 +211,13 @@ internal class AndroidPhotosSources(private val context: Context) {
       }
   }
 
-  fun scan(source: String, cancellation: CancellationSignal? = null): Sequence<QueuedSourceFile> = sequence {
+  fun scan(source: String, cancellation: CancellationSignal? = null, sinceMs: Long? = null): Sequence<QueuedSourceFile> = sequence {
     checkPermission()
     val (selection, args) = albumScope(source)
     for (collection in collections) {
       query(collection, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME,
-        MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED),
+        MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_MODIFIED, "datetaken",
+        MediaStore.MediaColumns.DATE_ADDED),
         selection, args, cancellation).use { cursor ->
         while (cursor.moveToNext()) {
           cancellation?.throwIfCanceled(); checkPermission()
@@ -214,8 +227,12 @@ internal class AndroidPhotosSources(private val context: Context) {
           }
           val size = cursor.getLong(2)
           if (size < 0) throw FilesFailure("source_changed")
+          val dateModified = if (cursor.isNull(3)) null else cursor.getLong(3)
+          val dateTaken = if (cursor.isNull(4)) null else cursor.getLong(4)
+          val dateAdded = if (cursor.isNull(5)) null else cursor.getLong(5)
+          if (!matchesBackupSince(dateTaken, dateModified, dateAdded, sinceMs)) continue
           yield(QueuedSourceFile(ContentUris.withAppendedId(collection, cursor.getLong(0)).toString(), name,
-            "$size:${cursor.getLong(3)}", size))
+            "$size:${dateModified ?: 0L}", size))
         }
       }
     }

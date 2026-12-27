@@ -22,6 +22,12 @@ contextBridge.exposeInMainWorld('kloda', {
     setAutostart: (enabled: boolean) => ipcRenderer.invoke('kloda:background:autostart', enabled),
     setRemotePcAccess: (enabled: boolean) => ipcRenderer.invoke('kloda:background:remote-pc-access', enabled),
     quit: () => ipcRenderer.invoke('kloda:background:quit'),
+    confirmQuit: (confirmed: boolean) => ipcRenderer.invoke('kloda:background:confirm-quit', confirmed),
+    onQuitPrompt: (listener: (payload: { active: boolean }) => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, payload: { active: boolean }) => listener(payload);
+      ipcRenderer.on('kloda:background:quit-prompt', handler);
+      return () => { ipcRenderer.removeListener('kloda:background:quit-prompt', handler); };
+    },
   },
   backups: {
     list: (after?: string, trash = false) => pairingInvoke(trash ? 'backup-trash-list' : 'backup-list', after),

@@ -260,6 +260,14 @@
     "loginNotApplied": "Your enabled preference is not active in the operating system. Check system startup settings.",
     "notNow": "Not now",
     "quit": "Quit Kloda",
+    "quitModal": {
+      "title": "Quit Kloda",
+      "message": "If you quit Kloda, this computer cannot receive backups. Reopen Kloda to resume backups.",
+      "detailActive": "An active transfer or ongoing backup will be interrupted. Unfinished items will not be marked complete; recovery records are preserved.",
+      "detailIdle": "Unfinished items and recovery records are preserved. Transfers are not guaranteed while the computer is asleep or off.",
+      "cancel": "Cancel",
+      "confirm": "Quit"
+    },
     "loginReasons": {
       "unpackaged": "Login start is not configured for development builds; an installed Kloda package is required.",
       "unsupported": "This environment or package type does not support login start.",

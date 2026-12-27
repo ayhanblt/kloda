@@ -102,15 +102,16 @@ class KlodaSyncRuntimeModule : Module() {
       photos().load().forEach { sources.put(JSONObject(it)) }
       val scanner = AndroidSafSourceScanner(context.contentResolver)
       val media = AndroidPhotosSources(context)
+      val backupSince = FilesRunContext.backupSince(preferences())
       var queuedFiles = 0
       AndroidSyncJournal(context).use { journal ->
         repeat(sources.length()) { index ->
           val source = sources.getJSONObject(index)
           val sourceId = source.getString("id")
           val reference = source.getString("reference")
-          val files = if (AndroidPhotosSources.isPhotos(reference)) media.scan(reference)
-            else scanner.scan(reference, excludedPaths = AndroidDirectoryBrowser.exclusionsFor(context, sourceId))
-          queuedFiles += journal.reconcileSourceFiles(sourceId, reference, files)
+          val files = if (AndroidPhotosSources.isPhotos(reference)) media.scan(reference, sinceMs = backupSince)
+            else scanner.scan(reference, excludedPaths = AndroidDirectoryBrowser.exclusionsFor(context, sourceId), sinceMs = backupSince)
+          queuedFiles += journal.reconcileSourceFiles(sourceId, reference, files, filtered = backupSince != null)
         }
       }
       mapOf("queuedFiles" to queuedFiles, "scannedSources" to sources.length())
@@ -193,6 +194,30 @@ class KlodaSyncRuntimeModule : Module() {
           && !FilesRunContext.stamp(preferences.edit().putString("backupMode", "live")).commit()) throw FilesFailure("storage_failure")
       }
       reconcileSources()
+    }
+
+    AsyncFunction("loadBackupSince") {
+      FilesRunContext.backupSince(preferences())?.toDouble()
+    }
+
+    AsyncFunction("saveBackupSince") { epochMs: Double? ->
+      val normalized: Long? = if (epochMs == null) null else {
+        if (!epochMs.isFinite() || epochMs <= 0.0 || epochMs > Long.MAX_VALUE.toDouble()) {
+          throw IllegalArgumentException("Invalid backupSince timestamp.")
+        }
+        epochMs.toLong().takeIf { it > 0L } ?: throw IllegalArgumentException("Invalid backupSince timestamp.")
+      }
+      var changed = false
+      synchronized(AndroidSyncJournal.sourceLock) {
+        val preferences = preferences()
+        if (FilesRunContext.backupSince(preferences) != normalized) {
+          val editor = preferences.edit()
+          if (normalized == null) editor.remove("backupSince") else editor.putLong("backupSince", normalized)
+          if (!FilesRunContext.stamp(editor).commit()) throw FilesFailure("storage_failure")
+          changed = true
+        }
+      }
+      if (changed) reconcileSources()
     }
 
     AsyncFunction("loadCellularBackup") {

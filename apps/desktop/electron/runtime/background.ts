@@ -25,6 +25,7 @@ export class DesktopBackground {
   private timer: NodeJS.Timeout | undefined;
   private polling: Promise<void> | undefined;
   private quitPrompt: Promise<void> | undefined;
+  private quitResolver: ((confirmed: boolean) => void) | undefined;
   private systemQuit: Promise<void> | undefined;
   private quitting = false;
   private quitComplete = false;
@@ -184,14 +185,8 @@ export class DesktopBackground {
       await this.refresh();
       const window = this.options.showWindow();
       const active = this.backup.active || this.receiver.activeTransfers > 0 || (this.receiver.remoteTransfers ?? 0) > 0;
-      const answer = await dialog.showMessageBox(window, {
-        type: 'warning', title: 'Kloda’dan çık',
-        message: 'Kloda’dan çıkarsanız bu bilgisayara yedekleme yapılamaz. Yedeklemelerin devam etmesi için Kloda’yı yeniden açmanız gerekir.',
-        detail: active ? 'Etkin aktarım veya devam eden yedekleme işlemi kesilecek. Tamamlanmamış işler tamamlandı gösterilmeyecek; kurtarma kayıtları korunacak.'
-          : 'Tamamlanmamış işler ve kurtarma kayıtları korunur. Bilgisayar uyurken veya kapalıyken aktarım garantisi yoktur.',
-        buttons: ['Vazgeç', 'Çık'], defaultId: 0, cancelId: 0, noLink: true,
-      });
-      if (answer.response !== 1) return;
+      const confirmed = await this.askQuitConfirmation(window, active);
+      if (!confirmed) return;
       this.quitting = true;
       this.options.stopSchedule();
       this.options.runtime.prepareToQuit();
@@ -206,6 +201,23 @@ export class DesktopBackground {
       this.options.showWindow();
       this.updateTray();
     }
+  }
+
+  private async askQuitConfirmation(window: BrowserWindow, active: boolean): Promise<boolean> {
+    if (!window.isDestroyed() && typeof window.webContents?.send === 'function') {
+      return new Promise<boolean>((resolve) => {
+        this.quitResolver = resolve;
+        window.webContents.send('kloda:background:quit-prompt', { active });
+      });
+    }
+    const answer = await dialog.showMessageBox(window, {
+      type: 'warning', title: 'Kloda’dan çık',
+      message: 'Kloda’dan çıkarsanız bu bilgisayara yedekleme yapılamaz. Yedeklemelerin devam etmesi için Kloda’yı yeniden açmanız gerekir.',
+      detail: active ? 'Etkin aktarım veya devam eden yedekleme işlemi kesilecek. Tamamlanmamış işler tamamlandı gösterilmeyecek; kurtarma kayıtları korunacak.'
+        : 'Tamamlanmamış işler ve kurtarma kayıtları korunur. Bilgisayar uyurken veya kapalıyken aktarım garantisi yoktur.',
+      buttons: ['Vazgeç', 'Çık'], defaultId: 0, cancelId: 0, noLink: true,
+    });
+    return answer.response === 1;
   }
 
   private forceSystemQuit(): Promise<void> {
@@ -262,5 +274,12 @@ export class DesktopBackground {
       return this.snapshot();
     });
     ipcMain.handle('kloda:background:quit', (event) => { this.trusted(event, true); app.quit(); });
+    ipcMain.handle('kloda:background:confirm-quit', (event, confirmed: unknown) => {
+      this.trusted(event, true);
+      if (typeof confirmed !== 'boolean') throw new Error('Invalid quit confirmation');
+      const resolve = this.quitResolver;
+      this.quitResolver = undefined;
+      resolve?.(confirmed);
+    });
   }
 }

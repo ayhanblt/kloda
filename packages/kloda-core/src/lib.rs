@@ -86,3 +86,15 @@ pub use kloda_s3_native::bridge::kloda_s3_json_v1;
 
 #[cfg(all(target_os = "android", feature = "android-jni", feature = "s3"))]
 pub use kloda_s3_native::bridge::Java_com_kloda_sync_S3NativeEngine_process;
+
+pub use kloda_sync_engine::ffi::{
+    kloda_sync_engine_create, kloda_sync_engine_destroy, kloda_sync_engine_eval,
+    kloda_sync_engine_next_action, kloda_sync_engine_report_outcome,
+};
+
+#[cfg(all(target_os = "android", feature = "android-jni"))]
+pub use kloda_sync_engine::android_jni::{
+    Java_com_kloda_sync_SyncEngineJni_create, Java_com_kloda_sync_SyncEngineJni_destroy,
+    Java_com_kloda_sync_SyncEngineJni_eval, Java_com_kloda_sync_SyncEngineJni_nextAction,
+    Java_com_kloda_sync_SyncEngineJni_reportOutcome,
+};

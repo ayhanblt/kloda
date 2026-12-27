@@ -26,10 +26,21 @@ internal object AndroidWebDavScheduler {
   fun reconcileAsync(context: Context, clockChanged: Boolean = false) {
     Thread({ reconcile(context.applicationContext, clockChanged) }, "kloda-webdav-reconcile").start()
   }
-  private fun next(context: Context, now: Long, previous: Long? = null): Long =
+  private fun scheduleSpec(
+    context: Context,
+    now: Long,
+    existingOccurrence: Long?,
+  ): AndroidSyncEngineClient.ScheduleSpec =
     if (AndroidBackupScheduler.mode(context) == "live") {
-      if (previous == null) now else Math.addExact(maxOf(now, previous), JobInfo.getMinPeriodMillis())
-    } else AndroidBackupScheduler.nextScheduled(context, maxOf(now, previous ?: now))
+      AndroidSyncEngineClient.ScheduleSpec.Live(JobInfo.getMinPeriodMillis())
+    } else {
+      AndroidSyncEngineClient.ScheduleSpec.Scheduled(
+        nextFromNowMs = AndroidBackupScheduler.nextScheduled(context, now),
+        nextAfterOccurrenceMs = existingOccurrence?.let {
+          AndroidBackupScheduler.nextScheduled(context, maxOf(now, it))
+        },
+      )
+    }
   fun reconcile(context: Context, clockChanged: Boolean = false) = synchronized(lock) {
     try {
       if (AndroidBackupScheduler.paused(context)) { cancel(context); return@synchronized }
@@ -41,8 +52,28 @@ internal object AndroidWebDavScheduler {
           if (headers.isEmpty() || sources.sources.isEmpty()) { cancel(context); return@source null }
           // ADR0027 §4, sequential (user decision 2026-11-02): each destination keeps its own plan and the earliest due one
           // is dispatched. While an automatic run holds the lease nothing is rescheduled; its job reconciles when it ends.
-          val plans = headers.map { header -> settle(context, journal, header, sources.binding, clockChanged) ?: return@source null }
-          plans.minWith(compareBy<WebDavPlan>({ it.due }, { it.target }))
+          val clock = WebDavRun.clock(context)
+          val inputs = headers.map { header ->
+            val binding = AndroidWebDavContext.binding(header.target, header.revision, sources.binding)
+            val existingPlan = journal.schedule.read(header.target)?.takeIf { it.binding == binding }
+            val existingRun = existingPlan?.run?.let { journal.runs.read(id = it) }
+            val isActiveLease = existingPlan?.run?.let { AndroidWebDavRuntime.hasAutomatic(it) } == true
+            AndroidSyncEngineClient.PlanInput(
+              target = header.target,
+              binding = binding,
+              existingPlan = existingPlan,
+              existingRun = existingRun,
+              isActiveLease = isActiveLease,
+              schedule = scheduleSpec(context, clock.now, existingPlan?.occurrence),
+            )
+          }
+          val settled = AndroidSyncEngineClient.settlePlans(inputs, clock, clockChanged)
+          for (dest in settled.destinations) {
+            if (dest.effectivePlan == null) return@source null
+            dest.runToSave?.let { journal.runs.save(it) }
+            dest.planToSave?.let { journal.schedule.save(it, dest.expectedPlan) }
+          }
+          settled.selectedPlan
         } ?: return@use
         val scheduler = context.getSystemService(JobScheduler::class.java)
         val pending = scheduler.getPendingJob(JOB)
@@ -68,43 +99,6 @@ internal object AndroidWebDavScheduler {
       runCatching { report(context, (failure as? FilesFailure)?.code ?: "automatic_unavailable") }
     }
   }
-  // One destination's plan, settled exactly as the former single plan was; null while its automatic run is active.
-  private fun settle(context: Context, journal: AndroidWebDavJournal, header: AndroidWebDavJournal.Header, sources: String,
-    clockChanged: Boolean): WebDavPlan? {
-    val binding = AndroidWebDavContext.binding(header.target, header.revision, sources)
-    val clock = WebDavRun.clock(context)
-    var plan = journal.schedule.read(header.target)?.takeIf { it.binding == binding }
-    if (plan == null) {
-      val due = next(context, clock.now); plan = WebDavPlan(header.target, binding, due, due)
-      journal.schedule.save(plan)
-    }
-    val id = plan.run
-    if (id != null) {
-      var run = journal.runs.read(id = id)
-      if (run != null) {
-        if (run.target != plan.target || run.binding != plan.binding || !run.automatic || run.occurrence != plan.occurrence) throw FilesFailure("outcome_unknown")
-        if (AndroidWebDavRuntime.hasAutomatic(id)) return null
-        if (run.phase == "running") { run = run.failed("os_interrupted", clock); journal.runs.save(run) }
-        if (run.phase == "waiting") {
-          val transition = run.retried(clock)
-          if (transition != null && transition.phase != "running") { run = transition; journal.runs.save(run) }
-          if (run.phase == "waiting") {
-            val revised = plan.copy(due = Math.addExact(clock.now, maxOf(0, run.retryElapsed!! - clock.elapsed)))
-            journal.schedule.save(revised, plan); plan = revised
-          }
-        }
-        if (run.phase in setOf("finished", "needs_attention", "exhausted") || (run.phase == "paused" && run.error != "user_pause")) {
-          val due = next(context, clock.now, plan.occurrence)
-          val revised = WebDavPlan(plan.target, plan.binding, due, due)
-          journal.schedule.save(revised, plan); plan = revised
-        }
-      }
-    } else if (clockChanged && plan.due > clock.now) {
-      val due = next(context, clock.now); val revised = plan.copy(occurrence = due, due = due)
-      journal.schedule.save(revised, plan); plan = revised
-    }
-    return plan
-  }
   fun changed(context: Context) = synchronized(lock) {
     if (AndroidBackupScheduler.paused(context) || AndroidBackupScheduler.mode(context) != "live") return@synchronized
     AndroidSyncJournal.webdav(context).use { owner ->
@@ -119,7 +113,7 @@ internal object AndroidWebDavScheduler {
   fun defer(context: Context, expected: WebDavPlan) = synchronized(lock) {
     AndroidSyncJournal.webdav(context).use { owner ->
       val schedule = AndroidWebDavJournal(owner.writableDatabase).schedule
-      schedule.save(expected.copy(due = Math.addExact(System.currentTimeMillis(), 300000L)), expected)
+      schedule.save(AndroidSyncEngineClient.deferPlan(expected, System.currentTimeMillis(), 300000L), expected)
     }
   }
   fun finished(context: Context, expected: WebDavPlan, result: WebDavRun, token: String?) = synchronized(lock) {
@@ -130,11 +124,12 @@ internal object AndroidWebDavScheduler {
       val header = journal.destination(expected.target) ?: return@use
       if (header.target != expected.target || AndroidWebDavContext.binding(header.target, header.revision, FilesRunContext.webdav(context).binding) != expected.binding) return@use
       val clock = WebDavRun.clock(context)
-      val plan = when (result.phase) {
-        "waiting" -> expected.copy(due = Math.addExact(clock.now, maxOf(0, result.retryElapsed!! - clock.elapsed)))
-        "paused" -> expected
-        else -> { val due = next(context, clock.now, expected.occurrence); WebDavPlan(expected.target, expected.binding, due, due) }
-      }
+      val plan = AndroidSyncEngineClient.finishPlan(
+        expected,
+        result,
+        clock,
+        scheduleSpec(context, clock.now, expected.occurrence),
+      )
       journal.schedule.save(plan, expected)
       report(context, result.error)
     }

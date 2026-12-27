@@ -31,7 +31,7 @@ internal object AndroidWebDavPhotosRestoreChecks {
       resolver.openOutputStream(source, "wt")!!.use { it.write(bytes) }
       check(resolver.update(source, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) == 1)
       val sources = AndroidPhotosSources(context)
-      sources.selectAlbum(sources.albums().single { it["displayName"] == folder }.getValue("id"))
+      sources.selectAlbum(sources.albums().single { it["displayName"] == folder }.getValue("id") as String)
       val visible = instrumentation.startActivitySync(Intent(instrumentation.targetContext, AndroidLifecycleActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as AndroidLifecycleActivity
       activity = visible; instrumentation.waitForIdleSync()
       val deadline = android.os.SystemClock.elapsedRealtime() + 15000

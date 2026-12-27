@@ -1,8 +1,29 @@
 import Foundation
 import Photos
 
+enum IosBackupSince {
+  static let defaultsKey = "kloda.sync.backupSince"
+
+  static func current() -> Int64? {
+    guard let number = UserDefaults.standard.object(forKey: defaultsKey) as? NSNumber else { return nil }
+    let value = number.int64Value
+    return value > 0 ? value : nil
+  }
+
+  static func matches(date: Date?, sinceMs: Int64?) -> Bool {
+    guard let sinceMs else { return true }
+    guard let date else { return true }
+    let epochMs = Int64((date.timeIntervalSince1970 * 1000.0).rounded(.towardZero))
+    return epochMs <= 0 || epochMs >= sinceMs
+  }
+
+  static func matches(asset: PHAsset, sinceMs: Int64?) -> Bool {
+    matches(date: asset.creationDate ?? asset.modificationDate, sinceMs: sinceMs)
+  }
+}
+
 final class IosSourceScanner {
-  func scanDirectory(bookmark: String, excludedPaths: Set<String> = []) throws -> [IosQueuedSourceFile] {
+  func scanDirectory(bookmark: String, excludedPaths: Set<String> = [], sinceMs: Int64? = nil) throws -> [IosQueuedSourceFile] {
     guard let bookmarkData = Data(base64Encoded: bookmark) else { throw sourceError("The directory reference is invalid.") }
     var stale = false
     let root = try URL(resolvingBookmarkData: bookmarkData, bookmarkDataIsStale: &stale)
@@ -33,6 +54,7 @@ final class IosSourceScanner {
       guard let byteCount = values.fileSize, byteCount >= 0, let date = values.contentModificationDate else {
         throw IosPairingFailure.native("source_unavailable")
       }
+      if !IosBackupSince.matches(date: date, sinceMs: sinceMs) { continue }
       _ = try IosFilesSource.components(relativePath)
       let size = Int64(byteCount)
       let modified = Int64(date.timeIntervalSince1970)
@@ -42,7 +64,7 @@ final class IosSourceScanner {
     return files
   }
 
-  func scanPhotos(reference: String) throws -> [IosQueuedSourceFile] {
+  func scanPhotos(reference: String, sinceMs: Int64? = nil) throws -> [IosQueuedSourceFile] {
     let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     guard status == .authorized || status == .limited else { throw sourceError("Photo access is unavailable.") }
     let assets: PHFetchResult<PHAsset>
@@ -57,6 +79,7 @@ final class IosSourceScanner {
 
     var files: [IosQueuedSourceFile] = []
     assets.enumerateObjects { asset, _, _ in
+      guard IosBackupSince.matches(asset: asset, sinceMs: sinceMs) else { return }
       let assetName = asset.localIdentifier.replacingOccurrences(of: "/", with: "_")
       for (index, resource) in PHAssetResource.assetResources(for: asset).enumerated() {
         let filename = resource.originalFilename.isEmpty ? "resource-\(index)" : resource.originalFilename

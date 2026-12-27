@@ -28,7 +28,7 @@ it('starts an enabled WebDAV destination while the PC attempt is still pending',
   jest.mocked(fileTransfer.run).mockReturnValueOnce(new Promise((_, reject) => { failPc = reject; }));
   try {
     const surface = await render(<ActivityPage onBack={() => undefined} />);
-    await fireEvent.press(surface.getByText(i18n.t('transfer.syncNow')));
+    await fireEvent.press(surface.getByText(i18n.t('transfer.syncPcNow')));
     await waitFor(() => expect(backupDestinations.run).toHaveBeenCalled());
     await waitFor(() => expect(failPc).toBeDefined());
     await act(async () => { failPc(new Error('connection_unavailable')); });
@@ -43,7 +43,7 @@ it('skips the disabled PC during a general backup and still runs enabled WebDAV'
   jest.mocked(backupDestinations.status).mockResolvedValue({ configured: true, enabled: true, running: false });
   try {
     const surface = await render(<ActivityPage onBack={() => undefined} />);
-    await fireEvent.press(surface.getByText(i18n.t('transfer.syncNow')));
+    await fireEvent.press(surface.getByText(i18n.t('transfer.syncPcNow')));
     await waitFor(() => expect(backupDestinations.run).toHaveBeenCalledTimes(1));
     expect(fileTransfer.run).not.toHaveBeenCalled();
     expect(pairing.status).not.toHaveBeenCalled();

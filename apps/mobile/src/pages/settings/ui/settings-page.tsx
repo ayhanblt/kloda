@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bell, BookOpen, Bug, Clock3, ExternalLink, FileText, Folder, Globe, HardDrive, Image as ImageIcon, Info, KeyRound, Languages, Laptop, LifeBuoy, RotateCcw, Scale, Shield, ShieldCheck, Signal } from 'lucide-react-native';
-import { Alert, Linking, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Linking, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { ConfirmModal } from '../../../shared/ui/confirm-modal';
 import { Text } from '../../../shared/ui/text';
 import type { NavigateMobile } from '../../../shared/model/mobile-navigation';
 import { IconTile, ListRow, PillSegmented, RichCard, SectionLabel } from '../../../shared/ui/rich';
@@ -23,6 +24,7 @@ export function SettingsPage({ navigate }: { navigate: NavigateMobile }) {
   const [remotePcAccess, setRemotePcAccess] = useState(true);
   const [licensesOpen, setLicensesOpen] = useState(false);
   const [manualReport, setManualReport] = useState<SanitizedCrashReport | null>(null);
+  const [cellularConfirm, setCellularConfirm] = useState(false);
   const openLegalUrl = (url: string) => { void Linking.openURL(url).catch(() => undefined); };
 
   useEffect(() => {
@@ -52,15 +54,7 @@ export function SettingsPage({ navigate }: { navigate: NavigateMobile }) {
       persistCellular(false);
       return;
     }
-    Alert.alert(
-      t('ui.settings.cellularWarningTitle'),
-      t('ui.settings.cellularWarningBody'),
-      [
-        { text: t('ui.settings.cellularWarningCancel'), style: 'cancel' },
-        { text: t('ui.settings.cellularWarningConfirm'), onPress: () => persistCellular(true) },
-      ],
-      { cancelable: true },
-    );
+    setCellularConfirm(true);
   };
 
   return (
@@ -249,6 +243,17 @@ export function SettingsPage({ navigate }: { navigate: NavigateMobile }) {
           </View>
         </Modal>
       )}
+      <ConfirmModal
+        visible={cellularConfirm}
+        tone="attention"
+        title={t('ui.settings.cellularWarningTitle')}
+        description={t('ui.settings.cellularWarningBody')}
+        onClose={() => setCellularConfirm(false)}
+        actions={[
+          { label: t('ui.settings.cellularWarningConfirm'), variant: 'primary', onPress: () => { setCellularConfirm(false); persistCellular(true); } },
+          { label: t('ui.settings.cellularWarningCancel'), variant: 'secondary', onPress: () => setCellularConfirm(false) },
+        ]}
+      />
     </MobileSurface>
   );
 }

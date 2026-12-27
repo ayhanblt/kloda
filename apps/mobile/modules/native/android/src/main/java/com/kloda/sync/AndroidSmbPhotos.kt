@@ -23,7 +23,7 @@ internal class AndroidSmbPhotos(private val app: Context, private val journal: A
     val seen = mutableSetOf<String>()
     for ((source, tree) in sources.sources.sources.filterValues { AndroidPhotosSources.isPhotos(it) }) {
       check()
-      for (file in photos.scan(tree)) {
+      for (file in photos.scan(tree, sinceMs = sources.sources.backupSince)) {
         check()
         if (!seen.add(file.reference)) continue
         val metadata = photos.metadata(tree, file.reference, device, state::identity)

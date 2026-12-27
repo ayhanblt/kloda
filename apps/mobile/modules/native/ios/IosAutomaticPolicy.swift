@@ -38,16 +38,86 @@ struct IosAutomaticRun: Codable, Equatable {
       throw IosAutomaticPolicy.error("outcome_unknown")
     }
   }
+
+  func toEngineRun() -> IosSyncEngineClient.EngineRun {
+    IosSyncEngineClient.EngineRun(
+      id: id,
+      family: IosSyncEngineClient.familyPcDesktop,
+      target: recordId,
+      binding: binding,
+      automatic: true,
+      occurrence: occurrence,
+      phase: phase,
+      attempts: accessAttempts,
+      osAttempts: osAttempts,
+      error: errorCode,
+      retryAt: retryAt,
+      retryUptime: retryUptime,
+      boot: retryBoot
+    )
+  }
+
+  init(engine: IosSyncEngineClient.EngineRun, updated: Bool = false) {
+    self.id = engine.id
+    self.binding = engine.binding
+    self.recordId = engine.target
+    self.occurrence = engine.occurrence
+    self.phase = engine.phase
+    self.osAttempts = engine.osAttempts
+    self.accessAttempts = engine.attempts
+    self.updated = updated
+    self.retryAt = engine.retryAt
+    self.errorCode = engine.error
+    self.retryUptime = engine.retryUptime
+    self.retryBoot = engine.boot
+  }
+
+  init(
+    id: String,
+    binding: String,
+    recordId: String,
+    occurrence: Int64,
+    phase: String = "running",
+    osAttempts: Int = 1,
+    accessAttempts: Int = 0,
+    updated: Bool = false,
+    retryAt: Int64? = nil,
+    errorCode: String? = nil,
+    retryUptime: Int64? = nil,
+    retryBoot: String? = nil
+  ) {
+    self.id = id
+    self.binding = binding
+    self.recordId = recordId
+    self.occurrence = occurrence
+    self.phase = phase
+    self.osAttempts = osAttempts
+    self.accessAttempts = accessAttempts
+    self.updated = updated
+    self.retryAt = retryAt
+    self.errorCode = errorCode
+    self.retryUptime = retryUptime
+    self.retryBoot = retryBoot
+  }
 }
 
 enum IosAutomaticPolicy {
   static let accessDelay: Int64 = 60_000
   static let osDelay: Int64 = 300_000
-  private static let transient = Set(["connection_closed", "lan_unavailable", "remote_unavailable"])
+
+  private static func mapEngineError(_ err: Error) -> Error {
+    if let code = IosSyncEngineClient.extractErrorCode(err) { return error(code) }
+    return err
+  }
 
   static func retryDelay(_ code: String?) -> Int64? {
-    if code == "os_interrupted" { return osDelay }
-    return transient.contains(code ?? "") ? accessDelay : nil
+    guard let code, !code.isEmpty else { return nil }
+    guard let cls = try? IosSyncEngineClient.classifyError(code, family: IosSyncEngineClient.familyPcDesktop) else {
+      return nil
+    }
+    if cls.isAccessRetryable { return accessDelay }
+    if cls.isOsRetryable { return osDelay }
+    return nil
   }
 
   static func error(_ code: String) -> NSError {
@@ -59,27 +129,25 @@ enum IosAutomaticPolicy {
     now: Int64, uptime: Int64, boot: String?) throws -> IosAutomaticRun? {
     try clock(now, uptime)
     if let prior { try prior.validate() }
-    guard var prior, prior.binding == binding, prior.recordId == recordId, prior.occurrence == occurrence else {
+    guard let prior, prior.binding == binding, prior.recordId == recordId, prior.occurrence == occurrence else {
       guard now >= occurrence else { return nil }
       let value = IosAutomaticRun(id: UUID().uuidString, binding: binding, recordId: recordId, occurrence: occurrence)
       try value.validate()
       return value
     }
     guard prior.phase == "waiting" else { return nil }
-    let delay = retryDelay(prior.errorCode)!
-    guard let boot, !boot.isEmpty else { return ended(prior, phase: "exhausted", code: "retry_clock_unavailable") }
-    if prior.retryBoot != boot || uptime < prior.retryUptime! - delay {
-      return try waiting(prior, now: now, uptime: uptime, boot: boot, delay: delay, code: prior.errorCode)
+    do {
+      switch try IosSyncEngineClient.evalRunRetryState(prior.toEngineRun(), clock: (now, uptime, boot)) {
+      case .notWaiting, .notDue:
+        return nil
+      case .rearmed(let next), .ready(let next):
+        let value = IosAutomaticRun(engine: next, updated: false)
+        try value.validate()
+        return value
+      }
+    } catch {
+      throw mapEngineError(error)
     }
-    guard uptime >= prior.retryUptime! else { return nil }
-    if transient.contains(prior.errorCode ?? "") {
-      guard prior.accessAttempts < 5 else { return ended(prior, phase: "exhausted", code: prior.errorCode) }
-      prior.accessAttempts += 1
-    } else {
-      guard prior.osAttempts < 5 else { return ended(prior, phase: "exhausted", code: prior.errorCode) }
-      prior.osAttempts += 1
-    }
-    return ended(prior, phase: "running", code: nil)
   }
 
   static func accessStarted(_ run: IosAutomaticRun) throws -> IosAutomaticRun {
@@ -93,11 +161,25 @@ enum IosAutomaticPolicy {
   static func accessFailed(_ run: IosAutomaticRun, code: String, now: Int64, uptime: Int64, boot: String?) throws -> IosAutomaticRun {
     try run.validate(); try clock(now, uptime)
     guard run.phase == "running", run.accessAttempts > 0 else { throw error("outcome_unknown") }
-    if code == "settings_changed" { return settingsChanged(run) }
-    guard transient.contains(code) else { return ended(run, phase: "exhausted", code: code) }
-    guard run.accessAttempts < 5 else { return ended(run, phase: "exhausted", code: code) }
-    guard let boot, !boot.isEmpty else { return ended(run, phase: "exhausted", code: "retry_clock_unavailable") }
-    return try waiting(run, now: now, uptime: uptime, boot: boot, delay: accessDelay, code: code)
+    let cls: IosSyncEngineClient.ErrorClass
+    do {
+      cls = try IosSyncEngineClient.classifyError(code, family: IosSyncEngineClient.familyPcDesktop)
+    } catch {
+      throw mapEngineError(error)
+    }
+    if code == "settings_changed" || cls.isAccessRetryable || (!cls.isOsRetryable && !cls.isPause) {
+      do {
+        let next = try IosSyncEngineClient.evalRunFail(run.toEngineRun(), code: code, clock: (now, uptime, boot))
+        let value = IosAutomaticRun(engine: next, updated: false)
+        try value.validate()
+        return value
+      } catch {
+        throw mapEngineError(error)
+      }
+    }
+    let value = ended(run, phase: "exhausted", code: code)
+    try value.validate()
+    return value
   }
 
   static func stoppedBeforeAdmission(_ candidate: IosAutomaticRun, priorAccess: Int, now: Int64, uptime: Int64, boot: String?) throws -> IosAutomaticRun {
@@ -110,29 +192,55 @@ enum IosAutomaticPolicy {
   static func osStopped(_ run: IosAutomaticRun, now: Int64, uptime: Int64, boot: String?, userPause: Bool = false) throws -> IosAutomaticRun {
     try run.validate(); try clock(now, uptime)
     guard run.phase == "running" else { return run }
-    if userPause { return ended(run, phase: "paused", code: "paused") }
-    guard run.osAttempts < 5 else { return ended(run, phase: "exhausted", code: "os_interrupted") }
-    guard let boot, !boot.isEmpty else { return ended(run, phase: "exhausted", code: "retry_clock_unavailable") }
-    return try waiting(run, now: now, uptime: uptime, boot: boot, delay: osDelay, code: "os_interrupted")
+    do {
+      let next = try IosSyncEngineClient.evalRunFail(
+        run.toEngineRun(),
+        code: userPause ? "paused" : "os_interrupted",
+        clock: (now, uptime, boot)
+      )
+      let value = IosAutomaticRun(engine: next, updated: false)
+      try value.validate()
+      return value
+    } catch {
+      throw mapEngineError(error)
+    }
   }
 
   static func completed(_ run: IosAutomaticRun, errorCode: String? = nil) throws -> IosAutomaticRun {
     try run.validate()
     guard run.phase == "running" else { throw error("paused") }
-    var value = ended(run, phase: errorCode == nil ? "finished" : "exhausted", code: errorCode)
-    value.updated = errorCode == nil
-    try value.validate()
-    return value
+    if let errorCode {
+      let value = ended(run, phase: "exhausted", code: errorCode)
+      try value.validate()
+      return value
+    }
+    do {
+      let next = try IosSyncEngineClient.evalRunFinish(run.toEngineRun(), countsMatch: true, clock: (0, 0, nil))
+      let value = IosAutomaticRun(engine: next, updated: true)
+      try value.validate()
+      return value
+    } catch {
+      throw mapEngineError(error)
+    }
   }
 
   static func resumed(_ run: IosAutomaticRun, now: Int64, uptime: Int64, boot: String?) throws -> IosAutomaticRun {
     try run.validate(); try clock(now, uptime)
-    guard run.phase == "paused", run.errorCode != "settings_changed" else { throw error("paused") }
-    return ended(run, phase: "running", code: nil)
+    do {
+      let next = try IosSyncEngineClient.evalRunResumeUserPause(run.toEngineRun())
+      let value = IosAutomaticRun(engine: next, updated: false)
+      try value.validate()
+      return value
+    } catch {
+      throw mapEngineError(error)
+    }
   }
 
   static func settingsChanged(_ run: IosAutomaticRun) -> IosAutomaticRun {
     guard !["finished", "exhausted"].contains(run.phase) else { return run }
+    if let next = try? IosSyncEngineClient.evalRunFail(run.toEngineRun(), code: "settings_changed", clock: (0, 0, nil)) {
+      return IosAutomaticRun(engine: next, updated: false)
+    }
     return ended(run, phase: "paused", code: "settings_changed")
   }
 
@@ -145,16 +253,6 @@ enum IosAutomaticPolicy {
 
   private static func clock(_ now: Int64, _ uptime: Int64) throws {
     guard now >= 0, uptime >= 0 else { throw error("retry_clock_unavailable") }
-  }
-
-  private static func waiting(_ run: IosAutomaticRun, now: Int64, uptime: Int64, boot: String, delay: Int64, code: String?) throws -> IosAutomaticRun {
-    let wall = now.addingReportingOverflow(delay), elapsed = uptime.addingReportingOverflow(delay)
-    guard !wall.overflow, !elapsed.overflow else { throw error("retry_clock_unavailable") }
-    var value = run
-    value.phase = "waiting"; value.updated = false; value.errorCode = code
-    value.retryAt = wall.partialValue; value.retryUptime = elapsed.partialValue; value.retryBoot = boot
-    try value.validate()
-    return value
   }
 }
 

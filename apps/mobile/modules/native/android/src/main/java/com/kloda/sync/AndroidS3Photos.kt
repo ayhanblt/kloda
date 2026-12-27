@@ -28,7 +28,7 @@ internal class AndroidS3Photos(private val app: Context, private val profiles: A
     }
     for ((source, tree) in sources.sources.sources.filterValues { AndroidPhotosSources.isPhotos(it) }) {
       check()
-      for (file in photos.scan(tree)) {
+      for (file in photos.scan(tree, sinceMs = sources.sources.backupSince)) {
         check(); if (!seen.add(file.reference)) continue
         val metadata = photos.metadata(tree, file.reference, device, state::identity)
         val staged = snapshots.stage(tree, file.reference)

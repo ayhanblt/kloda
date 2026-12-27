@@ -218,7 +218,7 @@ describe('DesktopBackground lifecycle', () => {
   it('G23-05/06/08 adds only the read-only app version to the trusted status snapshot', async () => {
     const { background, event, close, window, autostart, journal, closeReceiver, stopSchedule } = fixture('linux');
     await settle();
-    expect([...electron.handlers.keys()]).toEqual(['kloda:background:status', 'kloda:background:autostart', 'kloda:background:remote-pc-access', 'kloda:background:quit']);
+    expect([...electron.handlers.keys()]).toEqual(['kloda:background:status', 'kloda:background:autostart', 'kloda:background:remote-pc-access', 'kloda:background:quit', 'kloda:background:confirm-quit']);
     const status = electron.handlers.get('kloda:background:status')!;
     await expect(status(event)).resolves.toEqual({
       receiver: { available: true, activeTransfers: 0 }, backup: { active: false, failed: false },

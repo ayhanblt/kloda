@@ -46,6 +46,27 @@ internal object AndroidSmbPublication {
   fun closeSession(handle: Long) {
     if (handle > 0L) runCatching { SmbNativeEngine.closeSession(handle) }
   }
+  fun transferSession(handle: Long, journal: AndroidSmbJournal, job: SmbUpload, snapshot: ParcelFileDescriptor,
+    password: String, current: () -> Boolean): LanNativeTransferResult {
+    if (Looper.myLooper() == Looper.getMainLooper()) throw SmbFailure("worker_required")
+    val json = request(job, password)
+    val startGen = journal.mutationGeneration()
+    val file = try { ParcelFileDescriptor.dup(snapshot.fileDescriptor).detachFd() }
+      catch (_: Exception) { runCatching { journal.markIssue(job, 2) }; throw SmbFailure("snapshot_io_failed") }
+    var hadWireAck = false
+    val receipt = object : SmbNativeReceipt {
+      override fun onEvent(event: Int, bytes: Long): Int = try {
+        if (event == 0) { if (journal.mutationGeneration() == startGen && current()) 0 else 1 }
+        else { hadWireAck = true; journal.record(job, event, bytes); 0 }
+      } catch (_: Exception) { 1 }
+    }
+    val result = try { SmbNativeEngine.publishSession(handle, json, file, receipt) }
+      catch (_: UnsatisfiedLinkError) {
+        ParcelFileDescriptor.adoptFd(file).close()
+        runCatching { journal.markIssue(job, 8) }; throw SmbFailure("engine_unavailable")
+      }
+    return LanNativeTransferResult(result, hadWireAck)
+  }
   fun runSession(handle: Long, journal: AndroidSmbJournal, job: SmbUpload, snapshot: ParcelFileDescriptor,
     password: String, current: () -> Boolean, completed: () -> Boolean = current,
     alreadyInserted: Boolean = false, allowPreAckRetry: Boolean = false): SessionPublishResult {

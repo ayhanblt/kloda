@@ -260,6 +260,14 @@
     "loginNotApplied": "Dein aktivierter Wunsch ist im Betriebssystem nicht aktiv. Prüfe die Autostarteinstellungen.",
     "notNow": "Jetzt nicht",
     "quit": "Kloda beenden",
+    "quitModal": {
+      "title": "Kloda beenden",
+      "message": "Wenn Sie Kloda beenden, kann dieser Computer keine Sicherungen empfangen. Öffnen Sie Kloda erneut, um Sicherungen fortzusetzen.",
+      "detailActive": "Eine aktive Übertragung oder laufende Sicherung wird unterbrochen. Unvollständige Elemente werden nicht als abgeschlossen markiert; Wiederherstellungsdaten bleiben erhalten.",
+      "detailIdle": "Unvollständige Elemente und Wiederherstellungsdaten bleiben erhalten. Bei Ruhezustand oder ausgeschaltetem Computer sind Übertragungen nicht garantiert.",
+      "cancel": "Abbrechen",
+      "confirm": "Beenden"
+    },
     "loginReasons": {
       "unpackaged": "Für Entwicklungsbuilds wird kein Autostart eingerichtet; ein installiertes Kloda-Paket ist erforderlich.",
       "unsupported": "Diese Umgebung oder Paketart unterstützt keinen Autostart.",

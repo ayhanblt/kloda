@@ -32,7 +32,9 @@
     },
     "pause": "Duraklat",
     "syncNow": "Şimdi yedekle",
+    "syncPcNow": "PC’ye yedekle",
     "backups": {
+      "photoItem": "Fotoğraf/video yedeği",
       "title": "PC'deki tamamlanmış yedekleriniz",
       "description": "Yalnız bu telefonun mevcut eşleşmiş PC’deki tamamlanmış yedekleri listelenir. Dosyalar telefonda seçtiğiniz yeni bir konuma kaydedilir; mevcut dosyalar ve Photos orijinalleri değiştirilmez veya silinmez.",
       "photosOpen": "Doğrulanmış Photos kayıtları medyayı telefonun fotoğraf arşivine geri yükleyebilir. Dosya yedekleri ayrı belge olarak kaydedilir. Mevcut medyanın üzerine yazılmaz; belirsiz veya desteklenmeyen işlemler inceleme bekler.",
@@ -324,6 +326,10 @@
       "local_only": "Bu telefondaki eşleşme kaldırıldı. Tekrar bağlanmak için bilgisayardan yeniden QR tarayabilirsin.",
       "pc_unconfirmed": "Bilgisayara ulaşılamadı."
     },
+    "unpairWorking": {
+      "title": "Eşleşme kaldırılıyor…",
+      "description": "Bilgisayarla bağlantı kesiliyor. Mevcut yedeklerin silinmez."
+    },
     "resetLocal": {
       "title": "Bozuk eşleşme sıfırlansın mı?",
       "button": "Erişimi kaldır ve sıfırla",
@@ -542,6 +548,17 @@
       ],
       "title": "Ne zaman yedeklensin?"
     },
+    "backupSince": {
+      "title": "Hangi öğeler dahil edilsin?",
+      "allItems": "Tüm öğeler",
+      "fromNowOn": "Yalnızca bundan sonrakiler",
+      "fromNowOnHint": "Yalnızca bundan sonra eklenen veya değişen öğeler yedeklenir.",
+      "allItemsHint": "Seçili klasör ve albümlerdeki mevcut ve yeni tüm öğeler yedeklenir.",
+      "activeNotice": "{{date}} ve sonrasında eklenen/değişen öğeler tüm etkin hedeflere yedeklenir.",
+      "reversibleNote": "İstediğiniz zaman \"Tüm öğeler\" seçeneğine dönebilirsiniz; mevcut yedekleriniz silinmez.",
+      "resetNow": "Şimdiye güncelle",
+      "saveError": "Yedekleme tarih filtresi kaydedilemedi."
+    },
     "gallery": {
       "title": "Galeri",
       "noSource": "Kaynak seçilmedi",
@@ -721,6 +738,10 @@
     "disablePc": "Bu PC’ye yedeklemeyi devre dışı bırak",
     "pauseRun": "Bu WebDAV çalışmasını duraklat",
     "review": {
+      "errors": {
+        "conflict": "Uzak hedef bu kaynakla uyuşmuyor. Mevcut dosya korundu; otomatik üzerine yazma engellendi.",
+        "not_found": "Uzak kayıt bulunamadı. Sessizce yeni işlemle değiştirilmeyecek."
+      },
       "title": "Bekleyen WebDAV yayınları",
       "hint": "Sonuç belirsizse eşit byte tek başına sahiplik değildir. İkisini sakla yalnız bilinen upload geçici dosyasını yeni bir ada yayımlar; mevcut dosya korunur.",
       "stale": "Liste güncel doğrulanamadı; işlemler durduruldu.",
