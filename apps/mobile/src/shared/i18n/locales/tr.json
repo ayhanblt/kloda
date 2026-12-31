@@ -534,7 +534,17 @@
       "albumSearchPlaceholder": "Albüm ara…",
       "albumEmpty": "Henüz fotoğraf albümü bulunamadı.",
       "albumDone": "Tamam",
-      "albumPreviewBack": "Albümlere dön"
+      "albumPreviewBack": "Albümlere dön",
+      "photoOptionsTitle": "Fotoğraf kaynağı ekle",
+      "photoLibraryTitle": "Tüm fotoğraf kitaplığı",
+      "photoLibrarySub": "Galerideki tüm fotoğraf ve videolar",
+      "photoAlbumTitle": "Belirli albümler",
+      "photoAlbumSub": "Yalnızca seçtiğin albümler · kapak önizlemeli",
+      "selectedSourcesTitle": "Seçili kaynaklar",
+      "selectedBadge": "{{count}} seçili",
+      "kindAlbum": "Albüm",
+      "kindLibrary": "Fotoğraf kitaplığı",
+      "kindFolder": "Klasör"
     },
     "schedule": {
       "weekdays": [

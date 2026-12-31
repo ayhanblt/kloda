@@ -1,0 +1,318 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" width="1200" height="540" role="img" aria-label="Kloda mobile to desktop local-first backup overview">
+  <defs>
+    <radialGradient id="ambientGlow" cx="62%" cy="18%" r="58%">
+      <stop offset="0%" stop-color="#E8C3A1" stop-opacity="0.09" />
+      <stop offset="55%" stop-color="#E8C3A1" stop-opacity="0.025" />
+      <stop offset="100%" stop-color="#121110" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="phoneGlow" cx="22%" cy="32%" r="40%">
+      <stop offset="0%" stop-color="#E8C3A1" stop-opacity="0.05" />
+      <stop offset="100%" stop-color="#121110" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="previewCardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1A1816" />
+      <stop offset="100%" stop-color="#221F1B" />
+    </linearGradient>
+    <linearGradient id="windowGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1A1917" />
+      <stop offset="100%" stop-color="#161513" />
+    </linearGradient>
+    <linearGradient id="frameBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#35312C" />
+      <stop offset="100%" stop-color="#23211E" />
+    </linearGradient>
+    <filter id="dotGlow" x="-120%" y="-120%" width="340%" height="340%">
+      <feGaussianBlur stdDeviation="3.5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <style>
+      .sans {
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif;
+      }
+      .mono {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+      }
+    </style>
+  </defs>
+
+  <!-- Outer canvas -->
+  <rect x="0" y="0" width="1200" height="540" rx="26" fill="#121110" />
+  <rect x="8" y="8" width="1184" height="524" rx="22" fill="#151412" stroke="url(#frameBorder)" stroke-width="1.25" />
+  <rect x="8" y="8" width="1184" height="524" rx="22" fill="url(#ambientGlow)" />
+  <rect x="8" y="8" width="1184" height="524" rx="22" fill="url(#phoneGlow)" />
+
+  <!-- Subtle dot grid texture -->
+  <g fill="#2E2A26" opacity="0.35">
+    <circle cx="48" cy="48" r="1" /><circle cx="96" cy="48" r="1" /><circle cx="1104" cy="48" r="1" /><circle cx="1152" cy="48" r="1" />
+    <circle cx="48" cy="492" r="1" /><circle cx="96" cy="492" r="1" /><circle cx="1104" cy="492" r="1" /><circle cx="1152" cy="492" r="1" />
+    <circle cx="412" cy="144" r="1" /><circle cx="412" cy="396" r="1" /><circle cx="460" cy="492" r="1" /><circle cx="1152" cy="270" r="1" />
+  </g>
+
+  <!-- ========================================================= -->
+  <!-- LEFT: Mobile Device Mockup                                -->
+  <!-- ========================================================= -->
+  <g transform="translate(68, 72)">
+    <!-- Phone bezel -->
+    <rect x="0" y="0" width="292" height="400" rx="32" fill="#131210" stroke="#332F2B" stroke-width="1.5" />
+    <rect x="1" y="1" width="290" height="398" rx="31" fill="none" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1" />
+
+    <!-- Status bar -->
+    <text x="24" y="34" class="sans" font-size="13" font-weight="500" fill="#ADA59C">09:41</text>
+    <!-- Wi-Fi icon -->
+    <g transform="translate(226, 22)" fill="none" stroke="#ADA59C" stroke-width="1.7" stroke-linecap="round">
+      <path d="M1 4.8C4.3 1.9 9.7 1.9 13 4.8" />
+      <path d="M3.2 7.8C5.4 5.9 8.6 5.9 10.8 7.8" />
+      <circle cx="7" cy="10.8" r="1.2" fill="#ADA59C" stroke="none" />
+    </g>
+    <!-- Battery icon -->
+    <g transform="translate(251, 22)">
+      <rect x="0" y="1.5" width="10" height="12" rx="2" fill="none" stroke="#8E867D" stroke-width="1.3" />
+      <rect x="2.8" y="-0.5" width="4.4" height="2" rx="0.8" fill="#8E867D" />
+      <rect x="1.8" y="3.5" width="6.4" height="8.2" rx="1" fill="#ADA59C" />
+    </g>
+
+    <!-- Camera Roll Card -->
+    <g transform="translate(18, 56)">
+      <rect x="0" y="0" width="256" height="170" rx="18" fill="url(#previewCardGrad)" stroke="#2E2B28" stroke-width="1" />
+      <!-- Centered stacked-photo icon -->
+      <g transform="translate(114, 46)" fill="none" stroke="#7A7269" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="5" y="1" width="20" height="17" rx="3" />
+        <path d="M1 6v12a3 3 0 0 0 3 3h14" />
+        <circle cx="11.5" cy="7.5" r="1.8" />
+        <path d="m7 16 4.5-4.5 3 3 2.5-2.5 5 4" />
+      </g>
+      <!-- Labels -->
+      <text x="18" y="128" class="sans" font-size="14.5" font-weight="600" fill="#F2EDE7">Camera Roll</text>
+      <text x="18" y="148" class="sans" font-size="12" fill="#8E867D">1,428 items · Up to date</text>
+      <!-- Mini Kloda badge button -->
+      <circle cx="222" cy="136" r="16" fill="#171614" stroke="#35312C" stroke-width="1" />
+      <circle cx="222" cy="136" r="6.2" fill="none" stroke="#F1ECE6" stroke-width="2" stroke-linecap="round" stroke-dasharray="29 10" transform="rotate(-90 222 136)" />
+      <circle cx="222" cy="136" r="1.8" fill="#E8C3A1" />
+    </g>
+
+    <!-- Destination 1: MacBook Pro (Active / Synced) -->
+    <g transform="translate(18, 242)">
+      <rect x="0" y="0" width="256" height="62" rx="14" fill="#1D1A17" stroke="#7A5E45" stroke-width="1.25" />
+      <!-- Laptop icon -->
+      <g transform="translate(15, 22)" fill="none" stroke="#E8C3A1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2" y="1" width="16" height="11" rx="2" />
+        <path d="M0 15h20" />
+      </g>
+      <text x="46" y="27" class="sans" font-size="13" font-weight="600" fill="#F2EDE7">MacBook Pro</text>
+      <text x="46" y="45" class="sans" font-size="11.2" fill="#8E867D">Local Wi-Fi · Direct</text>
+      <circle cx="192" cy="31" r="3" fill="#6FBF8F" />
+      <text x="200" y="35" class="sans" font-size="11.5" font-weight="500" fill="#6FBF8F">Synced</text>
+    </g>
+
+    <!-- Destination 2: Home NAS (SMB) (Syncing) -->
+    <g transform="translate(18, 316)">
+      <rect x="0" y="0" width="256" height="62" rx="14" fill="#181715" stroke="#2E2B28" stroke-width="1" />
+      <!-- Server/NAS icon -->
+      <g transform="translate(15, 21)" fill="none" stroke="#9B938A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="1" y="1" width="18" height="7" rx="1.8" />
+        <rect x="1" y="11" width="18" height="7" rx="1.8" />
+        <circle cx="5" cy="4.5" r="0.8" fill="#9B938A" stroke="none" />
+        <circle cx="5" cy="14.5" r="0.8" fill="#9B938A" stroke="none" />
+      </g>
+      <text x="46" y="27" class="sans" font-size="13" font-weight="600" fill="#F2EDE7">Home NAS (SMB)</text>
+      <text x="46" y="45" class="sans" font-size="11.2" fill="#8E867D">12 / 14 photos</text>
+      <circle cx="187" cy="31" r="3" fill="#E0A93B" />
+      <text x="195" y="35" class="sans" font-size="11.5" font-weight="500" fill="#E0A93B">Syncing</text>
+    </g>
+  </g>
+
+  <!-- ========================================================= -->
+  <!-- CENTER: Transfer Connector                                -->
+  <!-- ========================================================= -->
+  <g>
+    <line x1="388" y1="270" x2="449" y2="270" stroke="#ADA59C" stroke-width="1.75" stroke-dasharray="5 5" stroke-linecap="round" />
+    <circle cx="453" cy="270" r="4.5" fill="#E8C3A1" filter="url(#dotGlow)" />
+  </g>
+
+  <!-- ========================================================= -->
+  <!-- RIGHT: Kloda Desktop Receiver Window                      -->
+  <!-- ========================================================= -->
+  <g transform="translate(484, 56)">
+    <!-- Window container -->
+    <rect x="0" y="0" width="648" height="360" rx="16" fill="url(#windowGrad)" stroke="#332F2B" stroke-width="1.35" />
+
+    <!-- Title bar -->
+    <line x1="0" y1="38" x2="648" y2="38" stroke="#2A2724" stroke-width="1" />
+    <circle cx="20" cy="19" r="5" fill="#3E3A36" />
+    <circle cx="37" cy="19" r="5" fill="#3E3A36" />
+    <circle cx="54" cy="19" r="5" fill="#3E3A36" />
+    <text x="324" y="23" text-anchor="middle" class="sans" font-size="12" font-weight="500" fill="#ADA59C">Kloda Desktop — Receiver</text>
+
+    <!-- Sidebar divider -->
+    <line x1="192" y1="38" x2="192" y2="360" stroke="#2A2724" stroke-width="1" />
+
+    <!-- Sidebar brand -->
+    <g transform="translate(20, 56)">
+      <circle cx="9" cy="10" r="6" fill="none" stroke="#F1ECE6" stroke-width="2" stroke-linecap="round" stroke-dasharray="28 10" transform="rotate(-90 9 10)" />
+      <circle cx="9" cy="10" r="1.7" fill="#E8C3A1" />
+      <text x="26" y="15" class="sans" font-size="14" font-weight="600" fill="#F2EDE7">Kloda</text>
+    </g>
+
+    <!-- Section label -->
+    <text x="20" y="102" class="sans" font-size="10" font-weight="600" letter-spacing="1.2" fill="#7E766D">RECEIVER</text>
+
+    <!-- Sidebar Nav: Home (active) -->
+    <g transform="translate(12, 114)">
+      <rect x="0" y="0" width="168" height="36" rx="9" fill="#24221F" stroke="#302C28" stroke-width="0.75" />
+      <!-- Home icon -->
+      <g transform="translate(13, 10)" fill="none" stroke="#E8C3A1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M1.5 7.5 8 2l6.5 5.5" />
+        <path d="M3 6.5V14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6.5" />
+      </g>
+      <text x="38" y="22.5" class="sans" font-size="13" font-weight="500" fill="#F2EDE7">Home</text>
+    </g>
+
+    <!-- Sidebar Nav: Pair phone -->
+    <g transform="translate(12, 156)">
+      <g transform="translate(13, 10)" fill="none" stroke="#9A9289" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="1" y="1" width="5.5" height="5.5" rx="1" />
+        <rect x="9.5" y="1" width="5.5" height="5.5" rx="1" />
+        <rect x="1" y="9.5" width="5.5" height="5.5" rx="1" />
+        <path d="M10 10h2v2h-2zM13 13h2v2h-2zM10 14h1.5M14 10h1.5" />
+      </g>
+      <text x="38" y="22.5" class="sans" font-size="13" fill="#ADA59C">Pair phone</text>
+    </g>
+
+    <!-- Sidebar Nav: Incoming -->
+    <g transform="translate(12, 196)">
+      <g transform="translate(13, 10)" fill="none" stroke="#9A9289" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 2v9" />
+        <path d="m4.5 7.5 3.5 3.5 3.5-3.5" />
+        <path d="M2 13.5h12" />
+      </g>
+      <text x="38" y="22.5" class="sans" font-size="13" fill="#ADA59C">Incoming</text>
+    </g>
+
+    <!-- Sidebar Nav: Backups -->
+    <g transform="translate(12, 236)">
+      <g transform="translate(13, 10)" fill="none" stroke="#9A9289" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M1.5 4a1.5 1.5 0 0 1 1.5-1.5h3.2L8 4.5h5A1.5 1.5 0 0 1 14.5 6v6.5a1.5 1.5 0 0 1-1.5 1.5H3a1.5 1.5 0 0 1-1.5-1.5z" />
+      </g>
+      <text x="38" y="22.5" class="sans" font-size="13" fill="#ADA59C">Backups</text>
+    </g>
+
+    <!-- Sidebar status box -->
+    <g transform="translate(14, 304)">
+      <rect x="0" y="0" width="164" height="38" rx="9" fill="#141311" stroke="#2A2724" stroke-width="1" />
+      <circle cx="16" cy="19" r="3.2" fill="#6FBF8F" />
+      <text x="27" y="23" class="sans" font-size="12" font-weight="500" fill="#CFC8C0">Receiver ready</text>
+    </g>
+
+    <!-- Main content area -->
+    <g transform="translate(220, 62)">
+      <text x="0" y="22" class="sans" font-size="21" font-weight="600" fill="#F2EDE7">Home</text>
+      <text x="0" y="46" class="sans" font-size="12.8" fill="#8E867D">Backups from your paired phones are saved</text>
+      <text x="0" y="64" class="sans" font-size="12.8" fill="#8E867D">directly to your chosen folder.</text>
+
+      <!-- Info Card 1: Backup folder -->
+      <g transform="translate(0, 86)">
+        <rect x="0" y="0" width="194" height="84" rx="12" fill="#1E1C1A" stroke="#2E2B28" stroke-width="1" />
+        <g transform="translate(16, 16)" fill="none" stroke="#E8C3A1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M1.5 3.5A1.5 1.5 0 0 1 3 2h3.5l2 2.2H14A1.5 1.5 0 0 1 15.5 5.7v7.8A1.5 1.5 0 0 1 14 15H3a1.5 1.5 0 0 1-1.5-1.5z" />
+        </g>
+        <text x="16" y="52" class="sans" font-size="12.5" font-weight="600" fill="#F2EDE7">Backup folder</text>
+        <text x="16" y="70" class="mono" font-size="11.2" fill="#8E867D">~/Pictures/Kloda</text>
+      </g>
+
+      <!-- Info Card 2: Paired phone -->
+      <g transform="translate(208, 86)">
+        <rect x="0" y="0" width="194" height="84" rx="12" fill="#1E1C1A" stroke="#2E2B28" stroke-width="1" />
+        <g transform="translate(17, 15)" fill="none" stroke="#6FBF8F" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="1" width="10" height="16" rx="2" />
+          <circle cx="7" cy="14" r="0.6" fill="#6FBF8F" stroke="none" />
+        </g>
+        <text x="16" y="52" class="sans" font-size="12.5" font-weight="600" fill="#F2EDE7">Paired phone</text>
+        <text x="16" y="70" class="sans" font-size="11.5" fill="#8E867D">Alex's Phone · Connected</text>
+      </g>
+
+      <!-- Recent Activity Card -->
+      <g transform="translate(0, 186)">
+        <rect x="0" y="0" width="402" height="72" rx="12" fill="#1E1C1A" stroke="#2E2B28" stroke-width="1" />
+
+        <!-- 3 photo placeholder tiles -->
+        <g transform="translate(16, 15)">
+          <rect x="0" y="0" width="42" height="42" rx="8" fill="#25221E" stroke="#35312C" stroke-width="0.9" />
+          <g transform="translate(12, 12)" fill="none" stroke="#9A9289" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="1" y="2" width="16" height="14" rx="2" />
+            <circle cx="6" cy="7" r="1.4" />
+            <path d="m2 13 4-4 3 3 2.5-2.5 4.5 3.5" />
+          </g>
+        </g>
+        <g transform="translate(68, 15)">
+          <rect x="0" y="0" width="42" height="42" rx="8" fill="#232220" stroke="#35312C" stroke-width="0.9" />
+          <g transform="translate(12, 12)" fill="none" stroke="#9A9289" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="1" y="2" width="16" height="14" rx="2" />
+            <circle cx="6" cy="7" r="1.4" />
+            <path d="m2 13 4-4 3 3 2.5-2.5 4.5 3.5" />
+          </g>
+        </g>
+        <g transform="translate(120, 15)">
+          <rect x="0" y="0" width="42" height="42" rx="8" fill="#25221E" stroke="#35312C" stroke-width="0.9" />
+          <g transform="translate(12, 12)" fill="none" stroke="#9A9289" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="1" y="2" width="16" height="14" rx="2" />
+            <circle cx="6" cy="7" r="1.4" />
+            <path d="m2 13 4-4 3 3 2.5-2.5 4.5 3.5" />
+          </g>
+        </g>
+
+        <text x="384" y="32" text-anchor="end" class="sans" font-size="13.2" font-weight="600" fill="#F2EDE7">+14 new photos</text>
+        <text x="384" y="50" text-anchor="end" class="sans" font-size="11.5" fill="#8E867D">Just now over LAN</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- ========================================================= -->
+  <!-- BOTTOM RIGHT: Direct Backup Destination Chips             -->
+  <!-- ========================================================= -->
+  <g transform="translate(484, 434)">
+    <text x="0" y="14" class="sans" font-size="12" fill="#8E867D">Direct backup destinations:</text>
+
+    <!-- Chip 1: Computer -->
+    <g transform="translate(0, 26)">
+      <rect x="0" y="0" width="112" height="32" rx="16" fill="#181715" stroke="#302C28" stroke-width="1" />
+      <g transform="translate(14, 9)" fill="none" stroke="#E8C3A1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="1" y="1" width="13" height="9" rx="1.5" />
+        <path d="M0 13h15" />
+      </g>
+      <text x="36" y="20.5" class="sans" font-size="12" font-weight="500" fill="#E6E0D9">Computer</text>
+    </g>
+
+    <!-- Chip 2: NAS -->
+    <g transform="translate(122, 26)">
+      <rect x="0" y="0" width="76" height="32" rx="16" fill="#181715" stroke="#302C28" stroke-width="1" />
+      <g transform="translate(14, 9)" fill="none" stroke="#E8C3A1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="1" y="0.5" width="13" height="5" rx="1.2" />
+        <rect x="1" y="8" width="13" height="5" rx="1.2" />
+      </g>
+      <text x="36" y="20.5" class="sans" font-size="12" font-weight="500" fill="#E6E0D9">NAS</text>
+    </g>
+
+    <!-- Chip 3: External Drive -->
+    <g transform="translate(208, 26)">
+      <rect x="0" y="0" width="144" height="32" rx="16" fill="#181715" stroke="#302C28" stroke-width="1" />
+      <g transform="translate(14, 9)" fill="none" stroke="#E8C3A1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="1" y="3" width="13" height="8" rx="1.5" />
+        <path d="M1 7.5h13" />
+        <circle cx="11.5" cy="9.5" r="0.6" fill="#E8C3A1" stroke="none" />
+      </g>
+      <text x="36" y="20.5" class="sans" font-size="12" font-weight="500" fill="#E6E0D9">External Drive</text>
+    </g>
+
+    <!-- Chip 4: Own Cloud -->
+    <g transform="translate(362, 26)">
+      <rect x="0" y="0" width="118" height="32" rx="16" fill="#181715" stroke="#302C28" stroke-width="1" />
+      <g transform="translate(14, 9)" fill="none" stroke="#E8C3A1" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4.2 12h7.6a3 3 0 0 0 .3-5.98A4.2 4.2 0 0 0 4.2 5.4 3.3 3.3 0 0 0 4.2 12z" />
+      </g>
+      <text x="36" y="20.5" class="sans" font-size="12" font-weight="500" fill="#E6E0D9">Own Cloud</text>
+    </g>
+  </g>
+</svg>

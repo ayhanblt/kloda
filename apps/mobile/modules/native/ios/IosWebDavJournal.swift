@@ -218,7 +218,10 @@ final class IosWebDavJournal {
   }
   func unfinished(after: String) throws -> [IosWebDavUpload] {
     guard after.isEmpty || UUID(uuidString: after) != nil else { throw IosWebDavFailure.code("invalid_request") }
-    return try read("SELECT payload,phase,issue,skipped FROM webdav_upload WHERE phase!='completed' AND id>? ORDER BY id LIMIT 101", values: [after])
+    return try read(
+      "SELECT payload,phase,issue,skipped FROM webdav_upload WHERE phase!='completed' AND NOT (skipped=1 AND EXISTS(SELECT 1 FROM webdav_upload c WHERE c.target=webdav_upload.target AND c.source=webdav_upload.source AND c.reference=webdav_upload.reference AND c.phase='completed' AND c.skipped=0)) AND id>? ORDER BY id LIMIT 101",
+      values: [after]
+    )
   }
   func candidates(target: String, source: String, reference: String) throws -> [IosWebDavUpload] {
     let rows = try read("SELECT payload,phase,issue,skipped FROM webdav_upload WHERE target=? AND source=? AND reference=? ORDER BY rowid DESC LIMIT 101", values: [target, source, reference])

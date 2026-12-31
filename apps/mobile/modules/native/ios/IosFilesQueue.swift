@@ -87,7 +87,16 @@ final class IosFilesQueue {
     }
     let journal = try IosSyncJournal()
     if !recovered && !running { try journal.recoverFilesJobs(); try journal.recoverFilesRuns(); recovered = true }
-    let all = try filterByRecord ? journal.filesJobs(recordId: recordId!) : journal.filesJobs()
+    let activeSourceIds = Set((try? IosFilesSelection.current().map(\.id)) ?? [])
+      .union((try? IosPhotosSource.currentSelections().map(\.id)) ?? [])
+    let rawAll = try filterByRecord ? journal.filesJobs(recordId: recordId!) : journal.filesJobs()
+    let all = rawAll.filter { job in
+      let orphanedRemovedSource = !["completed", "owner_deleted"].contains(job.state)
+        && job.state == "paused"
+        && job.errorCode == "settings_changed"
+        && !activeSourceIds.contains(job.sourceId)
+      return !orphanedRemovedSource
+    }
     let completedJobs = all.filter { $0.state == "completed" }.count
     let acknowledgedBytes = all.reduce(Int64(0)) { $0 + $1.acknowledged }
     let pendingBytes = running ? (try journal.pendingSourceBytes(recordId: filterByRecord ? recordId : nil)) : 0

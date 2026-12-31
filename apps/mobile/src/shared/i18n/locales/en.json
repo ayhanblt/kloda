@@ -534,7 +534,17 @@
       "albumSearchPlaceholder": "Search albums…",
       "albumEmpty": "No photo albums found yet.",
       "albumDone": "Done",
-      "albumPreviewBack": "Back to albums"
+      "albumPreviewBack": "Back to albums",
+      "photoOptionsTitle": "Add photo source",
+      "photoLibraryTitle": "Entire photo library",
+      "photoLibrarySub": "All photos and videos in your gallery",
+      "photoAlbumTitle": "Specific albums",
+      "photoAlbumSub": "Only albums you pick · with cover previews",
+      "selectedSourcesTitle": "Selected sources",
+      "selectedBadge": "{{count}} selected",
+      "kindAlbum": "Album",
+      "kindLibrary": "Photo library",
+      "kindFolder": "Folder"
     },
     "schedule": {
       "weekdays": [

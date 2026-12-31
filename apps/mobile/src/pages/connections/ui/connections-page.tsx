@@ -57,15 +57,30 @@ export function ConnectionsPage({ adding, navigate, onBack, openProvider, openBa
     void Linking.openURL(LEGAL_URLS.download).catch(() => undefined);
   };
 
+  const hasConfiguredTarget = Boolean(
+    pcPaired
+    || saved
+    || smb?.configured
+    || sftp?.configured
+    || ftps?.configured
+    || amazon?.configured
+    || compatible?.configured
+    || (cloud.destinations?.length ?? 0) > 0,
+  );
+
   const footer = !adding ? (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t('ui.conn.add')}
       onPress={() => navigate('add-connection')}
-      className="min-h-[48px] w-full flex-row items-center justify-center gap-2 rounded-full bg-button-brand px-5 py-3 active:opacity-85"
+      className={`min-h-[48px] w-full flex-row items-center justify-center gap-2 rounded-2xl px-5 py-3 active:opacity-85 ${
+        hasConfiguredTarget ? 'border border-brand/40 bg-surface-2' : 'bg-button-brand'
+      }`}
     >
-      <Plus size={18} color={colors['on-brand']} />
-      <Text className="text-sm font-inter-semibold text-on-brand">{t('ui.conn.add')}</Text>
+      <Plus size={18} color={hasConfiguredTarget ? colors['brand-text'] : colors['on-brand']} />
+      <Text className={`text-sm font-inter-semibold ${hasConfiguredTarget ? 'text-brand-text' : 'text-on-brand'}`}>
+        {t('ui.conn.add')}
+      </Text>
     </Pressable>
   ) : undefined;
 

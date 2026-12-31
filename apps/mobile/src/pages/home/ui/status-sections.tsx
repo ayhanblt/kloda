@@ -209,7 +209,7 @@ export function ConfiguredHomeSection({ state, targets, navigate, pcFolderPendin
       <SectionLabel
         title={t('statusUi.targets')}
         action={
-          <Pressable className="min-h-10 flex-row items-center gap-0.5 px-1" accessibilityRole="button" onPress={() => navigate('connections')}>
+          <Pressable className="min-h-8 flex-row items-center gap-0.5 px-1" accessibilityRole="button" onPress={() => navigate('connections')}>
             <Text className="font-inter-medium text-sm text-brand-text">{t('statusUi.allTargets')}</Text>
             <ChevronRight size={15} color={c['brand-text']} />
           </Pressable>
@@ -224,7 +224,7 @@ export function ConfiguredHomeSection({ state, targets, navigate, pcFolderPendin
           return (
             <Pressable
               key={target.id}
-              className="min-h-[72px] flex-row items-center gap-3 rounded-3xl border border-border-subtle bg-surface-1 p-4 active:opacity-80"
+              className="min-h-[68px] flex-row items-center gap-3 rounded-3xl border border-border-subtle bg-surface-1 px-4 py-3 active:opacity-80"
               accessibilityRole="button"
               onPress={() => navigate(target.page)}
             >
@@ -233,7 +233,7 @@ export function ConfiguredHomeSection({ state, targets, navigate, pcFolderPendin
               </IconTile>
               <View className="min-w-0 flex-1 gap-1">
                 <View className="flex-row items-center gap-2">
-                  <Text className="shrink text-sm font-inter-semibold text-primary-text">{target.label}</Text>
+                  <Text numberOfLines={1} ellipsizeMode="tail" className="shrink text-sm font-inter-semibold text-primary-text">{target.label}</Text>
                   <View className="rounded-md bg-surface-2 px-1.5 py-0.5">
                     <Text className="font-sans text-[11px] text-secondary-text">{protoLabel(target.kind)}</Text>
                   </View>

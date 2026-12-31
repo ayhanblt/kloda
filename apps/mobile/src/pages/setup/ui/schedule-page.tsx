@@ -1,10 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { CalendarClock, Zap } from 'lucide-react-native';
+import { CalendarClock, Check, Zap } from 'lucide-react-native';
 import { Platform, Pressable, View } from 'react-native';
 import { Text } from '../../../shared/ui/text';
 import type { BackupSetupModel } from '../../../features/backup-setup/model/use-backup-setup';
 import { BackupSinceCard } from '../../../features/backup-setup/ui/backup-since-card';
-import { PairingButton } from '../../../features/pairing/ui/pairing-button';
 import { NoticeBox, RichCard, StepsBar } from '../../../shared/ui/rich';
 import { WheelTimePicker } from '../../../shared/ui/wheel-time-picker';
 import { MobileSurface } from '../../../widgets/mobile-surface/ui';
@@ -41,7 +40,19 @@ export function SchedulePage({ model: m, onBack, onSaved }: { model: BackupSetup
       headerTop={<StepsBar current={2} />}
       title={t('ui.schedule.title')}
       onBack={onBack}
-      footer={<PairingButton variant="primary" size="lg" label={t('onboarding.saveSchedule')} onPress={() => { void save(); }} />}
+      footer={
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('onboarding.saveSchedule')}
+          onPress={() => { void save(); }}
+          className="min-h-[48px] w-full flex-row items-center justify-center gap-2 rounded-2xl border border-brand/40 bg-surface-2 px-5 py-3 active:opacity-85"
+        >
+          <Check size={18} color={colors['brand-text']} />
+          <Text className="min-w-0 shrink text-center text-sm font-inter-semibold text-brand-text">
+            {t('onboarding.saveSchedule')}
+          </Text>
+        </Pressable>
+      }
     >
       <Text className="font-sans text-sm leading-5 text-secondary-text">
         {t(m.supportsLive ? (Platform.OS === 'ios' ? 'computer.iosSchedulePreference' : 'computer.androidSchedulePreference') : 'computer.schedulePreference')}

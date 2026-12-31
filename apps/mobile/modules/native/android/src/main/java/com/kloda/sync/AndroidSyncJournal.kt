@@ -122,9 +122,27 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
     database.beginTransaction()
     try {
       database.execSQL("UPDATE queued_source_file SET available=0 WHERE source_id=?", arrayOf(sourceId))
-      database.execSQL("UPDATE files_job SET state='blocked',error_code='source_permission_lost' WHERE source_id=? AND state NOT IN ('completed','skipped')", arrayOf(sourceId))
+      database.execSQL("UPDATE files_job SET state='skipped',error_code='source_permission_lost' WHERE source_id=? AND state NOT IN ('completed','skipped')", arrayOf(sourceId))
       database.setTransactionSuccessful()
     } finally { database.endTransaction() }
+  }
+
+  fun settleRemovedSources(activeSourceIds: Set<String>) = synchronized(sourceLock) {
+    val rows = readableDatabase.rawQuery(
+      "SELECT id, source_id FROM files_job WHERE state NOT IN ('completed','skipped')", null
+    ).use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0) to cursor.getString(1)) } }
+    val orphaned = rows.filter { (_, sid) -> sid !in activeSourceIds }.map { it.first }
+    if (orphaned.isEmpty()) return@synchronized
+    writableDatabase.beginTransaction()
+    try {
+      for (id in orphaned) {
+        writableDatabase.update("files_job", ContentValues().apply {
+          put("state", "skipped")
+          put("error_code", "source_permission_lost")
+        }, "id=? AND state NOT IN ('completed','skipped')", arrayOf(id))
+      }
+      writableDatabase.setTransactionSuccessful()
+    } finally { writableDatabase.endTransaction() }
   }
 
   fun sourceFiles(sourceId: String, after: String?): List<QueuedSourceFile> = readableDatabase.rawQuery(
@@ -275,15 +293,15 @@ internal class AndroidSyncJournal(context: Context, databaseName: String = "klod
     val countArgs = if (filterByRecord) arrayOf(recordId!!) else null
     val whereSql = if (filterByRecord) " WHERE record_id=?" else ""
     val aggregateSql = """SELECT
-      COUNT(*),
+      COALESCE(SUM(CASE WHEN state!='skipped' THEN 1 ELSE 0 END), 0),
       COALESCE(SUM(CASE WHEN state='completed' AND NOT EXISTS (SELECT 1 FROM owner_deleted d WHERE d.job=files_job.id) THEN 1 ELSE 0 END), 0),
-      COALESCE(SUM(acknowledged_bytes), 0),
-      COALESCE(SUM(size_bytes), 0)
+      COALESCE(SUM(CASE WHEN state!='skipped' THEN acknowledged_bytes ELSE 0 END), 0),
+      COALESCE(SUM(CASE WHEN state!='skipped' THEN size_bytes ELSE 0 END), 0)
       FROM files_job$whereSql"""
     val jobsSql = if (filterByRecord) {
-      "SELECT * FROM files_job WHERE record_id=? ORDER BY (state IN ('completed','skipped')), CASE WHEN state IN ('completed','skipped') THEN -rowid ELSE rowid END LIMIT 100"
+      "SELECT * FROM files_job WHERE record_id=? AND state!='skipped' ORDER BY (state='completed'), CASE WHEN state='completed' THEN -rowid ELSE rowid END LIMIT 100"
     } else {
-      "SELECT * FROM files_job ORDER BY (state IN ('completed','skipped')), CASE WHEN state IN ('completed','skipped') THEN -rowid ELSE rowid END LIMIT 100"
+      "SELECT * FROM files_job WHERE state!='skipped' ORDER BY (state='completed'), CASE WHEN state='completed' THEN -rowid ELSE rowid END LIMIT 100"
     }
     var count = 0L
     var completedCount = 0L

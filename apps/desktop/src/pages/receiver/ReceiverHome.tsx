@@ -6,9 +6,11 @@ import type { IncomingTransfer } from '../../shared/api/desktop';
 import { Notice, SectionTitle, StatusPill } from '../../shared/ui/Kit';
 
 export function ReceiverHome({
+  liveTransfers = 0,
   onNavigate,
   onSummaryChange,
 }: {
+  liveTransfers?: number;
   onNavigate(route: 'pairing' | 'devices' | 'incoming' | 'settings' | 'backups'): void;
   onSummaryChange?: (summary: { devicesTotal: number | null; devicesGranted: number; incomingCount: number | null }) => void;
 }) {
@@ -47,7 +49,8 @@ export function ReceiverHome({
     };
   }, [onSummaryChange]);
 
-  const activeTransfers = transfers.filter((item) => item.state !== 'completed' && item.state !== 'interrupted');
+  const rawActiveTransfers = transfers.filter((item) => item.state !== 'completed' && item.state !== 'interrupted');
+  const activeTransfers = liveTransfers > 0 ? rawActiveTransfers : [];
   const completedCount = transfers.filter((item) => item.state === 'completed').length;
   const lead = activeTransfers[0];
   const leadPct = lead

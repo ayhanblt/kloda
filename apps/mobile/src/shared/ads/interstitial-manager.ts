@@ -93,7 +93,7 @@ export async function initializeInterstitialAds(): Promise<void> {
     }
     await mobileAds().initialize();
     const ad = InterstitialAd.createForAdRequest(INTERSTITIAL_UNIT_ID, {
-      requestNonPersonalizedAdsOnly: false,
+      requestNonPersonalizedAdsOnly: true,
     });
     ad.addAdEventListener(AdEventType.LOADED, () => {
       adLoaded = true;

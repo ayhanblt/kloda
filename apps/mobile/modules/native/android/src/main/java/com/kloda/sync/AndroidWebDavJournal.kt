@@ -172,7 +172,10 @@ internal class AndroidWebDavJournal(private val database: SQLiteDatabase) {
   }
   fun unfinished(after: String): List<WebDavUpload> {
     if (after.isNotEmpty() && runCatching { UUID.fromString(after).toString().equals(after, true) }.getOrDefault(false).not()) throw FilesFailure("invalid_request")
-    return read("SELECT payload,phase,issue,skipped FROM webdav_upload WHERE phase!='completed' AND id>? ORDER BY id LIMIT 101", arrayOf(after))
+    return read(
+      "SELECT payload,phase,issue,skipped FROM webdav_upload WHERE phase!='completed' AND NOT (skipped=1 AND EXISTS(SELECT 1 FROM webdav_upload c WHERE c.target=webdav_upload.target AND c.source=webdav_upload.source AND c.reference=webdav_upload.reference AND c.phase='completed' AND c.skipped=0)) AND id>? ORDER BY id LIMIT 101",
+      arrayOf(after)
+    )
   }
   fun candidates(target: String, source: String, reference: String): List<WebDavUpload> = read(
     "SELECT payload,phase,issue,skipped FROM webdav_upload WHERE target=? AND source=? AND reference=? ORDER BY rowid DESC LIMIT 101",

@@ -138,6 +138,39 @@ check('PrivacyInfo.xcprivacy valid XML plist', () => {
   lintPlist(privacyPlistPath);
 });
 
+check('Tracking declaration consistency (PrivacyInfo vs Info.plist & app.json)', () => {
+  const privacyPlist = readPlistAsJson(privacyPlistPath);
+  const infoPlist = readPlistAsJson(infoPlistPath);
+  const appJson = JSON.parse(readFileSync(appJsonPath, 'utf8'));
+  const trackingEnabled = privacyPlist.NSPrivacyTracking === true;
+  const plugins = Array.isArray(appJson?.expo?.plugins) ? appJson.expo.plugins : [];
+  const adsPlugin = plugins.find(
+    (entry) => Array.isArray(entry) && entry[0] === 'react-native-google-mobile-ads',
+  );
+  const adsPluginOpts = adsPlugin && typeof adsPlugin[1] === 'object' ? adsPlugin[1] : null;
+
+  if (!trackingEnabled) {
+    assert(
+      !('NSUserTrackingUsageDescription' in infoPlist),
+      'Info.plist must not declare NSUserTrackingUsageDescription when NSPrivacyTracking is false',
+    );
+    assert(
+      !('NSUserTrackingUsageDescription' in (appJson?.expo?.ios?.infoPlist ?? {})),
+      'app.json expo.ios.infoPlist must not declare NSUserTrackingUsageDescription when NSPrivacyTracking is false',
+    );
+    assert(
+      !adsPluginOpts?.userTrackingUsageDescription,
+      'app.json react-native-google-mobile-ads plugin must not set userTrackingUsageDescription when NSPrivacyTracking is false',
+    );
+  } else {
+    const usage = infoPlist.NSUserTrackingUsageDescription;
+    assert(
+      typeof usage === 'string' && usage.trim().length > 0,
+      'Info.plist must define a non-empty NSUserTrackingUsageDescription when NSPrivacyTracking is true',
+    );
+  }
+});
+
 check('Info.plist required usage descriptions and ATS', () => {
   const plist = readPlistAsJson(infoPlistPath);
   const requiredKeys = [
@@ -202,6 +235,14 @@ if (appPath) {
     );
 
     assertSceneManifest(plist.UIApplicationSceneManifest, 'Built .app Info.plist');
+
+    const privacyPlist = readPlistAsJson(privacyPlistPath);
+    if (privacyPlist.NSPrivacyTracking !== true) {
+      assert(
+        !('NSUserTrackingUsageDescription' in plist),
+        'Compiled Info.plist must not declare NSUserTrackingUsageDescription when NSPrivacyTracking is false',
+      );
+    }
 
     const bundleVersion = plist.CFBundleVersion;
     assert(

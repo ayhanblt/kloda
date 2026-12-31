@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Kloda Logo">
+  <rect x="4" y="4" width="112" height="112" rx="28" fill="#1C1A18" stroke="#2E2B28" stroke-width="1.5" />
+  <circle cx="60" cy="60" r="28" fill="none" stroke="#F1ECE6" stroke-width="10.5" stroke-linecap="round" stroke-dasharray="132 44" transform="rotate(-90 60 60)" />
+  <circle cx="60" cy="60" r="8" fill="#E8C3A1" />
+</svg>

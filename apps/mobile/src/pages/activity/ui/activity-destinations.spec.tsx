@@ -49,3 +49,18 @@ it('skips the disabled PC during a general backup and still runs enabled WebDAV'
     expect(pairing.status).not.toHaveBeenCalled();
   } finally { jest.mocked(backupDestinations.status).mockResolvedValue({ configured: false, enabled: false, running: false }); }
 });
+it('starts WebDAV directly from the Activity card without starting PC backup', async () => {
+  const dav = { configured: true, enabled: true, running: false, targetId: 'A'.repeat(43), config: { endpoint: 'https://owned.invalid', targetPath: 'Kloda', username: 'owned' } };
+  jest.mocked(fileTransfer.run).mockClear();
+  jest.mocked(backupDestinations.run).mockClear();
+  jest.mocked(backupDestinations.status).mockResolvedValue(dav);
+  jest.mocked(backupDestinations.run).mockResolvedValue(dav);
+  jest.mocked(fileTransfer.status).mockResolvedValue({ running: false, jobs: [], totalJobs: '0', hasMore: false });
+  try {
+    const surface = await render(<ActivityPage onBack={() => undefined} />);
+    await waitFor(() => expect(surface.getByText(i18n.t('destinations.runWebdav'))).toBeTruthy());
+    await fireEvent.press(surface.getByText(i18n.t('destinations.runWebdav')));
+    await waitFor(() => expect(backupDestinations.run).toHaveBeenCalledTimes(1));
+    expect(fileTransfer.run).not.toHaveBeenCalled();
+  } finally { jest.mocked(backupDestinations.status).mockResolvedValue({ configured: false, enabled: false, running: false }); }
+});

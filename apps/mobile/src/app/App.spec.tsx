@@ -158,7 +158,8 @@ describe('App', () => {
     const library = { id: 'photos', kind: 'photos', displayName: 'Photos', reference: 'photos:library' };
     const album = { id: 'album', kind: 'photos', displayName: 'Camera', reference: 'photos:album:external_primary:DCIM%2FCamera%2F' };
     nativeRuntime.loadPhotoSources.mockResolvedValueOnce([library]);
-    nativeRuntime.loadPhotoAlbums.mockResolvedValueOnce([{ id: 'native-album', displayName: 'Camera' }]);
+    const albums = [{ id: 'native-album', displayName: 'Camera' }];
+    nativeRuntime.loadPhotoAlbums.mockResolvedValueOnce(albums).mockResolvedValueOnce(albums);
     nativeRuntime.selectPhotoAlbum.mockResolvedValueOnce(album);
     const { getByText, getByRole, queryByText } = await renderSetup();
     await waitFor(() => expect(getByText('Photos')).toBeTruthy());
@@ -171,8 +172,8 @@ describe('App', () => {
   });
 
   it('does not treat denied or limited Photos access as a selected library', async () => {
-    const { getByText, queryByText } = await renderSetup();
-    await fireEvent.press(getByText(i18n.t('onboarding.choosePhotoLibrary')));
+    const { getByRole, getByText, queryByText } = await renderSetup();
+    await fireEvent.press(getByRole('button', { name: i18n.t('onboarding.choosePhotoLibrary') }));
     await waitFor(() => expect(getByText(i18n.t('onboarding.sourceUnavailable'))).toBeTruthy());
     expect(queryByText(i18n.t('onboarding.sourcesSelected'))).toBeNull();
   });

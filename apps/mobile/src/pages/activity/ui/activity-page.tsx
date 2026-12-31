@@ -142,6 +142,17 @@ export function ActivityPage({ onBack, view = 'activity', embedded = false, targ
               <Text className="font-sans text-xs text-tertiary-text">{t('destinations.attempts', { access: webdav.status.run.attempts, os: webdav.status.run.osAttempts })}</Text>
             </>}
             {(transfer.webdavActionError || webdav.error || webdav.status?.run?.errorCode || webdav.status?.automaticError) && <Text accessibilityRole="alert" className="font-sans text-xs text-danger-text">{t(`transfer.errors.${transfer.webdavActionError ?? webdav.error ?? webdav.status?.run?.errorCode ?? webdav.status?.automaticError}`, { defaultValue: t('transfer.errors.outcome_unknown') })}</Text>}
+            {webdav.status?.enabled && !webdav.status.running && (
+              <View className="pt-1">
+                <PairingButton
+                  size="sm"
+                  variant="secondary"
+                  label={t('destinations.runWebdav')}
+                  disabled={webdav.working}
+                  onPress={() => { void webdav.action('run'); }}
+                />
+              </View>
+            )}
           </RichCard>}
           {view === 'activity' && <><WebDavReviewPanel configured={Boolean(webdav.status?.configured)} /><SmbItemsPanel issues /><SftpItemsPanel issues /><FtpsItemsPanel issues /></>}
           {!targetName && <Text className="font-sans text-xs leading-4 text-tertiary-text">{t(view === 'backups' ? 'transfer.backups.description' : 'transfer.description')}</Text>}

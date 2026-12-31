@@ -1,9 +1,16 @@
 import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { useThemeColors } from '../../shared/theme/theme-provider';
 import { Text } from '../../shared/ui/text';
 import { BackLink } from '../../shared/ui/rich';
+
+const styles = StyleSheet.create({
+  pinnedOverlay: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 20 },
+  footerScrim: { position: 'absolute', left: 0, right: 0, top: -28, bottom: 0 },
+});
 
 export function MobileSurface({
   title,
@@ -25,6 +32,7 @@ export function MobileSurface({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
+  const colors = useThemeColors();
   const insets = useContext(SafeAreaInsetsContext);
   const { fontScale, height } = useWindowDimensions();
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -46,7 +54,7 @@ export function MobileSurface({
   const content = (
     <View
       className="mx-auto w-full max-w-[440px] gap-4 px-4 pt-3"
-      style={{ paddingBottom: keyboardVisible ? androidKeyboardPad : pinnedFooter ? 24 : Math.max((insets?.bottom ?? 0) + 104, 128) }}
+      style={{ paddingBottom: keyboardVisible ? androidKeyboardPad : pinnedFooter ? Math.max((insets?.bottom ?? 0) + 168, 188) : Math.max((insets?.bottom ?? 0) + 104, 128) }}
     >
       {onBack && <BackLink label={backLabel ?? t('onboarding.back')} onPress={onBack} />}
       {headerTop}
@@ -62,9 +70,25 @@ export function MobileSurface({
   );
   const pinned = pinnedFooter ? (
     <View
-      className="border-t border-border-subtle bg-background px-4 pt-2.5"
-      style={{ paddingBottom: Math.max((insets?.bottom ?? 0) + 84, 96) }}
+      pointerEvents="box-none"
+      className="px-4 pt-3.5"
+      style={[styles.pinnedOverlay, { paddingBottom: Math.max((insets?.bottom ?? 0) + 76, 82) }]}
     >
+      <View pointerEvents="none" style={styles.footerScrim}>
+        <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" accessible={false}>
+          <Defs>
+            <LinearGradient id="surfaceFooterScrim" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={colors.bg} stopOpacity="0" />
+              <Stop offset="0.12" stopColor={colors.bg} stopOpacity="0.18" />
+              <Stop offset="0.22" stopColor={colors.bg} stopOpacity="0.62" />
+              <Stop offset="0.29" stopColor={colors.bg} stopOpacity="0.95" />
+              <Stop offset="0.35" stopColor={colors.bg} stopOpacity="1" />
+              <Stop offset="1" stopColor={colors.bg} stopOpacity="1" />
+            </LinearGradient>
+          </Defs>
+          <Rect x={0} y={0} width={100} height={100} fill="url(#surfaceFooterScrim)" />
+        </Svg>
+      </View>
       <View className="mx-auto w-full max-w-[440px]">{footer}</View>
     </View>
   ) : null;

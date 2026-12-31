@@ -140,7 +140,13 @@ export function App() {
               tray={route === 'tray'}
             />
           </div>
-          {route === 'receiver' && <ReceiverHome onNavigate={navigate} onSummaryChange={setSummaryCounts} />}
+          {route === 'receiver' && (
+            <ReceiverHome
+              liveTransfers={(bgState.status?.receiver.activeTransfers ?? 0) + (bgState.status?.receiver.remoteTransfers ?? 0)}
+              onNavigate={navigate}
+              onSummaryChange={setSummaryCounts}
+            />
+          )}
           {backupVisible && (
             <PageHeader body={t('receiver.advancedDescription')} title={t(route === 'jobs' ? 'ui.jobs' : 'receiver.advancedNavigation')} />
           )}

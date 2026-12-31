@@ -161,7 +161,7 @@ final class IosFilesRunner {
       let code = !activeSource ? "settings_changed"
         : (sourceFailures[old.sourceId] ?? (seenRef ? "source_changed" : "source_unavailable"))
       old.state = "paused"; old.errorCode = code; try journal.saveFileJob(old)
-      errorCode = errorCode ?? code
+      if activeSource { errorCode = errorCode ?? code }
     }
     if selected != nil && !foundRebackup { throw IosPairingFailure.native("source_unavailable") }
   }

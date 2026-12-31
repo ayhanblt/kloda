@@ -99,22 +99,20 @@ pub(crate) fn resolve_candidates(
             }
         });
     }
-    if let Some(same) = jobs.iter().find(|j| {
-        j.relative_path == cfg.relative_path && j.sha256 == cfg.sha256 && j.size == cfg.size
+    if let Some(completed) = jobs.iter().find(|j| {
+        !j.skipped
+            && j.phase == UploadPhase::Completed
+            && j.relative_path == cfg.relative_path
+            && j.sha256 == cfg.sha256
+            && j.size == cfg.size
     }) {
-        if same.source_identity.as_deref() != Some(cfg.source_identity.as_str()) {
+        if completed.source_identity.as_deref() != Some(cfg.source_identity.as_str()) {
             return Ok(CandidateDecision::Fail {
                 code: "source_identity_unknown".into(),
-                job_id: Some(same.id.clone()),
+                job_id: Some(completed.id.clone()),
             });
         }
-        if same.skipped || same.phase != UploadPhase::Completed {
-            return Ok(CandidateDecision::Fail {
-                code: "review_required".into(),
-                job_id: Some(same.id.clone()),
-            });
-        }
-        return Ok(CandidateDecision::ReuseCompleted(same.clone()));
+        return Ok(CandidateDecision::ReuseCompleted(completed.clone()));
     }
     Ok(CandidateDecision::PrepareNew)
 }

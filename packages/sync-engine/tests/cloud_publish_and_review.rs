@@ -783,3 +783,58 @@ fn cloud_execute_happy_path_skipped_conflict_and_busy() {
         EngineStep::Failed { code, .. } if code == "backup_busy"
     ));
 }
+
+#[test]
+fn cloud_publish_reuses_completed_job_when_newer_skipped_candidate_exists() {
+    let mut completed_older = sample_job(UploadPhase::Completed, None);
+    completed_older.id = "22222222-3333-4444-8555-666666666666".into();
+    let mut skipped_newer = sample_job(UploadPhase::Uploaded, Some("conflict"));
+    skipped_newer.skipped = true;
+
+    let mut s = EngineSession::create(SessionConfig::CloudPublish(publish_cfg(false))).unwrap();
+    step_reply(&mut s, Outcome::Ok); // CheckContext -> LoadCandidates
+    let next = step_reply(
+        &mut s,
+        Outcome::Candidates {
+            jobs: vec![skipped_newer, completed_older.clone()],
+        },
+    );
+    assert!(matches!(
+        cmd_of(&next),
+        Command::TrackRunJob { job_id } if job_id == &completed_older.id
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut s, Outcome::Ok)),
+        Command::CheckContext
+    ));
+    assert!(matches!(
+        cmd_of(&step_reply(&mut s, Outcome::Ok)),
+        Command::RecordCompletedRevision { .. }
+    ));
+    let done = step_reply(&mut s, Outcome::Ok);
+    assert!(matches!(
+        done,
+        EngineStep::Finished {
+            result: FinishedResult::Published {
+                reused_existing: true,
+                ..
+            }
+        }
+    ));
+}
+
+#[test]
+fn cloud_publish_prepares_new_job_when_only_skipped_candidate_exists() {
+    let mut skipped_job = sample_job(UploadPhase::Uploaded, Some("conflict"));
+    skipped_job.skipped = true;
+
+    let mut s = EngineSession::create(SessionConfig::CloudPublish(publish_cfg(false))).unwrap();
+    step_reply(&mut s, Outcome::Ok); // CheckContext -> LoadCandidates
+    let next = step_reply(
+        &mut s,
+        Outcome::Candidates {
+            jobs: vec![skipped_job],
+        },
+    );
+    assert!(matches!(cmd_of(&next), Command::PrepareSnapshot));
+}

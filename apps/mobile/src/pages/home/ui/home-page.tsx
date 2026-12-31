@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { History, Lock, Pause, Play, RefreshCw } from 'lucide-react-native';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Text } from '../../../shared/ui/text';
@@ -42,7 +42,7 @@ interface StatusViewProps {
 }
 
 const styles = StyleSheet.create({
-  fadeContainer: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 84 },
+  fadeContainer: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 76 },
 });
 
 export function HomePage({ sourceCount, navigate }: { sourceCount: number; navigate: NavigateMobile }) {
@@ -106,6 +106,8 @@ export function StatusView({
   const { t, i18n } = useTranslation();
   const c = useThemeColors();
   const insets = useContext(SafeAreaInsetsContext);
+  const { height } = useWindowDimensions();
+  const tallViewport = height - (insets?.bottom ?? 0) >= 800;
   const primary = state === 'setup';
   const showResume = paused && state !== 'safe';
   const showPause = state === 'syncing' || state === 'connecting' || state === 'retry_wait';
@@ -118,7 +120,7 @@ export function StatusView({
   const filledSegments = progress ? Math.max(1, Math.min(12, Math.round((progress.percent / 100) * 12))) : 0;
 
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-4 px-4 pt-4" contentContainerStyle={{ paddingBottom: Math.max((insets?.bottom ?? 0) + 104, 128) }}>
+    <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-3.5 px-4 pt-3" contentContainerStyle={{ paddingBottom: Math.max((insets?.bottom ?? 0) + 104, 128) }}>
       <View className="min-h-11 flex-row items-center justify-between gap-3 px-1">
         <Text className="text-xl font-inter-semibold text-primary-text">{t('statusUi.title')}</Text>
         {!primary && (
@@ -136,9 +138,9 @@ export function StatusView({
       <RichCard>
         <View className="relative bg-surface-2">
           {heroPhotos.length > 0 ? (
-            <HeroMosaic photos={heroPhotos} dimmed={primary} />
+            <HeroMosaic photos={heroPhotos} dimmed={primary} tall={tallViewport} />
           ) : heroLoading ? (
-            <HeroMosaicSkeleton />
+            <HeroMosaicSkeleton tall={tallViewport} />
           ) : (
             <HeroEmptyVisual
               visual={
@@ -150,11 +152,11 @@ export function StatusView({
               }
               state={state}
               destinations={activeDestinations}
-              className="aspect-[1.75] w-full"
+              className={tallViewport ? 'aspect-[1.5] w-full' : 'aspect-[1.9] w-full'}
             />
           )}
           <View pointerEvents="none" style={styles.fadeContainer}>
-            <Svg width="100%" height={84} viewBox="0 0 100 84" preserveAspectRatio="none" accessible={false}>
+            <Svg width="100%" height={76} viewBox="0 0 100 76" preserveAspectRatio="none" accessible={false}>
               <Defs>
                 <LinearGradient id="heroFade" x1="0" y1="0" x2="0" y2="1">
                   <Stop offset="0" stopColor={c['surface-1']} stopOpacity="0" />
@@ -162,7 +164,7 @@ export function StatusView({
                   <Stop offset="1" stopColor={c['surface-1']} stopOpacity="1" />
                 </LinearGradient>
               </Defs>
-              <Rect x={0} y={0} width={100} height={84} fill="url(#heroFade)" />
+              <Rect x={0} y={0} width={100} height={76} fill="url(#heroFade)" />
             </Svg>
           </View>
           <View className="absolute left-3 top-3 flex-row items-center gap-2 rounded-full border border-border-subtle bg-background/90 px-3 py-1.5">
@@ -181,8 +183,8 @@ export function StatusView({
           )}
         </View>
 
-        <View className="gap-2 px-5 pb-5 pt-1" accessibilityLiveRegion="polite">
-          <Text accessibilityRole="header" className="text-[28px] font-inter-semibold leading-9 text-primary-text">
+        <View className={tallViewport ? 'gap-2.5 px-5 pb-5 pt-2' : 'gap-2 px-5 pb-4 pt-1'} accessibilityLiveRegion="polite">
+          <Text accessibilityRole="header" className="text-[24px] font-inter-semibold leading-7 text-primary-text">
             {t(`statusUi.states.${state}`)}
           </Text>
           <Text className="font-sans text-sm leading-5 text-secondary-text">

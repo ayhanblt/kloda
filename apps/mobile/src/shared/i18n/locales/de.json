@@ -534,7 +534,17 @@
       "albumSearchPlaceholder": "Alben suchen…",
       "albumEmpty": "Noch keine Fotoalben gefunden.",
       "albumDone": "Fertig",
-      "albumPreviewBack": "Zurück zu Alben"
+      "albumPreviewBack": "Zurück zu Alben",
+      "photoOptionsTitle": "Fotoquelle hinzufügen",
+      "photoLibraryTitle": "Gesamte Fotomediathek",
+      "photoLibrarySub": "Alle Fotos und Videos in deiner Galerie",
+      "photoAlbumTitle": "Bestimmte Alben",
+      "photoAlbumSub": "Nur gewählte Alben · mit Vorschau",
+      "selectedSourcesTitle": "Ausgewählte Quellen",
+      "selectedBadge": "{{count}} ausgewählt",
+      "kindAlbum": "Album",
+      "kindLibrary": "Fotomediathek",
+      "kindFolder": "Ordner"
     },
     "schedule": {
       "weekdays": [

@@ -212,6 +212,7 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
     val scanner = AndroidSafSourceScanner(context.contentResolver)
     val media = AndroidPhotosSources(context)
     val backupSince = activeContext?.backupSince
+    journal.settleRemovedSources(sources().keys)
     for ((source, tree) in sources()) {
       checkPaused()
       try {
@@ -418,7 +419,12 @@ internal class AndroidFilesQueue(private val context: Context, private val onSto
       val code = failureCode(error)
       if (code == "owner_deleted") { journal.markDeleted(initial.id); return null }
       val blocked = AndroidSyncEngineClient.classifyError(code, AndroidSyncEngineClient.FAMILY_PC_DESKTOP).recordsJobIssue
-      journal.update(initial.id, if (blocked) "blocked" else "paused", code)
+      val sourceRemoved = runCatching { sources()[initial.sourceId] != initial.treeReference }.getOrDefault(false)
+      if (sourceRemoved) {
+        journal.update(initial.id, "skipped", "source_permission_lost")
+      } else {
+        journal.update(initial.id, if (blocked) "blocked" else "paused", code)
+      }
       errorCode = code
       if (!blocked) throw FilesFailure(code)
       return null
