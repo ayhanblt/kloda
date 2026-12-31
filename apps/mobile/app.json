@@ -2,7 +2,7 @@
   "expo": {
     "name": "Kloda",
     "slug": "kloda",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/adaptive-icon.png",
